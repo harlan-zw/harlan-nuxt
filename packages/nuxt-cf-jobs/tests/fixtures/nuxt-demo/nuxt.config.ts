@@ -12,4 +12,20 @@ export default defineNuxtConfig({
     jobsDir: 'server/jobs',
     tasksDir: 'server/tasks',
   },
+  nitro: {
+    cloudflare: {
+      wrangler: {
+        queues: {
+          producers: [
+            { binding: 'QUEUE_DEFAULT', queue: 'default' },
+            { binding: 'QUEUE_ANALYTICS', queue: 'analytics' },
+          ],
+          consumers: [
+            { queue: 'default' },
+            { queue: 'analytics' },
+          ],
+        },
+      },
+    },
+  },
 })
