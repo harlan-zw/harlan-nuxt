@@ -102,7 +102,7 @@ export function readProjectWranglerConfig(options: ReadProjectWranglerOptions): 
   }
   return {
     _tag: 'loaded',
-    config: loaded.value,
+    config: { ...loaded.value },
     generated: generatedConfigPath !== undefined,
     path: loaded.value.configPath,
   }

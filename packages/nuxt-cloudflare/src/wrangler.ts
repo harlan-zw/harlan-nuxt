@@ -20,9 +20,9 @@ export interface WranglerWorkersCacheInput {
 export type WranglerPlacementInput
   = | { mode: 'smart', host?: never, hostname?: never, region?: never }
     | { mode: 'off', host?: never, hostname?: never, region?: never }
-    | { host: string, hostname?: never, mode?: never, region?: never }
-    | { hostname: string, host?: never, mode?: never, region?: never }
-    | { region: string, host?: never, hostname?: never, mode?: never }
+    | { host: string, hostname?: never, mode?: 'targeted', region?: never }
+    | { hostname: string, host?: never, mode?: 'targeted', region?: never }
+    | { region: string, host?: never, hostname?: never, mode?: 'targeted' }
 
 export type WranglerModuleRuleType
   = | 'CommonJS'
