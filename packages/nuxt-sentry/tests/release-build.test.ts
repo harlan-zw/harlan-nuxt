@@ -21,6 +21,8 @@ async function buildRelease(root: string, release: string) {
       dotenv: false,
       overrides: {
         buildId: 'release-build-fixture',
+        // Packing can recreate the package types while this fixture builds.
+        vite: { tsconfig: cwd + '/.nuxt/tsconfig.app.json' },
         modules: ['@sentry/nuxt/module', module],
         nuxtSentry: { dsn: 'https://test@example.test/1', project: 'fixture' },
         sentry: {
