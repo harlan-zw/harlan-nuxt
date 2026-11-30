@@ -1,5 +1,5 @@
 import type {} from '@harlan-zw/nuxt-checkin'
-import type { Nuxt } from '@nuxt/schema'
+import type { ModuleDependencies, Nuxt } from '@nuxt/schema'
 import type { TaskRegistration } from './build/tasks'
 import type { SentryRuntimeConfig } from './runtime/shared/types'
 import type { ModuleOptions } from './types'
@@ -8,7 +8,7 @@ import { resolve } from 'node:path'
 import process from 'node:process'
 import { addNitroPlugin, addPlugin, addTemplate, addTypeTemplate, createResolver, defineNuxtModule, hasNuxtModule, resolveServerVariant, useLogger } from '@nuxt/kit'
 import { resolveReportPolicy } from './build/policy.ts'
-import { checkSentryBuild, hasSentryAuthToken, resolveSentryBuildOptions, uploadsSourceMaps } from './build/sentry-build.ts'
+import { checkSentryBuild, hasSentryAuthToken, resolveSentryBuildOptions, resolveSentryReleaseOptions, uploadsSourceMaps } from './build/sentry-build.ts'
 import { resolveRelease, resolveReportTarget } from './build/target.ts'
 import { planTaskReporting } from './build/tasks.ts'
 import { resolveWideEventDrain } from './build/wide-events.ts'
@@ -78,6 +78,23 @@ export default defineNuxtModule<ModuleOptions>({
     wideEvents: false,
     tasks: true,
   },
+  moduleDependencies(nuxt): ModuleDependencies {
+    const { nuxtSentry: options, sentry } = nuxt.options as typeof nuxt.options & {
+      nuxtSentry?: ModuleOptions | false
+      sentry?: unknown
+    }
+    if (options === false || options?.enabled === false || sentry === false)
+      return {}
+
+    return {
+      '@sentry/nuxt/module': {
+        optional: true,
+        // The SDK reads its options before this module runs in the documented order.
+        // Browser reporting already gets the release from the Nuxt payload.
+        defaults: { release: { inject: false } },
+      },
+    }
+  },
   setup(options, nuxt) {
     const logger = useLogger(MODULE_NAME)
     if (options.enabled === false)
@@ -129,10 +146,9 @@ export default defineNuxtModule<ModuleOptions>({
     // file can import the alias whatever the gate decided.
     addPolicyConstant(nuxt, runtime)
 
-    // Nothing more to configure without a DSN, and warning about a release the
-    // site never asked for would be noise. `enabled: false` returned above.
+    // A site without a DSN gets no reporting plugins from this module.
     if (target._tag === 'disabled' && target.reason === 'no-dsn') {
-      logger.info('No nuxtSentry.dsn is set, so no Error Report is sent and no Sentry build option is written.')
+      logger.info('Set nuxtSentry.dsn to send Error Reports.')
       return
     }
 
@@ -158,7 +174,10 @@ export default defineNuxtModule<ModuleOptions>({
 
     // `@sentry/nuxt/module` still owns the build plugin, the source map upload
     // and the client entry injection. This module only decides its settings.
-    const nuxtOptions = nuxt.options as unknown as { sentry?: Record<string, unknown> }
+    const nuxtOptions = nuxt.options as unknown as {
+      sentry?: Record<string, unknown> & { release?: { name?: string } }
+    }
+    const configuredRelease = nuxtOptions.sentry?.release
     nuxtOptions.sentry = {
       ...resolveSentryBuildOptions({
         org: options.org ?? 'harlan-zw',
@@ -169,6 +188,10 @@ export default defineNuxtModule<ModuleOptions>({
         hasAuthToken: authTokenPresent,
       }),
       ...nuxtOptions.sentry,
+      release: {
+        ...resolveSentryReleaseOptions(configuredRelease?.name ?? release),
+        ...configuredRelease,
+      },
     }
 
     if (uploadsSourceMaps({ sourceMaps, hasAuthToken: authTokenPresent, release })) {
