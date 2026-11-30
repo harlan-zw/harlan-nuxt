@@ -62,7 +62,7 @@ export function isCiBuild(ci: string | undefined): boolean {
  */
 export function resolveRelease(env: BuildEnv, releaseName?: string): string {
   // Keep the explicit name verbatim to match the Sentry build plugin.
-  return releaseName || (env.sentryRelease || env.githubSha || env.vercelGitCommitSha || '').trim()
+  return releaseName?.trim() ? releaseName : (env.sentryRelease || env.githubSha || env.vercelGitCommitSha || '').trim()
 }
 
 /**

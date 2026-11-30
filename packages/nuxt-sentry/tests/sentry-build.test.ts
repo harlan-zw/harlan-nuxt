@@ -65,11 +65,18 @@ describe('checkSentryBuild', () => {
       hasAuthToken: true,
       project: 'site',
       release: 'abc123',
+      deployRelease: 'abc123',
       gate: 'release',
       isProduction: true,
       ...overrides,
     })
   }
+
+  it('warns about a missing deploy identity even with a named Sentry release', () => {
+    expect(check({ deployRelease: '', release: 'manual-42' })).toContainEqual(
+      expect.objectContaining({ _tag: 'warning', message: expect.stringContaining('no release identity') }),
+    )
+  })
 
   it('passes a deploy build', () => {
     expect(check()).toEqual([])

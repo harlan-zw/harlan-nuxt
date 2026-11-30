@@ -39,7 +39,7 @@ export interface SentryBuildInput {
  * a commit that never deployed. Only a named release is ever created.
  */
 export type SentryReleaseOptions
-  = | { name: string, inject: false }
+  = | { name: string, inject?: false }
     | { create: false, inject: false }
 
 export interface SentryBuildOptions {
@@ -69,8 +69,8 @@ export function uploadsSourceMaps(input: Pick<SentryBuildInput, 'sourceMaps' | '
   return input.sourceMaps && input.hasAuthToken && Boolean(input.release)
 }
 
-export function resolveSentryReleaseOptions(release: string): SentryReleaseOptions {
-  return release ? { name: release, inject: false } : { create: false, inject: false }
+export function resolveSentryReleaseOptions(release: string, usesPayload = true): SentryReleaseOptions {
+  return release ? { name: release, ...(usesPayload && { inject: false as const }) } : { create: false, inject: false }
 }
 
 export function resolveSentryBuildOptions(input: SentryBuildInput): SentryBuildOptions {
@@ -106,6 +106,7 @@ export interface BuildCheckInput {
   hasAuthToken: boolean
   project?: string
   release: string
+  deployRelease: string
   gate: 'release' | 'ci' | 'always'
   isProduction: boolean
 }
@@ -131,7 +132,7 @@ export function checkSentryBuild(input: BuildCheckInput): BuildIssue[] {
       message: 'This build carries no release name. Source maps stay local, and no release is created. Set SENTRY_RELEASE in the deploy workflow.',
     })
   }
-  if (input.isProduction && input.gate === 'release' && !input.release) {
+  if (input.isProduction && input.gate === 'release' && !input.deployRelease) {
     issues.push({
       _tag: 'warning',
       message: 'This production build carries no release identity, so it sends no Error Report. Set SENTRY_RELEASE in the deploy workflow, or set nuxtSentry.gate to "always".',

@@ -1,5 +1,6 @@
 import type {} from '@harlan-zw/nuxt-checkin'
 import type { ModuleDependencies, Nuxt } from '@nuxt/schema'
+import type { BuildEnv } from './build/target'
 import type { TaskRegistration } from './build/tasks'
 import type { SentryRuntimeConfig } from './runtime/shared/types'
 import type { ModuleOptions } from './types'
@@ -32,6 +33,37 @@ const POLICY_ALIAS = '#nuxt-sentry/policy'
 
 /** Wide Event fields this module populates, so the allowlist stays exhaustive. */
 const WIDE_EVENT_FIELDS = ['sentry.traceId', 'sentry.spanId'] as const
+
+type NuxtSentryOptions = Nuxt['options'] & {
+  sentry?: false | (Record<string, unknown> & { release?: { name?: string, create?: boolean, inject?: boolean } })
+  nuxtSentry?: ModuleOptions | false
+}
+
+function readBuildEnv(): BuildEnv {
+  return {
+    nodeEnv: process.env.NODE_ENV,
+    sentryRelease: process.env.SENTRY_RELEASE,
+    githubSha: process.env.GITHUB_SHA,
+    vercelGitCommitSha: process.env.VERCEL_GIT_COMMIT_SHA,
+    sentryEnvironment: process.env.SENTRY_ENVIRONMENT,
+    ci: process.env.CI,
+  }
+}
+
+function resolveModuleTarget(options: ModuleOptions, env: BuildEnv, releaseName?: string) {
+  return resolveReportTarget({
+    enabled: options.enabled !== false,
+    dsn: options.dsn ?? '',
+    gate: options.gate ?? 'release',
+    environment: options.environment ?? 'production',
+    tracesSampleRate: options.tracesSampleRate ?? 0.05,
+    app: options.app,
+    logs: options.logs ?? false,
+    workerVersionBinding: options.workerVersionBinding ?? 'CF_VERSION_METADATA',
+    env,
+    releaseName,
+  })
+}
 
 interface NitroConfigLike {
   preset?: string
@@ -79,11 +111,8 @@ const NuxtSentry = defineNuxtModule<ModuleOptions>({
     wideEvents: false,
     tasks: true,
   },
-  moduleDependencies(nuxt): ModuleDependencies {
-    const { nuxtSentry: configuredOptions, sentry } = nuxt.options as typeof nuxt.options & {
-      nuxtSentry?: ModuleOptions | false
-      sentry?: unknown
-    }
+  async moduleDependencies(nuxt): Promise<ModuleDependencies> {
+    const { nuxtSentry: configuredOptions, sentry } = nuxt.options as NuxtSentryOptions
     if (configuredOptions === false || sentry === false)
       return {}
 
@@ -97,16 +126,26 @@ const NuxtSentry = defineNuxtModule<ModuleOptions>({
         || (typeof entry === 'string' && resolveModuleWithOptions(entry, nuxt)?.resolvedPath === modulePath)
     })
     const inlineOptions = Array.isArray(inlineModule) ? inlineModule[1] as Partial<ModuleOptions> : undefined
-    const options = { ...configuredOptions, ...inlineOptions }
-    if (options.enabled === false || !options.dsn?.trim())
+    const options = await NuxtSentry.getOptions!(inlineOptions, nuxt)
+    const env = readBuildEnv()
+    const name = sentry?.release?.name
+    const target = resolveModuleTarget(options, env, name)
+    if (target._tag === 'disabled' && (target.reason === 'option' || target.reason === 'no-dsn'))
       return {}
 
+    const release = resolveRelease(env, name)
+    const usesPayload = target._tag === 'enabled'
+    const needsName = Boolean(release) && name !== undefined && !name.trim()
+    if (!usesPayload && !needsName)
+      return {}
+
+    // The SDK can read its options before this module runs.
+    // Suppress injection only when the managed reporter uses the payload.
     return {
       '@sentry/nuxt/module': {
         optional: true,
-        // The SDK reads its options before this module runs in the documented order.
-        // Browser reporting already gets the release from the Nuxt payload.
-        defaults: { release: { inject: false } },
+        ...(usesPayload && { defaults: { release: { inject: false } } }),
+        ...(needsName && { overrides: { release: { name: release } } }),
       },
     }
   },
@@ -123,31 +162,11 @@ const NuxtSentry = defineNuxtModule<ModuleOptions>({
       for (const check of options.checks ?? [])
         registry.add({ id: check.id, handler: resolver.resolve('./checks'), options: { ...check } })
     })
-    const nuxtOptions = nuxt.options as unknown as {
-      sentry?: Record<string, unknown> & { release?: { name?: string } }
-    }
-    const configuredRelease = nuxtOptions.sentry?.release
-    const env = {
-      nodeEnv: process.env.NODE_ENV,
-      sentryRelease: process.env.SENTRY_RELEASE,
-      githubSha: process.env.GITHUB_SHA,
-      vercelGitCommitSha: process.env.VERCEL_GIT_COMMIT_SHA,
-      sentryEnvironment: process.env.SENTRY_ENVIRONMENT,
-      ci: process.env.CI,
-    }
-
-    const target = resolveReportTarget({
-      enabled: true,
-      dsn: options.dsn ?? '',
-      gate: options.gate ?? 'release',
-      environment: options.environment ?? 'production',
-      tracesSampleRate: options.tracesSampleRate ?? 0.05,
-      app: options.app,
-      logs: options.logs ?? false,
-      workerVersionBinding: options.workerVersionBinding ?? 'CF_VERSION_METADATA',
-      env,
-      releaseName: configuredRelease?.name,
-    })
+    const nuxtOptions = nuxt.options as NuxtSentryOptions
+    const configuredSentry = nuxtOptions.sentry || undefined
+    const { name: configuredName, ...releaseOptions } = configuredSentry?.release ?? {}
+    const env = readBuildEnv()
+    const target = resolveModuleTarget(options, env, configuredName)
 
     const dataCollection = options.dataCollection ?? 'scrubbed'
     const runtime: SentryRuntimeConfig = {
@@ -178,13 +197,14 @@ const NuxtSentry = defineNuxtModule<ModuleOptions>({
       sentryAuthToken: process.env.SENTRY_AUTH_TOKEN,
       hasDotenvFile: existsSync(resolve(nuxt.options.rootDir, '.env.sentry-build-plugin')),
     })
-    const release = resolveRelease(env, configuredRelease?.name)
+    const release = resolveRelease(env, configuredName)
 
     for (const issue of checkSentryBuild({
       sourceMaps,
       hasAuthToken: authTokenPresent,
       project: options.project,
       release,
+      deployRelease: resolveRelease(env),
       gate: options.gate ?? 'release',
       isProduction: env.nodeEnv === 'production',
     })) {
@@ -195,20 +215,22 @@ const NuxtSentry = defineNuxtModule<ModuleOptions>({
 
     // `@sentry/nuxt/module` still owns the build plugin, the source map upload
     // and the client entry injection. This module only decides its settings.
-    nuxtOptions.sentry = {
-      ...resolveSentryBuildOptions({
-        org: options.org ?? 'harlan-zw',
-        project: options.project,
-        release,
-        sourceMaps,
-        authToken: process.env.SENTRY_AUTH_TOKEN,
-        hasAuthToken: authTokenPresent,
-      }),
-      ...nuxtOptions.sentry,
-      release: {
-        ...resolveSentryReleaseOptions(release),
-        ...configuredRelease,
-      },
+    if (nuxtOptions.sentry !== false) {
+      nuxtOptions.sentry = {
+        ...resolveSentryBuildOptions({
+          org: options.org ?? 'harlan-zw',
+          project: options.project,
+          release,
+          sourceMaps,
+          authToken: process.env.SENTRY_AUTH_TOKEN,
+          hasAuthToken: authTokenPresent,
+        }),
+        ...configuredSentry,
+        release: {
+          ...resolveSentryReleaseOptions(release, target._tag === 'enabled'),
+          ...releaseOptions,
+        },
+      }
     }
 
     if (uploadsSourceMaps({ sourceMaps, hasAuthToken: authTokenPresent, release })) {
