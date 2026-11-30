@@ -103,6 +103,8 @@ env:
   SENTRY_RELEASE: ${{ github.event.workflow_run.head_sha || github.sha }}
 ```
 
+If you set `sentry.release.name`, Error Reports and source map uploads use that name. The `'release'` gate still requires a deploy release from the environment.
+
 The browser adds one more gate that a build cannot see. A bundle served from a loopback or RFC1918 host reports nothing, because it is never a deployment.
 
 ### Data collection
