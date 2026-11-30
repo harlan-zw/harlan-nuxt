@@ -134,6 +134,19 @@ it.each([
     expected: { name: 'manual-42', inject: true },
   },
   {
+    description: 'preserves the SDK injection default when the reporter has no release and loads first',
+    deployRelease: '',
+    sdkName: undefined,
+    sdkLast: true,
+    expected: { name: undefined, inject: true, create: false },
+  },
+  {
+    description: 'disables unnamed release creation when the SDK loads first',
+    deployRelease: '',
+    sdkName: undefined,
+    expected: { name: undefined, inject: true, create: false },
+  },
+  {
     description: 'uses the configured DSN when the inline DSN is undefined',
     deployRelease: 'deploy-42',
     sdkName: 'manual-42',
@@ -151,6 +164,7 @@ it.each([
     deployRelease: 'deploy-42',
     sdkName: '',
     sdkInline: true,
+    sdkRootName: 'root-42',
     expected: { name: 'deploy-42', inject: false },
   },
   {
@@ -177,10 +191,10 @@ it.each([
 ])('$description', async ({ deployRelease, githubSha, sdkInline, sdkName, sdkRootName, expected, inline, sdkLast }) => {
   const root = await mkdtemp(join(packageRoot, '.release-build-'))
   const configureSdk = vi.fn()
-  const sdk = defineNuxtModule<{ release?: { name?: string, inject?: boolean } }>({
+  const sdk = defineNuxtModule<{ release?: { name?: string, inject?: boolean, create?: boolean } }>({
     meta: { name: '@sentry/nuxt/module', configKey: 'sentry' },
     setup(options) {
-      configureSdk({ name: options.release?.name, inject: options.release?.inject ?? true })
+      configureSdk({ name: options.release?.name, inject: options.release?.inject ?? true, create: options.release?.create ?? true })
     },
   })
   try {
@@ -199,7 +213,7 @@ it.each([
     const nuxt = await loadNuxt({ cwd: root, dev: false, overrides })
     await nuxt.close()
 
-    expect(configureSdk).toHaveBeenCalledWith(expected)
+    expect(configureSdk).toHaveBeenCalledWith(expect.objectContaining(expected))
     if (!expected.inject)
       expect(nuxt.options.runtimeConfig.public.nuxtSentry).toMatchObject({ target: { _tag: 'enabled', release: expected.name } })
   }

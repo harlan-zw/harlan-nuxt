@@ -60,10 +60,8 @@ async function getInlineSdkRelease(nuxt: Nuxt): Promise<SentryReleaseOptions | u
 }
 
 function configuredReleaseName(inline: SentryReleaseOptions | undefined, config: SentryReleaseOptions | undefined) {
-  if (isReleaseName(inline?.name))
-    return inline.name
-  if (isReleaseName(config?.name))
-    return config.name
+  const name = inline?.name ?? config?.name
+  return isReleaseName(name) ? name : undefined
 }
 
 function readBuildEnv(): BuildEnv {
@@ -169,7 +167,7 @@ const NuxtSentry = defineNuxtModule<ModuleOptions>({
     if (release && inlineRelease?.name !== undefined && !isReleaseName(inlineRelease.name))
       inlineRelease.name = release
 
-    if (!usesPayload && !needsName)
+    if (release && !usesPayload && !needsName)
       return {}
 
     // The SDK can read its options before this module runs.
@@ -177,7 +175,12 @@ const NuxtSentry = defineNuxtModule<ModuleOptions>({
     return {
       [SDK_MODULE_NAME]: {
         optional: true,
-        ...(usesPayload && { defaults: { release: { inject: false } } }),
+        defaults: {
+          release: {
+            ...(!release && { create: false }),
+            ...(usesPayload && { inject: false }),
+          },
+        },
         ...(needsName && { overrides: { release: { name: release } } }),
       },
     }

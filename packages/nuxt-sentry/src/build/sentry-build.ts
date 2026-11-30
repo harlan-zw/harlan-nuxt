@@ -40,7 +40,7 @@ export interface SentryBuildInput {
  */
 export type SentryReleaseOptions
   = | { name: string, inject?: false }
-    | { create: false, inject: false }
+    | { create: false, inject?: false }
 
 export interface SentryBuildOptions {
   org: string
@@ -70,7 +70,8 @@ export function uploadsSourceMaps(input: Pick<SentryBuildInput, 'sourceMaps' | '
 }
 
 export function resolveSentryReleaseOptions(release: string, usesPayload = true): SentryReleaseOptions {
-  return release ? { name: release, ...(usesPayload && { inject: false as const }) } : { create: false, inject: false }
+  const injection = usesPayload ? { inject: false as const } : {}
+  return release ? { name: release, ...injection } : { create: false, ...injection }
 }
 
 export function resolveSentryBuildOptions(input: SentryBuildInput): SentryBuildOptions {
