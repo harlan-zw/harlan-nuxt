@@ -46,7 +46,7 @@ function isCloudflarePreset(preset: string | undefined): boolean {
   return Boolean(preset?.startsWith('cloudflare'))
 }
 
-export default defineNuxtModule<ModuleOptions>({
+const NuxtSentry = defineNuxtModule<ModuleOptions>({
   meta: {
     // Declared so `@harlan-zw/nuxt-dx` attributes the registered plugins to
     // this package. Today every site registers an anonymous
@@ -79,11 +79,17 @@ export default defineNuxtModule<ModuleOptions>({
     tasks: true,
   },
   moduleDependencies(nuxt): ModuleDependencies {
-    const { nuxtSentry: options, sentry } = nuxt.options as typeof nuxt.options & {
+    const { nuxtSentry: configuredOptions, sentry } = nuxt.options as typeof nuxt.options & {
       nuxtSentry?: ModuleOptions | false
       sentry?: unknown
     }
-    if (options === false || options?.enabled === false || sentry === false)
+    if (configuredOptions === false || sentry === false)
+      return {}
+
+    const inlineModule = nuxt.options.modules.find(module => Array.isArray(module) && (module[0] === MODULE_NAME || module[0] === NuxtSentry))
+    const inlineOptions = Array.isArray(inlineModule) ? inlineModule[1] as Partial<ModuleOptions> : undefined
+    const options = { ...configuredOptions, ...inlineOptions }
+    if (options.enabled === false || !options.dsn?.trim())
       return {}
 
     return {
@@ -146,9 +152,10 @@ export default defineNuxtModule<ModuleOptions>({
     // file can import the alias whatever the gate decided.
     addPolicyConstant(nuxt, runtime)
 
-    // A site without a DSN gets no reporting plugins from this module.
+    // Nothing more to configure without a DSN, and warning about a release the
+    // site never asked for would be noise. `enabled: false` returned above.
     if (target._tag === 'disabled' && target.reason === 'no-dsn') {
-      logger.info('Set nuxtSentry.dsn to send Error Reports.')
+      logger.info('No nuxtSentry.dsn is set, so no Error Report is sent and no Sentry build option is written.')
       return
     }
 
@@ -223,6 +230,8 @@ export default defineNuxtModule<ModuleOptions>({
     registerWideEvents(nuxt, options, resolver, cloudflare)
   },
 })
+
+export default NuxtSentry
 
 function describeReason(reason: string): string {
   switch (reason) {

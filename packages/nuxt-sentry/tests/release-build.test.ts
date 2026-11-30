@@ -3,7 +3,9 @@ import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promis
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
-import { expect, it } from 'vitest'
+import { defineNuxtModule, loadNuxt } from '@nuxt/kit'
+import { expect, it, vi } from 'vitest'
+import NuxtSentry from '../src/module'
 
 const packageRoot = fileURLToPath(new URL('..', import.meta.url))
 const build = promisify(execFile)
@@ -71,3 +73,22 @@ it('keeps JavaScript URLs stable while the Nuxt payload tracks each release', as
     await rm(root, { recursive: true })
   }
 }, 90_000)
+
+it('preserves release injection for a standalone Sentry client', async () => {
+  const root = await mkdtemp(join(packageRoot, '.release-build-'))
+  const configureSdk = vi.fn()
+  const sdk = defineNuxtModule<{ release?: { inject?: boolean } }>({
+    meta: { name: '@sentry/nuxt/module', configKey: 'sentry' },
+    setup(options) {
+      configureSdk(options.release?.inject ?? true)
+    },
+  })
+  try {
+    const nuxt = await loadNuxt({ cwd: root, dev: false, overrides: { modules: [sdk, NuxtSentry] } })
+    await nuxt.close()
+    expect(configureSdk).toHaveBeenCalledWith(true)
+  }
+  finally {
+    await rm(root, { recursive: true })
+  }
+})
