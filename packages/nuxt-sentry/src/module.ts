@@ -11,13 +11,14 @@ import { fileURLToPath } from 'node:url'
 import { addNitroPlugin, addPlugin, addTemplate, addTypeTemplate, createResolver, defineNuxtModule, hasNuxtModule, resolveModuleWithOptions, resolveServerVariant, useLogger } from '@nuxt/kit'
 import { resolveReportPolicy } from './build/policy.ts'
 import { checkSentryBuild, hasSentryAuthToken, resolveSentryBuildOptions, resolveSentryReleaseOptions, uploadsSourceMaps } from './build/sentry-build.ts'
-import { resolveRelease, resolveReportTarget } from './build/target.ts'
+import { isReleaseName, resolveRelease, resolveReportTarget } from './build/target.ts'
 import { planTaskReporting } from './build/tasks.ts'
 import { resolveWideEventDrain } from './build/wide-events.ts'
 
 export type { ModuleOptions } from './types'
 
 const MODULE_NAME = '@harlan-zw/nuxt-sentry'
+const SDK_MODULE_NAME = '@sentry/nuxt/module'
 
 /**
  * The import specifier that carries the resolved Report Policy as a build time
@@ -34,9 +35,35 @@ const POLICY_ALIAS = '#nuxt-sentry/policy'
 /** Wide Event fields this module populates, so the allowlist stays exhaustive. */
 const WIDE_EVENT_FIELDS = ['sentry.traceId', 'sentry.spanId'] as const
 
+interface SentryReleaseOptions {
+  name?: string | null
+  create?: boolean
+  inject?: boolean
+}
+
 type NuxtSentryOptions = Nuxt['options'] & {
-  sentry?: false | (Record<string, unknown> & { release?: { name?: string, create?: boolean, inject?: boolean } })
+  sentry?: false | (Record<string, unknown> & { release?: SentryReleaseOptions })
   nuxtSentry?: ModuleOptions | false
+}
+
+async function getInlineSdkRelease(nuxt: Nuxt): Promise<SentryReleaseOptions | undefined> {
+  const sdkPath = resolveModuleWithOptions(SDK_MODULE_NAME, nuxt)?.resolvedPath
+  for (const module of nuxt.options.modules) {
+    if (!Array.isArray(module))
+      continue
+
+    const [entry, options] = module
+    const name = typeof entry === 'function' ? (await entry.getMeta?.())?.name : entry
+    if (name === SDK_MODULE_NAME || (typeof entry === 'string' && sdkPath && resolveModuleWithOptions(entry, nuxt)?.resolvedPath === sdkPath))
+      return (options as { release?: SentryReleaseOptions } | undefined)?.release
+  }
+}
+
+function configuredReleaseName(inline: SentryReleaseOptions | undefined, config: SentryReleaseOptions | undefined) {
+  if (isReleaseName(inline?.name))
+    return inline.name
+  if (isReleaseName(config?.name))
+    return config.name
 }
 
 function readBuildEnv(): BuildEnv {
@@ -128,28 +155,34 @@ const NuxtSentry = defineNuxtModule<ModuleOptions>({
     const inlineOptions = Array.isArray(inlineModule) ? inlineModule[1] as Partial<ModuleOptions> : undefined
     const options = await NuxtSentry.getOptions!(inlineOptions, nuxt)
     const env = readBuildEnv()
-    const name = sentry?.release?.name
+    const inlineRelease = await getInlineSdkRelease(nuxt)
+    const name = configuredReleaseName(inlineRelease, sentry?.release)
     const target = resolveModuleTarget(options, env, name)
     if (target._tag === 'disabled' && (target.reason === 'option' || target.reason === 'no-dsn'))
       return {}
 
     const release = resolveRelease(env, name)
     const usesPayload = target._tag === 'enabled'
-    const needsName = Boolean(release) && name !== undefined && !name.trim()
+    const configName = sentry?.release?.name
+    const needsName = Boolean(release) && configName !== undefined && !isReleaseName(configName)
+    // Nuxt gives tuple options precedence over module dependency overrides.
+    if (release && inlineRelease?.name !== undefined && !isReleaseName(inlineRelease.name))
+      inlineRelease.name = release
+
     if (!usesPayload && !needsName)
       return {}
 
     // The SDK can read its options before this module runs.
     // Suppress injection only when the managed reporter uses the payload.
     return {
-      '@sentry/nuxt/module': {
+      [SDK_MODULE_NAME]: {
         optional: true,
         ...(usesPayload && { defaults: { release: { inject: false } } }),
         ...(needsName && { overrides: { release: { name: release } } }),
       },
     }
   },
-  setup(options, nuxt) {
+  async setup(options, nuxt) {
     const logger = useLogger(MODULE_NAME)
     if (options.enabled === false)
       return
@@ -164,7 +197,8 @@ const NuxtSentry = defineNuxtModule<ModuleOptions>({
     })
     const nuxtOptions = nuxt.options as NuxtSentryOptions
     const configuredSentry = nuxtOptions.sentry || undefined
-    const { name: configuredName, ...releaseOptions } = configuredSentry?.release ?? {}
+    const { name: _name, ...releaseOptions } = configuredSentry?.release ?? {}
+    const configuredName = configuredReleaseName(await getInlineSdkRelease(nuxt), configuredSentry?.release)
     const env = readBuildEnv()
     const target = resolveModuleTarget(options, env, configuredName)
 
