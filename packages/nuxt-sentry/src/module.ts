@@ -1,14 +1,15 @@
 import type {} from '@harlan-zw/nuxt-checkin'
-import type { Nuxt } from '@nuxt/schema'
+import type { ModuleDependencies, Nuxt } from '@nuxt/schema'
 import type { TaskRegistration } from './build/tasks'
 import type { SentryRuntimeConfig } from './runtime/shared/types'
 import type { ModuleOptions } from './types'
 import { existsSync } from 'node:fs'
 import { resolve } from 'node:path'
 import process from 'node:process'
-import { addNitroPlugin, addPlugin, addTemplate, addTypeTemplate, createResolver, defineNuxtModule, hasNuxtModule, resolveServerVariant, useLogger } from '@nuxt/kit'
+import { fileURLToPath } from 'node:url'
+import { addNitroPlugin, addPlugin, addTemplate, addTypeTemplate, createResolver, defineNuxtModule, hasNuxtModule, resolveModuleWithOptions, resolveServerVariant, useLogger } from '@nuxt/kit'
 import { resolveReportPolicy } from './build/policy.ts'
-import { checkSentryBuild, hasSentryAuthToken, resolveSentryBuildOptions, uploadsSourceMaps } from './build/sentry-build.ts'
+import { checkSentryBuild, hasSentryAuthToken, resolveSentryBuildOptions, resolveSentryReleaseOptions, uploadsSourceMaps } from './build/sentry-build.ts'
 import { resolveRelease, resolveReportTarget } from './build/target.ts'
 import { planTaskReporting } from './build/tasks.ts'
 import { resolveWideEventDrain } from './build/wide-events.ts'
@@ -46,7 +47,7 @@ function isCloudflarePreset(preset: string | undefined): boolean {
   return Boolean(preset?.startsWith('cloudflare'))
 }
 
-export default defineNuxtModule<ModuleOptions>({
+const NuxtSentry = defineNuxtModule<ModuleOptions>({
   meta: {
     // Declared so `@harlan-zw/nuxt-dx` attributes the registered plugins to
     // this package. Today every site registers an anonymous
@@ -78,6 +79,37 @@ export default defineNuxtModule<ModuleOptions>({
     wideEvents: false,
     tasks: true,
   },
+  moduleDependencies(nuxt): ModuleDependencies {
+    const { nuxtSentry: configuredOptions, sentry } = nuxt.options as typeof nuxt.options & {
+      nuxtSentry?: ModuleOptions | false
+      sentry?: unknown
+    }
+    if (configuredOptions === false || sentry === false)
+      return {}
+
+    const modulePath = fileURLToPath(import.meta.url)
+    const inlineModule = nuxt.options.modules.find((module) => {
+      if (!Array.isArray(module))
+        return false
+
+      const [entry] = module
+      return entry === MODULE_NAME || entry === NuxtSentry
+        || (typeof entry === 'string' && resolveModuleWithOptions(entry, nuxt)?.resolvedPath === modulePath)
+    })
+    const inlineOptions = Array.isArray(inlineModule) ? inlineModule[1] as Partial<ModuleOptions> : undefined
+    const options = { ...configuredOptions, ...inlineOptions }
+    if (options.enabled === false || !options.dsn?.trim())
+      return {}
+
+    return {
+      '@sentry/nuxt/module': {
+        optional: true,
+        // The SDK reads its options before this module runs in the documented order.
+        // Browser reporting already gets the release from the Nuxt payload.
+        defaults: { release: { inject: false } },
+      },
+    }
+  },
   setup(options, nuxt) {
     const logger = useLogger(MODULE_NAME)
     if (options.enabled === false)
@@ -91,6 +123,10 @@ export default defineNuxtModule<ModuleOptions>({
       for (const check of options.checks ?? [])
         registry.add({ id: check.id, handler: resolver.resolve('./checks'), options: { ...check } })
     })
+    const nuxtOptions = nuxt.options as unknown as {
+      sentry?: Record<string, unknown> & { release?: { name?: string } }
+    }
+    const configuredRelease = nuxtOptions.sentry?.release
     const env = {
       nodeEnv: process.env.NODE_ENV,
       sentryRelease: process.env.SENTRY_RELEASE,
@@ -110,6 +146,7 @@ export default defineNuxtModule<ModuleOptions>({
       logs: options.logs ?? false,
       workerVersionBinding: options.workerVersionBinding ?? 'CF_VERSION_METADATA',
       env,
+      releaseName: configuredRelease?.name,
     })
 
     const dataCollection = options.dataCollection ?? 'scrubbed'
@@ -141,7 +178,7 @@ export default defineNuxtModule<ModuleOptions>({
       sentryAuthToken: process.env.SENTRY_AUTH_TOKEN,
       hasDotenvFile: existsSync(resolve(nuxt.options.rootDir, '.env.sentry-build-plugin')),
     })
-    const release = resolveRelease(env)
+    const release = resolveRelease(env, configuredRelease?.name)
 
     for (const issue of checkSentryBuild({
       sourceMaps,
@@ -158,7 +195,6 @@ export default defineNuxtModule<ModuleOptions>({
 
     // `@sentry/nuxt/module` still owns the build plugin, the source map upload
     // and the client entry injection. This module only decides its settings.
-    const nuxtOptions = nuxt.options as unknown as { sentry?: Record<string, unknown> }
     nuxtOptions.sentry = {
       ...resolveSentryBuildOptions({
         org: options.org ?? 'harlan-zw',
@@ -169,6 +205,10 @@ export default defineNuxtModule<ModuleOptions>({
         hasAuthToken: authTokenPresent,
       }),
       ...nuxtOptions.sentry,
+      release: {
+        ...resolveSentryReleaseOptions(release),
+        ...configuredRelease,
+      },
     }
 
     if (uploadsSourceMaps({ sourceMaps, hasAuthToken: authTokenPresent, release })) {
@@ -200,6 +240,8 @@ export default defineNuxtModule<ModuleOptions>({
     registerWideEvents(nuxt, options, resolver, cloudflare)
   },
 })
+
+export default NuxtSentry
 
 function describeReason(reason: string): string {
   switch (reason) {

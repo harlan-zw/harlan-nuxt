@@ -26,7 +26,7 @@ describe('hasSentryAuthToken', () => {
 
 describe('resolveSentryBuildOptions', () => {
   it('names the release a deploy carries', () => {
-    expect(resolveSentryBuildOptions(input()).release).toEqual({ name: 'abc123' })
+    expect(resolveSentryBuildOptions(input()).release).toEqual({ name: 'abc123', inject: false })
   })
 
   it('uploads source maps for a named release', () => {

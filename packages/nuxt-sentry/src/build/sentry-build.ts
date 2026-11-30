@@ -39,7 +39,7 @@ export interface SentryBuildInput {
  * a commit that never deployed. Only a named release is ever created.
  */
 export type SentryReleaseOptions
-  = | { name: string }
+  = | { name: string, inject: false }
     | { create: false, inject: false }
 
 export interface SentryBuildOptions {
@@ -69,12 +69,16 @@ export function uploadsSourceMaps(input: Pick<SentryBuildInput, 'sourceMaps' | '
   return input.sourceMaps && input.hasAuthToken && Boolean(input.release)
 }
 
+export function resolveSentryReleaseOptions(release: string): SentryReleaseOptions {
+  return release ? { name: release, inject: false } : { create: false, inject: false }
+}
+
 export function resolveSentryBuildOptions(input: SentryBuildInput): SentryBuildOptions {
   return {
     org: input.org,
     ...(input.project ? { project: input.project } : {}),
     ...(input.authToken ? { authToken: input.authToken } : {}),
-    release: input.release ? { name: input.release } : { create: false, inject: false },
+    release: resolveSentryReleaseOptions(input.release),
     sourcemaps: {
       // An unnamed release cannot bind an uploaded map to the reports it
       // explains, so the upload is waste that also invents the release.

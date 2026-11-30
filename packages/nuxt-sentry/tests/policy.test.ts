@@ -161,7 +161,7 @@ describe('resolveSentryBuildOptions', () => {
   it('names the release so an uploaded map binds to its reports', () => {
     const options = resolveSentryBuildOptions({ org: 'harlan-zw', project: 'zhead', release: 'abc', sourceMaps: true, hasAuthToken: true })
     expect(options).toMatchObject({
-      release: { name: 'abc' },
+      release: { name: 'abc', inject: false },
       telemetry: false,
       sourcemaps: { disable: false, filesToDeleteAfterUpload: ['**/*.map'] },
     })

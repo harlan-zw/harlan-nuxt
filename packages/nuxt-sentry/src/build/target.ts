@@ -33,6 +33,7 @@ export interface TargetInput {
   logs: boolean
   workerVersionBinding: string | false
   env: BuildEnv
+  releaseName?: string
 }
 
 /**
@@ -59,8 +60,9 @@ export function isCiBuild(ci: string | undefined): boolean {
  * runner. Without it a Vercel deploy carries no release and the default gate
  * silences the whole site.
  */
-export function resolveRelease(env: BuildEnv): string {
-  return (env.sentryRelease || env.githubSha || env.vercelGitCommitSha || '').trim()
+export function resolveRelease(env: BuildEnv, releaseName?: string): string {
+  // Keep the explicit name verbatim to match the Sentry build plugin.
+  return releaseName || (env.sentryRelease || env.githubSha || env.vercelGitCommitSha || '').trim()
 }
 
 /**
@@ -116,8 +118,7 @@ export function resolveReportTarget(input: TargetInput): ReportTarget {
   if (input.env.nodeEnv !== 'production')
     return { _tag: 'disabled', reason: 'not-production' }
 
-  const release = resolveRelease(input.env)
-  if (input.gate === 'release' && !release)
+  if (input.gate === 'release' && !resolveRelease(input.env))
     return { _tag: 'disabled', reason: 'no-release' }
   if (input.gate === 'ci' && !isCiBuild(input.env.ci))
     return { _tag: 'disabled', reason: 'not-ci' }
@@ -125,7 +126,7 @@ export function resolveReportTarget(input: TargetInput): ReportTarget {
   return {
     _tag: 'enabled',
     dsn,
-    release,
+    release: resolveRelease(input.env, input.releaseName),
     environment: resolveEnvironmentPolicy(input.environment, input.env),
     tracesSampleRate: resolveSampleRatePolicy(input.tracesSampleRate),
     app: input.app?.trim() || null,
