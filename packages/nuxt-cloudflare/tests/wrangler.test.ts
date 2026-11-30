@@ -1,7 +1,18 @@
+import type { unstable_readConfig } from 'wrangler'
 import { describe, expect, it } from 'vitest'
 import { applyCloudflareDefaults, diagnoseWranglerConfig } from '../src/wrangler'
 
 describe('applyCloudflareDefaults', () => {
+  it.each<NonNullable<ReturnType<typeof unstable_readConfig>['placement']>>([
+    { mode: 'targeted', region: 'gcp:us-east4' },
+    { mode: 'targeted', host: 'db.example.com:5432' },
+    { mode: 'targeted', hostname: 'api.example.com' },
+  ])('preserves Wrangler targeted placement $region $host $hostname', (placement) => {
+    const config = applyCloudflareDefaults({ placement })
+
+    expect(config.placement).toEqual(placement)
+  })
+
   it('samples routine Workers Logs at one percent by default', () => {
     expect(applyCloudflareDefaults({}).observability?.logs?.head_sampling_rate).toBe(0.01)
   })

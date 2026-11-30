@@ -23,16 +23,16 @@ packages:
   - packages/nuxt-checkin/tests/fixtures/basic
 
 catalog:
-  '@antfu/eslint-config': ^9.3.0
+  '@antfu/eslint-config': ^9.5.1
   '@arethetypeswrong/cli': ^0.18.5
-  '@cloudflare/workers-types': ^5.20260811.1
+  '@cloudflare/workers-types': ^5.20261127.1
   '@harlan-zw/jev': ^0.3.0
   '@nuxt/kit': ^4.6.4
   '@nuxt/module-builder': 2.0.0-alpha.1
   '@nuxt/schema': ^4.6.4
   '@nuxt/test-utils': ^4.4.0
-  '@sentry/cloudflare': ^10.70.0 || ^11.0.0
-  '@sentry/nuxt': ^10.70.0 || ^11.0.0
+  '@sentry/cloudflare': ^10.70.0 || ^11.20.0
+  '@sentry/nuxt': ^10.70.0 || ^11.20.0
   '@types/node': ^26.6.6
   '@vitest/coverage-v8': 5.1.1
   '@vue/test-utils': ^2.6.0
@@ -51,7 +51,7 @@ catalog:
   happy-dom: ^21.0.4
   jiti: ^2.7.0
   nitro: 3.0.260903-beta
-  nitropack: ^2.13.6
+  nitropack: ^2.14.0
   nuxt: ^4.6.4
   ohash: ^2.0.12
   pathe: ^2.0.3
@@ -70,7 +70,7 @@ catalog:
   vue: ^3.5.46
   vue-router: ^5.5.1
   vue-tsc: ^3.3.14
-  wrangler: ^4.120.1
+  wrangler: ^4.169.0
   yaml: ^2.9.1
   zod: ^4.6.7
 ignoredBuiltDependencies:
