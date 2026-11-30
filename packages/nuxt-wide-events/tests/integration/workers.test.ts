@@ -9,9 +9,10 @@ import { describe, expect, it } from 'vitest'
 const execFileAsync = promisify(execFile)
 const packageRoot = fileURLToPath(new URL('../..', import.meta.url))
 const fixture = fileURLToPath(new URL('../fixtures/workers', import.meta.url))
+const readinessPath = '/api/ready'
 
 describe('cloudflare Workers integration', () => {
-  it('runs one safe Wide Event inside workerd', async () => {
+  it('records Wide Events alongside readiness probes in workerd', async () => {
     await command('pnpm', ['exec', 'nuxt', 'build', 'tests/fixtures/workers'], packageRoot)
     await command('pnpm', ['exec', 'wrangler', 'deploy', '--dry-run', '--cwd', fixture], packageRoot)
 
@@ -34,20 +35,22 @@ describe('cloudflare Workers integration', () => {
     let output = ''
     child.stdout.on('data', chunk => output += String(chunk))
     child.stderr.on('data', chunk => output += String(chunk))
+    const requestEvents = () => eventLogs(output).filter(record => record.path !== readinessPath)
+    const requestDrains = () => drainLogs(output).filter(record => record.path !== readinessPath)
 
     try {
       await waitFor(() => canFetch(port), child, () => output)
-      await waitFor(() => eventLogs(output).length > 0, child, () => output)
-      output = ''
+      expect(await canFetch(port)).toBe(true)
       const response = await fetch(`http://127.0.0.1:${port}/api/record?token=secret-query-token`)
         .then(value => value.json())
       const created = await fetch(`http://127.0.0.1:${port}/api/created`, { method: 'POST' })
-      await waitFor(() => eventLogs(output).length === 2, child, () => output)
-      await waitFor(() => drainLogs(output).length === 2, child, () => output)
+      await waitFor(() => drainLogs(output).filter(record => record.path === readinessPath).length >= 2, child, () => output)
+      await waitFor(() => requestEvents().length === 2, child, () => output)
+      await waitFor(() => requestDrains().length === 2, child, () => output)
 
       expect(response).toEqual({ recorded: true })
       expect(created.status).toBe(201)
-      expect(eventLogs(output)).toEqual([
+      expect(requestEvents()).toEqual([
         expect.objectContaining({
           'kind': 'request',
           'level': 'info',
@@ -63,8 +66,8 @@ describe('cloudflare Workers integration', () => {
           status: 201,
         }),
       ])
-      expect(JSON.stringify(eventLogs(output))).not.toContain('secret-query-token')
-      expect(drainLogs(output)).toEqual(eventLogs(output))
+      expect(JSON.stringify(requestEvents())).not.toContain('secret-query-token')
+      expect(requestDrains()).toEqual(requestEvents())
     }
     finally {
       child.kill('SIGTERM')
@@ -113,7 +116,7 @@ async function waitFor(
 }
 
 function canFetch(port: number): Promise<boolean> {
-  return fetch(`http://127.0.0.1:${port}/api/record`)
+  return fetch(`http://127.0.0.1:${port}${readinessPath}`)
     .then(response => response.ok)
     .catch(() => false)
 }
