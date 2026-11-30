@@ -169,7 +169,7 @@ describe('resolveSentryBuildOptions', () => {
 })
 
 describe('checkSentryBuild', () => {
-  const base = { sourceMaps: true, hasAuthToken: true, release: 'abc', gate: 'release' as const, isProduction: true }
+  const base = { sourceMaps: true, hasAuthToken: true, release: 'abc', deployRelease: 'abc', gate: 'release' as const, isProduction: true }
 
   it('fails a build that would upload maps to an unnamed project', () => {
     expect(checkSentryBuild({ ...base, project: undefined })).toEqual([
@@ -178,7 +178,7 @@ describe('checkSentryBuild', () => {
   })
 
   it('warns when maps upload with no release name', () => {
-    expect(checkSentryBuild({ ...base, project: 'zhead', release: '' })).toEqual([
+    expect(checkSentryBuild({ ...base, project: 'zhead', release: '', deployRelease: '' })).toEqual([
       { _tag: 'warning', message: expect.stringContaining('release name') },
       { _tag: 'warning', message: expect.stringContaining('no release identity') },
     ])

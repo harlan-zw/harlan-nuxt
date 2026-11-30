@@ -1,3 +1,4 @@
+import type { NuxtConfig } from '@nuxt/schema'
 import { execFile } from 'node:child_process'
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -47,6 +48,7 @@ async function buildRelease(root: string, release: string, source: 'env' | 'conf
     }
   `, root, join(packageRoot, 'src/module.ts'), source === 'config' ? release : ''], {
     cwd: packageRoot,
+    timeout: 40_000,
     env: {
       ...process.env,
       NODE_ENV: 'production',
@@ -113,6 +115,121 @@ it('preserves release injection for a standalone Sentry client', async () => {
     expect(configureSdk).toHaveBeenCalledWith(true)
   }
   finally {
+    await rm(root, { recursive: true })
+  }
+})
+
+it.each([
+  {
+    description: 'preserves SDK release injection when the managed reporter is gated off',
+    deployRelease: '',
+    sdkName: 'manual-42',
+    expected: { name: 'manual-42', inject: true },
+  },
+  {
+    description: 'preserves SDK release injection when the SDK loads after a gated-off reporter',
+    deployRelease: '',
+    sdkName: 'manual-42',
+    sdkLast: true,
+    expected: { name: 'manual-42', inject: true },
+  },
+  {
+    description: 'preserves the SDK injection default when the reporter has no release and loads first',
+    deployRelease: '',
+    sdkName: undefined,
+    sdkLast: true,
+    expected: { name: undefined, inject: true, create: false },
+  },
+  {
+    description: 'disables unnamed release creation when the SDK loads first',
+    deployRelease: '',
+    sdkName: undefined,
+    expected: { name: undefined, inject: true, create: false },
+  },
+  {
+    description: 'uses the configured DSN when the inline DSN is undefined',
+    deployRelease: 'deploy-42',
+    sdkName: 'manual-42',
+    inline: { dsn: undefined },
+    expected: { name: 'manual-42', inject: false },
+  },
+  {
+    description: 'uses the deploy release when the SDK name is empty',
+    deployRelease: 'deploy-42',
+    sdkName: '',
+    expected: { name: 'deploy-42', inject: false },
+  },
+  {
+    description: 'uses the deploy release when the inline SDK name is empty',
+    deployRelease: 'deploy-42',
+    sdkName: '',
+    sdkInline: true,
+    sdkRootName: 'root-42',
+    expected: { name: 'deploy-42', inject: false },
+  },
+  {
+    description: 'normalizes a frozen inline release without changing it',
+    deployRelease: 'deploy-42',
+    sdkName: '',
+    sdkInline: true,
+    sdkFrozen: true,
+    expected: { name: 'deploy-42', inject: false },
+  },
+  {
+    description: 'uses a valid inline SDK name before the root SDK name',
+    deployRelease: 'deploy-42',
+    sdkName: 'inline-42',
+    sdkInline: true,
+    sdkRootName: 'root-42',
+    expected: { name: 'inline-42', inject: false },
+  },
+  {
+    description: 'uses the deploy release when the SDK name is null',
+    deployRelease: 'deploy-42',
+    sdkName: null,
+    expected: { name: 'deploy-42', inject: false },
+  },
+  {
+    description: 'skips blank deploy variables when a fallback identifies the deploy',
+    deployRelease: ' ',
+    githubSha: 'deploy-42',
+    sdkName: undefined,
+    expected: { name: 'deploy-42', inject: false },
+  },
+])('$description', async ({ deployRelease, githubSha, sdkFrozen, sdkInline, sdkName, sdkRootName, expected, inline, sdkLast }) => {
+  const root = await mkdtemp(join(packageRoot, '.release-build-'))
+  const configureSdk = vi.fn()
+  const sdk = defineNuxtModule<{ release?: { name?: string, inject?: boolean, create?: boolean } }>({
+    meta: { name: '@sentry/nuxt/module', configKey: 'sentry' },
+    setup(options) {
+      configureSdk({ name: options.release?.name, inject: options.release?.inject ?? true, create: options.release?.create ?? true })
+    },
+  })
+  try {
+    vi.stubEnv('NODE_ENV', 'production')
+    vi.stubEnv('SENTRY_RELEASE', deployRelease)
+    vi.stubEnv('GITHUB_SHA', githubSha ?? '')
+    vi.stubEnv('VERCEL_GIT_COMMIT_SHA', '')
+    const module: [string, typeof inline] = [join(packageRoot, 'src/module.ts'), inline]
+    const inlineSdkRelease = sdkFrozen ? Object.freeze({ name: sdkName }) : { name: sdkName }
+    const sdkEntry: NonNullable<NuxtConfig['modules']>[number] = sdkInline ? [sdk, { release: inlineSdkRelease }] : sdk
+    const modules: NuxtConfig['modules'] = sdkLast ? [module, sdkEntry] : [sdkEntry, module]
+    const overrides = {
+      modules,
+      nuxtSentry: { dsn: 'https://test@example.test/1', sourceMaps: false },
+      sentry: { release: { name: sdkInline ? sdkRootName : sdkName } },
+    }
+    const nuxt = await loadNuxt({ cwd: root, dev: false, overrides })
+    await nuxt.close()
+
+    expect(configureSdk).toHaveBeenCalledWith(expect.objectContaining(expected))
+    if (sdkFrozen)
+      expect(inlineSdkRelease.name).toBe(sdkName)
+    if (!expected.inject)
+      expect(nuxt.options.runtimeConfig.public.nuxtSentry).toMatchObject({ target: { _tag: 'enabled', release: expected.name } })
+  }
+  finally {
+    vi.unstubAllEnvs()
     await rm(root, { recursive: true })
   }
 })
