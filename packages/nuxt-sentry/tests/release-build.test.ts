@@ -168,6 +168,14 @@ it.each([
     expected: { name: 'deploy-42', inject: false },
   },
   {
+    description: 'normalizes a frozen inline release without changing it',
+    deployRelease: 'deploy-42',
+    sdkName: '',
+    sdkInline: true,
+    sdkFrozen: true,
+    expected: { name: 'deploy-42', inject: false },
+  },
+  {
     description: 'uses a valid inline SDK name before the root SDK name',
     deployRelease: 'deploy-42',
     sdkName: 'inline-42',
@@ -185,10 +193,10 @@ it.each([
     description: 'skips blank deploy variables when a fallback identifies the deploy',
     deployRelease: ' ',
     githubSha: 'deploy-42',
-    sdkName: '',
+    sdkName: undefined,
     expected: { name: 'deploy-42', inject: false },
   },
-])('$description', async ({ deployRelease, githubSha, sdkInline, sdkName, sdkRootName, expected, inline, sdkLast }) => {
+])('$description', async ({ deployRelease, githubSha, sdkFrozen, sdkInline, sdkName, sdkRootName, expected, inline, sdkLast }) => {
   const root = await mkdtemp(join(packageRoot, '.release-build-'))
   const configureSdk = vi.fn()
   const sdk = defineNuxtModule<{ release?: { name?: string, inject?: boolean, create?: boolean } }>({
@@ -203,7 +211,8 @@ it.each([
     vi.stubEnv('GITHUB_SHA', githubSha ?? '')
     vi.stubEnv('VERCEL_GIT_COMMIT_SHA', '')
     const module: [string, typeof inline] = [join(packageRoot, 'src/module.ts'), inline]
-    const sdkEntry: NonNullable<NuxtConfig['modules']>[number] = sdkInline ? [sdk, { release: { name: sdkName } }] : sdk
+    const inlineSdkRelease = sdkFrozen ? Object.freeze({ name: sdkName }) : { name: sdkName }
+    const sdkEntry: NonNullable<NuxtConfig['modules']>[number] = sdkInline ? [sdk, { release: inlineSdkRelease }] : sdk
     const modules: NuxtConfig['modules'] = sdkLast ? [module, sdkEntry] : [sdkEntry, module]
     const overrides = {
       modules,
@@ -214,6 +223,8 @@ it.each([
     await nuxt.close()
 
     expect(configureSdk).toHaveBeenCalledWith(expect.objectContaining(expected))
+    if (sdkFrozen)
+      expect(inlineSdkRelease.name).toBe(sdkName)
     if (!expected.inject)
       expect(nuxt.options.runtimeConfig.public.nuxtSentry).toMatchObject({ target: { _tag: 'enabled', release: expected.name } })
   }

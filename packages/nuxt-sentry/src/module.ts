@@ -46,7 +46,7 @@ type NuxtSentryOptions = Nuxt['options'] & {
   nuxtSentry?: ModuleOptions | false
 }
 
-async function getInlineSdkRelease(nuxt: Nuxt): Promise<SentryReleaseOptions | undefined> {
+async function getInlineSdkOptions(nuxt: Nuxt): Promise<{ release?: SentryReleaseOptions } | undefined> {
   const sdkPath = resolveModuleWithOptions(SDK_MODULE_NAME, nuxt)?.resolvedPath
   for (const module of nuxt.options.modules) {
     if (!Array.isArray(module))
@@ -55,7 +55,7 @@ async function getInlineSdkRelease(nuxt: Nuxt): Promise<SentryReleaseOptions | u
     const [entry, options] = module
     const name = typeof entry === 'function' ? (await entry.getMeta?.())?.name : entry
     if (name === SDK_MODULE_NAME || (typeof entry === 'string' && sdkPath && resolveModuleWithOptions(entry, nuxt)?.resolvedPath === sdkPath))
-      return (options as { release?: SentryReleaseOptions } | undefined)?.release
+      return options as { release?: SentryReleaseOptions } | undefined
   }
 }
 
@@ -153,7 +153,8 @@ const NuxtSentry = defineNuxtModule<ModuleOptions>({
     const inlineOptions = Array.isArray(inlineModule) ? inlineModule[1] as Partial<ModuleOptions> : undefined
     const options = await NuxtSentry.getOptions!(inlineOptions, nuxt)
     const env = readBuildEnv()
-    const inlineRelease = await getInlineSdkRelease(nuxt)
+    const inlineSdk = await getInlineSdkOptions(nuxt)
+    const inlineRelease = inlineSdk?.release
     const name = configuredReleaseName(inlineRelease, sentry?.release)
     const target = resolveModuleTarget(options, env, name)
     if (target._tag === 'disabled' && (target.reason === 'option' || target.reason === 'no-dsn'))
@@ -161,11 +162,10 @@ const NuxtSentry = defineNuxtModule<ModuleOptions>({
 
     const release = resolveRelease(env, name)
     const usesPayload = target._tag === 'enabled'
-    const configName = sentry?.release?.name
-    const needsName = Boolean(release) && configName !== undefined && !isReleaseName(configName)
+    const needsName = Boolean(release) && !name
     // Nuxt gives tuple options precedence over module dependency overrides.
-    if (release && inlineRelease?.name !== undefined && !isReleaseName(inlineRelease.name))
-      inlineRelease.name = release
+    if (release && inlineSdk && inlineRelease?.name !== undefined && !isReleaseName(inlineRelease.name))
+      Reflect.set(inlineSdk, 'release', { ...inlineRelease, name: release })
 
     if (release && !usesPayload && !needsName)
       return {}
@@ -201,7 +201,8 @@ const NuxtSentry = defineNuxtModule<ModuleOptions>({
     const nuxtOptions = nuxt.options as NuxtSentryOptions
     const configuredSentry = nuxtOptions.sentry || undefined
     const { name: _name, ...releaseOptions } = configuredSentry?.release ?? {}
-    const configuredName = configuredReleaseName(await getInlineSdkRelease(nuxt), configuredSentry?.release)
+    const inlineSdk = await getInlineSdkOptions(nuxt)
+    const configuredName = configuredReleaseName(inlineSdk?.release, configuredSentry?.release)
     const env = readBuildEnv()
     const target = resolveModuleTarget(options, env, configuredName)
 
