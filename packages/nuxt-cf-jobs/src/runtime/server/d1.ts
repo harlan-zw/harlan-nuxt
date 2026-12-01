@@ -215,11 +215,16 @@ export const d1DurableJobMigrationSql = [
   'CREATE INDEX IF NOT EXISTS idx_jobs_sync_dedup ON jobs (site_id, job_type) WHERE site_id IS NOT NULL',
   // Partial index backing pruneCompletedJobs (completed_at IS NOT NULL AND <= ?).
   'CREATE INDEX IF NOT EXISTS idx_jobs_completed_at ON jobs (completed_at) WHERE completed_at IS NOT NULL',
+  // Partial expression index backing findPendingSettlements on completed jobs.
+  // Normal standalone jobs never carry `$._cfJobsSettlement.done = 0`, so inserts add 0 index writes.
+  'CREATE INDEX IF NOT EXISTS idx_jobs_pending_settlement ON jobs (completed_at) WHERE completed_at IS NOT NULL AND json_extract(payload, \'$._cfJobsSettlement.done\') = 0',
   'CREATE UNIQUE INDEX IF NOT EXISTS idx_jobs_unique_active ON jobs (unique_key) WHERE unique_key IS NOT NULL AND completed_at IS NULL AND failed_at IS NULL',
   'CREATE INDEX IF NOT EXISTS idx_failed_jobs_queue ON failed_jobs (queue)',
   'CREATE INDEX IF NOT EXISTS idx_failed_jobs_site_failed_at ON failed_jobs (site_id, failed_at)',
   'CREATE INDEX IF NOT EXISTS idx_failed_jobs_batch_failed_at ON failed_jobs (batch_id, failed_at)',
   'CREATE INDEX IF NOT EXISTS idx_failed_jobs_failed_at ON failed_jobs (failed_at)',
+  // Partial expression index backing findPendingSettlements on failed jobs.
+  'CREATE INDEX IF NOT EXISTS idx_failed_jobs_pending_settlement ON failed_jobs (failed_at) WHERE json_extract(payload, \'$._cfJobsSettlement.done\') = 0',
   // Refresh planner statistics after creating indexes. Cloudflare recommends
   // PRAGMA optimize after schema/index changes; migrate() is a maintenance path.
   'PRAGMA optimize',
@@ -885,9 +890,12 @@ export function createD1DurableJobRepository<Queue extends string = string>(
     },
 
     async findPendingSettlements(query) {
-      // Both ends of the window are ranges on the terminal timestamp indexes,
-      // so the json filter reads only the window. A two-sided range also keeps
-      // the planner on the index when statistics show most rows terminal.
+      // Backed by the partial expression indexes `idx_jobs_pending_settlement`
+      // (`WHERE completed_at IS NOT NULL AND json_extract(payload, '$._cfJobsSettlement.done') = 0`)
+      // and `idx_failed_jobs_pending_settlement`
+      // (`WHERE json_extract(payload, '$._cfJobsSettlement.done') = 0`), so both
+      // ranges read only terminal rows that still have an unfinished settlement
+      // rather than scanning every completed/failed row in the window.
       // A terminal write sets leaseUntil to its own time plus the lease, and a
       // claim only moves it later. A row inside its first lease is never
       // eligible, so the window ends one lease ago.

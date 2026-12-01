@@ -248,6 +248,8 @@ describe('d1 best-practice query shapes', () => {
     expect(indexes.has('idx_job_batches_parent')).toBe(true)
     expect(indexes.has('idx_job_batches_finished_at')).toBe(true)
     expect(indexes.get('idx_job_batches_open_created')).toMatch(/WHERE finished_at IS NULL/i)
+    expect(indexes.get('idx_jobs_pending_settlement')).toMatch(/WHERE completed_at IS NOT NULL AND json_extract\(payload, '\$\._cfJobsSettlement\.done'\) = 0/i)
+    expect(indexes.get('idx_failed_jobs_pending_settlement')).toMatch(/WHERE json_extract\(payload, '\$\._cfJobsSettlement\.done'\) = 0/i)
   })
 
   it('keeps indexed query plans across all package and downstream query shapes after index reduction', () => {
@@ -408,7 +410,7 @@ describe('d1 best-practice query shapes', () => {
 
     // Base table (1) + PK autoindex (1) + active secondary indexes = total B-tree writes on INSERT.
     const rowsWrittenOnInsert = (db: DatabaseSync, id: string) => 2 + activeSecondaryIndexesForJob(db, id).length
-    // Site + batch job: 10 -> 7 (-3: dropped site, user, partner).
+    // Site + batch job: 10 -> 7 (-3: dropped site, user, partner; 0 extra writes from partial settlement index).
     expect(rowsWrittenOnInsert(legacy, 'j_site_batch')).toBe(10)
     expect(rowsWrittenOnInsert(optimized, 'j_site_batch')).toBe(7)
     // Site-only (non-batch) job: 10 -> 6 (-4: also skips partial idx_jobs_batch).
@@ -417,6 +419,16 @@ describe('d1 best-practice query shapes', () => {
     // System job (no site, no batch): 10 -> 5 (-5: also skips partial idx_jobs_sync_dedup).
     expect(rowsWrittenOnInsert(legacy, 'j_system')).toBe(10)
     expect(rowsWrittenOnInsert(optimized, 'j_system')).toBe(5)
+    // Standalone job inserts without `_cfJobsSettlement` add 0 writes to `idx_jobs_pending_settlement`.
+    for (const id of ['j_site_batch', 'j_site_only', 'j_system'])
+      expect(activeSecondaryIndexesForJob(optimized, id)).not.toContain('idx_jobs_pending_settlement')
+
+    // Standalone job completion also skips `idx_jobs_pending_settlement` (no settlement marker written).
+    await repo.markJobsPublished(['j_system'], { at: 101 })
+    const claimedSystem = await repo.claimJob('j_system')
+    expect(claimedSystem).not.toBeNull()
+    await repo.completeJob(claimedSystem!, { durationMs: 10 })
+    expect(activeSecondaryIndexesForJob(optimized, 'j_system')).not.toContain('idx_jobs_pending_settlement')
 
     // 2. Run full job lifecycle (publish -> claim -> complete -> intermediate & final batch decrements)
     //    and prove intermediate batch decrements never open idx_job_batches_finished_at.

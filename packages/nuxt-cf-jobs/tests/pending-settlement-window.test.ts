@@ -63,22 +63,43 @@ async function setup() {
 }
 
 describe('findPendingSettlements', () => {
-  it('reads only the terminal window through the timestamp indexes', async () => {
+  it('uses the partial pending-settlement indexes when 0 pending rows exist after ANALYZE', async () => {
     const { db, sent, repo } = await setup()
-    // Planner statistics like a busy production table: most rows terminal.
+    // Planner statistics like a busy production table: most rows terminal and already settled.
     for (let i = 0; i < 2000; i++)
       seedCompleted(db, `c${i}`, NOW - 30 * HOUR + i * 60, true)
     for (let i = 0; i < 500; i++)
       seedFailed(db, `f${i}`, NOW - 30 * HOUR + i * 200, true)
     db.exec('ANALYZE')
 
-    await repo.findPendingSettlements!({ now: NOW, terminalAfter: NOW - 6 * HOUR, limit: 100 })
+    const found = await repo.findPendingSettlements!({ now: NOW, terminalAfter: NOW - 6 * HOUR, limit: 100 })
     const sql = sent.at(-1)!
     const plan = db.prepare(`EXPLAIN QUERY PLAN ${sql.query}`).all(...(sql.bound as never[])).map(row => String((row as { detail: unknown }).detail)).join('\n')
 
+    expect(found).toEqual([])
     expect(plan).not.toMatch(/SCAN (jobs|failed_jobs)/)
-    expect(plan).toContain('SEARCH jobs USING INDEX idx_jobs_completed_at (completed_at>? AND completed_at<?)')
-    expect(plan).toContain('SEARCH failed_jobs USING INDEX idx_failed_jobs_failed_at (failed_at>? AND failed_at<?)')
+    expect(plan).toContain('SEARCH jobs USING INDEX idx_jobs_pending_settlement (completed_at>? AND completed_at<?)')
+    expect(plan).toContain('SEARCH failed_jobs USING INDEX idx_failed_jobs_pending_settlement (failed_at>? AND failed_at<?)')
+  })
+
+  it('uses the partial pending-settlement indexes when pending rows exist after ANALYZE', async () => {
+    const { db, sent, repo } = await setup()
+    for (let i = 0; i < 2000; i++)
+      seedCompleted(db, `c${i}`, NOW - 30 * HOUR + i * 60, true)
+    for (let i = 0; i < 500; i++)
+      seedFailed(db, `f${i}`, NOW - 30 * HOUR + i * 200, true)
+    seedCompleted(db, 'pending-completed', NOW - 2 * HOUR, false)
+    seedFailed(db, 'pending-failed', NOW - 2 * HOUR, false)
+    db.exec('ANALYZE')
+
+    const found = await repo.findPendingSettlements!({ now: NOW, terminalAfter: NOW - 6 * HOUR, limit: 100 })
+    const sql = sent.at(-1)!
+    const plan = db.prepare(`EXPLAIN QUERY PLAN ${sql.query}`).all(...(sql.bound as never[])).map(row => String((row as { detail: unknown }).detail)).join('\n')
+
+    expect(found.map(row => row.id).sort()).toEqual(['pending-completed', 'pending-failed'])
+    expect(plan).not.toMatch(/SCAN (jobs|failed_jobs)/)
+    expect(plan).toContain('SEARCH jobs USING INDEX idx_jobs_pending_settlement (completed_at>? AND completed_at<?)')
+    expect(plan).toContain('SEARCH failed_jobs USING INDEX idx_failed_jobs_pending_settlement (failed_at>? AND failed_at<?)')
   })
 
   it('finds expired flags inside the window and ignores rows outside it', async () => {

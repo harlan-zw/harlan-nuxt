@@ -61,6 +61,7 @@ export const cfJobs = sqliteTable('jobs', {
   index('idx_jobs_batch').on(t.batchId).where(sql`batch_id IS NOT NULL`),
   index('idx_jobs_sync_dedup').on(t.siteId, t.jobType).where(sql`site_id IS NOT NULL`),
   index('idx_jobs_completed_at').on(t.completedAt).where(sql`completed_at IS NOT NULL`),
+  index('idx_jobs_pending_settlement').on(t.completedAt).where(sql`completed_at IS NOT NULL AND json_extract(payload, '$._cfJobsSettlement.done') = 0`),
   uniqueIndex('idx_jobs_unique_active').on(t.uniqueKey).where(sql`unique_key IS NOT NULL AND completed_at IS NULL AND failed_at IS NULL`),
 ])
 
@@ -84,6 +85,7 @@ export const cfFailedJobs = sqliteTable('failed_jobs', {
   index('idx_failed_jobs_site_failed_at').on(t.siteId, t.failedAt),
   index('idx_failed_jobs_batch_failed_at').on(t.batchId, t.failedAt),
   index('idx_failed_jobs_failed_at').on(t.failedAt),
+  index('idx_failed_jobs_pending_settlement').on(t.failedAt).where(sql`json_extract(payload, '$._cfJobsSettlement.done') = 0`),
 ])
 
 export type CfJobBatchInsert = typeof cfJobBatches.$inferInsert
