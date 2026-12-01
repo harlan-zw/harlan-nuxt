@@ -84,6 +84,74 @@ describe('recoverDurableJobs', () => {
     expect(result.terminalized).toBe(3)
     expect(result.terminalizedJobs).toEqual(terminalizedJobs)
   })
+
+  it('skips releaseStaleReservedJobs when findStaleReservedJobs returns []', async () => {
+    const repository = {
+      findStaleReservedJobs: vi.fn(async () => []),
+      releaseStaleReservedJobs: vi.fn(async () => 0),
+      findDispatchableJobs: vi.fn(async () => []),
+    }
+    const publisher = { sendBatch: vi.fn(async () => true) }
+
+    const result = await recoverDurableJobs(repository, publisher, {
+      now: 1_000,
+      staleSeconds: 300,
+      limit: 10,
+    })
+
+    expect(repository.findStaleReservedJobs).toHaveBeenCalledOnce()
+    expect(repository.releaseStaleReservedJobs).not.toHaveBeenCalled()
+    expect(result.released).toBe(0)
+    expect(result.stale).toEqual([])
+  })
+
+  it('runs releaseStaleReservedJobs when findStaleReservedJobs is omitted', async () => {
+    const repository = {
+      releaseStaleReservedJobs: vi.fn(async () => 2),
+      findDispatchableJobs: vi.fn(async () => []),
+    }
+    const publisher = { sendBatch: vi.fn(async () => true) }
+
+    const result = await recoverDurableJobs(repository, publisher, {
+      now: 1_000,
+      staleSeconds: 300,
+      limit: 10,
+    })
+
+    expect(repository.releaseStaleReservedJobs).toHaveBeenCalledWith({
+      now: 1_000,
+      staleBefore: 700,
+      availableAt: 1_000,
+      error: 'stale-reservation',
+      limit: 10,
+    })
+    expect(result.released).toBe(2)
+  })
+
+  it('runs releaseStaleReservedJobs when findStaleReservedJobs returns non-empty results', async () => {
+    const repository = {
+      findStaleReservedJobs: vi.fn(async () => [{ id: 'stale-1', queue: 'q' }]),
+      releaseStaleReservedJobs: vi.fn(async () => 1),
+      findDispatchableJobs: vi.fn(async () => []),
+    }
+    const publisher = { sendBatch: vi.fn(async () => true) }
+
+    const result = await recoverDurableJobs(repository, publisher, {
+      now: 1_000,
+      staleSeconds: 300,
+      limit: 10,
+    })
+
+    expect(repository.findStaleReservedJobs).toHaveBeenCalledOnce()
+    expect(repository.releaseStaleReservedJobs).toHaveBeenCalledWith({
+      now: 1_000,
+      staleBefore: 700,
+      availableAt: 1_000,
+      error: 'stale-reservation',
+      limit: 10,
+    })
+    expect(result.released).toBe(1)
+  })
 })
 
 /**

@@ -89,18 +89,25 @@ export async function recoverDurableJobs<
   if (terminalizedJobs.length > 0)
     await opts.onTerminalized?.(terminalizedJobs)
 
-  const stale = await repository.findStaleReservedJobs?.({
-    staleBefore,
-    limit,
-  }) ?? []
+  const hasFindStaleReservedJobs = typeof repository.findStaleReservedJobs === 'function'
+  const stale = hasFindStaleReservedJobs
+    ? await repository.findStaleReservedJobs!({
+        staleBefore,
+        limit,
+      })
+    : []
 
-  const released = await releaseStaleReservedDurableJobs(repository, {
-    now: nowSeconds,
-    staleBefore,
-    availableAt: nowSeconds,
-    error: opts.staleError ?? 'stale-reservation',
-    limit,
-  })
+  // Skip the no-op UPDATE when `findStaleReservedJobs` already returned `[]`.
+  // Minimal custom repositories that omit `findStaleReservedJobs` still run it.
+  const released = !hasFindStaleReservedJobs || stale.length > 0
+    ? await releaseStaleReservedDurableJobs(repository, {
+        now: nowSeconds,
+        staleBefore,
+        availableAt: nowSeconds,
+        error: opts.staleError ?? 'stale-reservation',
+        limit,
+      })
+    : 0
 
   // The sweep must not re-send a row it already re-sent this window. Age alone
   // cannot express that: `createdBefore` is true of every row queued behind a
