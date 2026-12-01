@@ -1,7 +1,7 @@
 import type { D1DatabaseLike, D1PreparedStatementLike, JobContext, JobControlResult, JobDefinition, JobMetricsEvent } from '#cf-jobs/server'
 import { DatabaseSync } from 'node:sqlite'
 import { describe, expect, it, vi } from 'vitest'
-import { consumeQueueBatch, createDurableJobsRuntime, createParentJobBatch, prepareDurableJob, recoverDurableJobs, runDurableJobBatchMessage, runLightweightMessage } from '#cf-jobs/server'
+import { consumeQueueBatch, createDurableJobsRuntime, createParentJobBatch, parseDurableJobFailureEvidence, prepareDurableJob, recoverDurableJobs, runDurableJobBatchMessage, runLightweightMessage } from '#cf-jobs/server'
 
 function prepare(name: string, payload: Record<string, unknown>) {
   return prepareDurableJob({ name, payload, route: { queue: 'q', jobType: name } })
@@ -932,7 +932,11 @@ describe('createDurableJobsRuntime — lost response on the final lifecycle writ
     }) as typeof d1.prepare
   }
 
-  async function setupBatch(confirmFailures: number, outcome: 'completed' | 'failed' = 'completed') {
+  async function setupBatch(
+    confirmFailures: number,
+    outcome: 'completed' | 'failed' = 'completed',
+    completeFaults: Array<'overload' | 'commit-then-lose'> = ['overload', 'overload', 'commit-then-lose'],
+  ) {
     const sent: Array<{ message: Record<string, unknown>, delaySeconds?: number }> = []
     const binding = {
       send: (message: Record<string, unknown>, opts?: { delaySeconds?: number }) => { sent.push({ message, delaySeconds: opts?.delaySeconds }) },
@@ -956,7 +960,7 @@ describe('createDurableJobsRuntime — lost response on the final lifecycle writ
     })
     const { jobIds } = await runtime.createBatch({ jobs: [await prepare('work', {})], onFinish: { name: 'finish', payload: {} } })
     sent.length = 0
-    faultD1(d1, { complete: ['overload', 'overload', 'commit-then-lose'], confirm: confirmFailures })
+    faultD1(d1, { complete: completeFaults, confirm: confirmFailures })
     if (outcome === 'failed') {
       const batch = d1.batch!.bind(d1)
       let lose = true
@@ -1023,6 +1027,29 @@ describe('createDurableJobsRuntime — lost response on the final lifecycle writ
     finally {
       now.mockRestore()
     }
+  })
+
+  it('records the lost attempt\'s settle on the reclaim when its complete write never landed', async () => {
+    const { d1, runtime, jobId, sent, continuations } = await setupBatch(1, 'completed', ['overload', 'overload', 'overload'])
+
+    expect((await runtime.consumeMessage(msg(jobId))).run.status).toBe('write-deferred')
+    expect(sent[0]!.message).toMatchObject({ settlement: { status: 'completed', attempts: 1 } })
+
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 901_000)
+    try {
+      const marker = { ...msg(jobId), body: sent[0]!.message as { jobId: string, queue: string } }
+      expect((await runtime.consumeMessage(marker)).run.status).toBe('completed')
+    }
+    finally {
+      clock.mockRestore()
+    }
+
+    const row = d1._db.prepare('SELECT attempts, retry_reasons FROM jobs WHERE id = ?').get(jobId) as { attempts: number, retry_reasons: string }
+    expect(row.attempts).toBe(2)
+    expect(parseDurableJobFailureEvidence(row.retry_reasons)).toEqual([
+      expect.objectContaining({ _tag: 'reclaimed', attempt: 2, previousSettlement: 'completed' }),
+    ])
+    expect(continuations).toEqual(['then', 'finally'])
   })
 
   it.each(['completed', 'failed'] as const)('recovers a $outcome settlement claim whose update commits but loses its response', async (outcome) => {

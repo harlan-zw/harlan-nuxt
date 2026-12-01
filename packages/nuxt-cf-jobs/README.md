@@ -497,6 +497,36 @@ this module, the reaper keeps the `failed_jobs` row and logs an error, but it
 skips `failed`. The package cannot build your database and logger context for
 you.
 
+### Lost attempts
+
+An attempt can end with no settle write: the isolate dies, the invocation
+throws, or the write is deferred. A later delivery then reclaims the expired
+reservation. The claim appends a `reclaimed` entry to `retry_reasons` in the
+same statement. A fresh claim appends nothing.
+
+```ts
+interface Reclaimed { _tag: 'reclaimed', at: number, description: string, previousReservedAt: number, attempt: number, previousSettlement?: DurableJobSettlementStatus }
+```
+
+`attempt` is the new attempt, so the lost one is `attempt - 1`.
+`previousSettlement` is set only when the delivery carried a `settlement`
+marker: the lost attempt reached that terminal write, and the write did not
+land. A plain deferred write retries the unchanged message, so its reclaim
+looks the same as an isolate death.
+
+Read the column with `parseDurableJobFailureEvidence()`. It returns the typed
+entries and drops anything it cannot read. The log keeps the latest
+`DURABLE_JOB_FAILURE_EVIDENCE_LIMIT` (8) entries, shared by all tags. When
+the log is full, a `reclaimed` entry drops the oldest entry that is not a
+`release`, so counts of transient releases stay whole. It drops a `release`
+only when every entry is one.
+
+```ts
+const lost = parseDurableJobFailureEvidence(row.retry_reasons)
+  .filter(entry => entry._tag === 'reclaimed')
+  .length
+```
+
 ## Broadcasting
 
 Broadcasting uses named channels. Built-in lifecycle channels are `job:<id>`, `batch:<id>`, and `queue:<name>`. App channels can use `cfJobsChannel('site', siteId)` or any valid `scope:id` string.
