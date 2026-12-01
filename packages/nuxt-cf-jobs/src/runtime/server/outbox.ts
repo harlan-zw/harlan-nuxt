@@ -220,13 +220,25 @@ export type CompleteDurableJobBatchResult
   = | { _tag: 'settled', batch: DurableBatchRecord }
     | { _tag: 'pending-settlement' }
 
+/**
+ * What the delivery that claims a row knows about the attempt before it.
+ * A repository may record it with the claim; it never changes who wins.
+ */
+export interface DurableJobClaimContext {
+  /**
+   * The delivery carried a settlement marker: that attempt reached its
+   * terminal write, and the write's result was unknown when it was requeued.
+   */
+  pendingSettlement?: DurableJobPendingSettlement
+}
+
 export interface DurableJobLifecycle<
   Job,
   CompleteResult = void,
   FailOptions = unknown,
   ReleaseResult = void,
 > {
-  claimJob: (id: string) => Promise<Job | null>
+  claimJob: (id: string, context?: DurableJobClaimContext) => Promise<Job | null>
   resolveClaimMiss?: (id: string) => Promise<DurableJobClaimMiss>
   /** One bounded read: did this claim's complete or fail write land? Used after a lost response. */
   confirmLifecycleWrite?: (job: Job, write: 'complete' | 'fail') => Promise<LifecycleWriteConfirmation>
@@ -739,8 +751,9 @@ export function createQueuePublisher<
 export async function claimDurableJob<Job>(
   lifecycle: Pick<DurableJobLifecycle<Job>, 'claimJob' | 'resolveClaimMiss'>,
   id: string,
+  context?: DurableJobClaimContext,
 ): Promise<DurableJobClaimResult<Job>> {
-  const job = await lifecycle.claimJob(id)
+  const job = await lifecycle.claimJob(id, context)
   if (job)
     return { status: 'claimed', job }
 
@@ -1309,7 +1322,9 @@ export async function runDurableJobMessage<
   // threw before commit, so the redelivery can re-claim cleanly).
   let claimed: DurableJobClaimResult<StoredJob>
   try {
-    claimed = await claimDurableJob(opts.lifecycle, jobId)
+    // A marker whose write never landed reaches this claim. Pass it so the
+    // reclaim evidence says the lost attempt got as far as its terminal write.
+    claimed = await claimDurableJob(opts.lifecycle, jobId, pending ? { pendingSettlement: pending } : undefined)
   }
   catch (error) {
     const delaySeconds = typeof opts.claimRetryDelaySeconds === 'function'

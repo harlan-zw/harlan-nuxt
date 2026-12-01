@@ -253,11 +253,66 @@ export function buildD1DurableJobPublicationUpgradeSql(
 
 export const DURABLE_JOB_FAILURE_EVIDENCE_LIMIT = 8
 
-type DurableJobFailureEvidence
+/**
+ * A claim that took over an expired reservation. The attempt that held it
+ * ended with no settle write: the isolate died, the invocation threw, or the
+ * write stayed transient and was deferred.
+ */
+export interface DurableJobReclaimEvidence {
+  _tag: 'reclaimed'
+  at: number
+  description: string
+  /** `reserved_at` of the expired reservation. */
+  previousReservedAt: number
+  /** The attempt this claim starts (`attempts` after the claim). The lost attempt is `attempt - 1`. */
+  attempt: number
+  /**
+   * Set when the delivery carried a settlement marker for the lost attempt.
+   * That attempt reached this terminal write, and the write did not land.
+   * Absent does not prove the attempt died before settling: a plain deferred
+   * write retries the unchanged message, so the claim cannot see it.
+   */
+  previousSettlement?: DurableJobSettlementStatus
+}
+
+/** One entry in a job row's bounded `retry_reasons` log. Read it with `parseDurableJobFailureEvidence`. */
+export type DurableJobFailureEvidence
   = | { _tag: 'release', at: number, description: string, delaySeconds: number, error?: string }
     | { _tag: 'stale-release', at: number, description: string }
     | { _tag: 'dlq-arrival', at: number, description: string, messageAttempts: number }
     | { _tag: 'orphan-redispatch', at: number, description: string }
+    | DurableJobReclaimEvidence
+
+export type DurableJobFailureEvidenceTag = DurableJobFailureEvidence['_tag']
+
+const FAILURE_EVIDENCE_TAGS: ReadonlySet<string> = new Set<DurableJobFailureEvidenceTag>(['release', 'stale-release', 'dlq-arrival', 'orphan-redispatch', 'reclaimed'])
+
+/**
+ * Parse a `retry_reasons` column value. Entries without a known `_tag`, a
+ * numeric `at` and a string `description` are dropped, so text from older
+ * rows reads as no evidence. The log keeps the latest
+ * `DURABLE_JOB_FAILURE_EVIDENCE_LIMIT` entries.
+ */
+export function parseDurableJobFailureEvidence(retryReasons: string | null | undefined): DurableJobFailureEvidence[] {
+  if (!retryReasons)
+    return []
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(retryReasons)
+  }
+  catch {
+    // The runtime writes this column with JSON functions. Unparseable text is
+    // a legacy value with no typed evidence in it.
+    return []
+  }
+  if (!Array.isArray(parsed))
+    return []
+  return parsed.filter((entry): entry is DurableJobFailureEvidence =>
+    typeof entry === 'object' && entry !== null
+    && typeof entry._tag === 'string' && FAILURE_EVIDENCE_TAGS.has(entry._tag)
+    && typeof entry.at === 'number'
+    && typeof entry.description === 'string')
+}
 
 const FAILURE_EVIDENCE_TEXT_LIMIT = 2_000
 
@@ -308,18 +363,43 @@ function validEvidenceArraySql(column: string): string {
   END`
 }
 
-function appendFailureEvidenceSql(column: string): string {
+/**
+ * Append one entry and drop the oldest past the limit. `limit` and `entry` are
+ * SQL expressions; the defaults bind the limit, then the entry's JSON text.
+ */
+function appendFailureEvidenceSql(column: string, limit = '?', entry = '?'): string {
   const evidence = validEvidenceArraySql(column)
   return `json_insert(
     CASE
-      WHEN json_array_length(${evidence}) >= ?
+      WHEN json_array_length(${evidence}) >= ${limit}
         THEN json_remove(${evidence}, '$[0]')
       ELSE ${evidence}
     END,
     '$[#]',
-    json(?)
+    json(${entry})
   )`
 }
+
+// Built from the pre-update row: SET expressions in SQLite read old values.
+// ?1 claim time (cast: some drivers bind numbers as REAL), ?5 marker
+// status, ?6 marker attempts.
+const RECLAIM_MARKER_MATCHES_SQL = '?5 IS NOT NULL AND attempts = ?6'
+const RECLAIM_EVIDENCE_SQL = `json_patch(
+  json_object(
+    '_tag', 'reclaimed',
+    'at', CAST(?1 AS INTEGER),
+    'description', 'reclaimed@' || CAST(?1 AS INTEGER) || ': attempt ' || (attempts + 1)
+      || ' took over a reservation from ' || reserved_at || ' that expired; '
+      || CASE
+        WHEN ${RECLAIM_MARKER_MATCHES_SQL}
+          THEN 'attempt ' || attempts || ' reached its ' || ?5 || ' write, which did not land'
+        ELSE 'no settle write recorded, possible isolate termination or deferred write'
+      END,
+    'previousReservedAt', reserved_at,
+    'attempt', attempts + 1
+  ),
+  CASE WHEN ${RECLAIM_MARKER_MATCHES_SQL} THEN json_object('previousSettlement', ?5) ELSE '{}' END
+)`
 
 export function createD1DurableJobRepository<Queue extends string = string>(
   db: D1DatabaseLike,
@@ -684,23 +764,38 @@ export function createD1DurableJobRepository<Queue extends string = string>(
       return result.meta?.changes ?? 0
     },
 
-    async claimJob(id) {
+    async claimJob(id, context) {
       const now = currentUnixSeconds()
       // `reclaimBefore`: reservations at or before this are treated as abandoned
       // (Laravel `retry_after`). Unset → -1, which no real (positive) reserved_at
       // satisfies, so only unreserved rows are claimable (prior behaviour).
       const reclaimBefore = typeof opts.reclaimAfterSeconds === 'number' ? now - opts.reclaimAfterSeconds : -1
+      // A reclaim appends `reclaimed` evidence in the same statement, so a lost
+      // attempt is countable in D1 without logs. A fresh claim writes none.
+      const marker = context?.pendingSettlement
       const job = await db.prepare<D1DurableJobRecord<Queue>>(`
         UPDATE ${jobsTable}
-        SET reserved_at = ?, attempts = attempts + 1
-        WHERE id = ?
+        SET reserved_at = ?1,
+            attempts = attempts + 1,
+            retry_reasons = CASE
+              WHEN reserved_at IS NULL THEN retry_reasons
+              ELSE ${appendFailureEvidenceSql('retry_reasons', '?4', RECLAIM_EVIDENCE_SQL)}
+            END
+        WHERE id = ?2
           AND published_at IS NOT NULL
-          AND (reserved_at IS NULL OR reserved_at <= ?)
-          AND available_at <= ?
+          AND (reserved_at IS NULL OR reserved_at <= ?3)
+          AND available_at <= ?1
           AND completed_at IS NULL
           AND failed_at IS NULL
         RETURNING *
-      `).bind(now, id, reclaimBefore, now).first<D1DurableJobRecord<Queue>>()
+      `).bind(
+        now,
+        id,
+        reclaimBefore,
+        DURABLE_JOB_FAILURE_EVIDENCE_LIMIT,
+        marker?.status ?? null,
+        marker?.attempts ?? null,
+      ).first<D1DurableJobRecord<Queue>>()
       if (job)
         await runLifecycleHook(() => opts.onJobClaimed?.({ job }), opts.onObserverError, { stage: 'claimed', jobId: job.id })
       return job
