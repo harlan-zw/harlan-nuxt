@@ -364,15 +364,26 @@ function validEvidenceArraySql(column: string): string {
 }
 
 /**
- * Append one entry and drop the oldest past the limit. `limit` and `entry` are
- * SQL expressions; the defaults bind the limit, then the entry's JSON text.
+ * Append one entry and drop one past the limit. `limit` and `entry` are SQL
+ * expressions; the defaults bind the limit, then the entry's JSON text.
+ * `evict` picks the dropped entry: the oldest by default.
  */
-function appendFailureEvidenceSql(column: string, limit = '?', entry = '?'): string {
+function appendFailureEvidenceSql(column: string, limit = '?', entry = '?', evict: 'oldest' | 'oldest-non-release' = 'oldest'): string {
   const evidence = validEvidenceArraySql(column)
+  // Consumers count `release` entries to tell transient retries from spent
+  // attempts (nuxtseo `countTransientReleases`). An entry that only records
+  // a lost attempt must not evict that history, so it drops the oldest
+  // non-release entry, and the oldest entry only when every entry is a release.
+  const evictPath = evict === 'oldest'
+    ? `'$[0]'`
+    : `'$[' || COALESCE((
+        SELECT MIN(CAST(key AS INTEGER)) FROM json_each(${evidence})
+        WHERE json_extract(value, '$._tag') IS NOT 'release'
+      ), 0) || ']'`
   return `json_insert(
     CASE
       WHEN json_array_length(${evidence}) >= ${limit}
-        THEN json_remove(${evidence}, '$[0]')
+        THEN json_remove(${evidence}, ${evictPath})
       ELSE ${evidence}
     END,
     '$[#]',
@@ -779,7 +790,7 @@ export function createD1DurableJobRepository<Queue extends string = string>(
             attempts = attempts + 1,
             retry_reasons = CASE
               WHEN reserved_at IS NULL THEN retry_reasons
-              ELSE ${appendFailureEvidenceSql('retry_reasons', '?4', RECLAIM_EVIDENCE_SQL)}
+              ELSE ${appendFailureEvidenceSql('retry_reasons', '?4', RECLAIM_EVIDENCE_SQL, 'oldest-non-release')}
             END
         WHERE id = ?2
           AND published_at IS NOT NULL

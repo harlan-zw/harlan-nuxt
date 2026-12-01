@@ -516,7 +516,10 @@ looks the same as an isolate death.
 
 Read the column with `parseDurableJobFailureEvidence()`. It returns the typed
 entries and drops anything it cannot read. The log keeps the latest
-`DURABLE_JOB_FAILURE_EVIDENCE_LIMIT` (8) entries, shared by all tags.
+`DURABLE_JOB_FAILURE_EVIDENCE_LIMIT` (8) entries, shared by all tags. When
+the log is full, a `reclaimed` entry drops the oldest entry that is not a
+`release`, so counts of transient releases stay whole. It drops a `release`
+only when every entry is one.
 
 ```ts
 const lost = parseDurableJobFailureEvidence(row.retry_reasons)

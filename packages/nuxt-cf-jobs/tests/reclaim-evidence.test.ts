@@ -115,6 +115,29 @@ describe('claimJob reclaim evidence', () => {
     )
   })
 
+  it('keeps every transient release when reclaims fill the log', async () => {
+    const { repo, id, evidence, expire } = await setup()
+    const releases = 6
+    for (let i = 0; i < releases; i++) {
+      const job = await repo.claimJob(id)
+      await repo.releaseJob(job!, { error: `transient ${i}` })
+    }
+    await repo.claimJob(id)
+    const reclaims = DURABLE_JOB_FAILURE_EVIDENCE_LIMIT * 2
+    for (let i = 0; i < reclaims; i++) {
+      expire(now() - LEASE - 1 - i)
+      expect(await repo.claimJob(id)).not.toBeNull()
+    }
+
+    const entries = evidence()
+    expect(entries).toHaveLength(DURABLE_JOB_FAILURE_EVIDENCE_LIMIT)
+    expect(entries.filter(entry => entry._tag === 'release').map(entry => entry._tag === 'release' && entry.error))
+      .toEqual(Array.from({ length: releases }, (_, i) => `transient ${i}`))
+    // The newest reclaims fill the remaining slots, in order.
+    expect(entries.filter(entry => entry._tag === 'reclaimed').map(entry => entry._tag === 'reclaimed' && entry.attempt))
+      .toEqual([releases + reclaims, releases + reclaims + 1])
+  })
+
   it('keeps release evidence and adds no reclaim after a released row is claimed again', async () => {
     const { repo, id, evidence } = await setup()
     const job = await repo.claimJob(id)
