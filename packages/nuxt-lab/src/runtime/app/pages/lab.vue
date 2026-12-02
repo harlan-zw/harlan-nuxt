@@ -1,15 +1,15 @@
 <script setup lang="ts">
 import type { LabVariantItem } from '../composables/lab'
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { definePageMeta, useHead, useRoute, useRouter, useSeoMeta } from '#imports'
-import { formatLabFeedback, useLabFeedback, useLabRegistry, useLabState } from '../composables/lab'
+import { useLabRegistry, useLabState } from '../composables/lab'
 
 definePageMeta({ layout: 'nuxt-lab' })
 useSeoMeta({ robots: 'noindex, nofollow' })
 
 const route = useRoute()
 const router = useRouter()
-const { findExperiment, labDir, routePrefix } = useLabRegistry()
+const { findExperiment, routePrefix } = useLabRegistry()
 
 const slug = computed(() => String(route.params.slug ?? ''))
 const experiment = computed(() => findExperiment(slug.value))
@@ -19,6 +19,7 @@ useHead(() => ({
 }))
 
 type ViewportKey = 'full' | 'desktop' | 'tablet' | 'mobile'
+type SpotlightMode = 'off' | 'active' | 'all'
 
 const VIEWPORTS: Record<ViewportKey, { label: string, width?: number }> = {
   full: { label: 'Full' },
@@ -29,7 +30,6 @@ const VIEWPORTS: Record<ViewportKey, { label: string, width?: number }> = {
 
 const queryVariantSlug = computed(() => (typeof route.query.v === 'string' ? route.query.v : undefined))
 
-// Component and brand labs open as a calm gallery; page labs open full-bleed on the first variant.
 const isSoloView = computed(() => {
   if (!experiment.value)
     return false
@@ -40,13 +40,14 @@ const isSoloView = computed(() => {
 
 const viewport = ref<ViewportKey>('full')
 const dockHidden = ref(false)
-const highlightChanges = ref(route.query.highlight === '1')
 const peekingBaseline = ref(false)
-const copiedFeedback = ref(false)
-const changeCursor = ref(0)
+const changesOpen = ref(false)
+const showNotes = ref(false)
+const spotlightMode = ref<SpotlightMode>(route.query.highlight === '1' ? 'all' : 'off')
+const discoveredChanges = ref<Array<{ index: number, label: string, el: HTMLElement }>>([])
+const activeChangeIndex = ref<number | null>(null)
 
 const { state: activeState, controls } = useLabState()
-const feedback = useLabFeedback(slug)
 
 const baselineVariant = computed<LabVariantItem | undefined>(() => {
   return experiment.value?.variants.find(v => v.isBaseline)
@@ -111,11 +112,6 @@ const groupedVariants = computed<VariantGroup[]>(() => {
   return [...groups.entries()].map(([label, variants]) => ({ key: label, label, variants }))
 })
 
-function sectionKeyFor(variant: LabVariantItem): string {
-  const found = groupedVariants.value.find(g => g.variants.some(v => v.slug === variant.slug))
-  return found?.key ?? 'default'
-}
-
 function variantLink(variantSlug?: string) {
   const query = { ...route.query }
   if (variantSlug)
@@ -125,22 +121,55 @@ function variantLink(variantSlug?: string) {
   return { path: `${routePrefix}/${slug.value}`, query }
 }
 
-function toggleHighlight() {
-  highlightChanges.value = !highlightChanges.value
-  changeCursor.value = 0
-  if (highlightChanges.value)
-    setTimeout(jumpToNextChange, 50)
-}
-
-function jumpToNextChange() {
+function scanChangesInDom() {
   if (typeof document === 'undefined')
     return
   const nodes = Array.from(document.querySelectorAll<HTMLElement>('[data-lab-changed]'))
-  if (nodes.length === 0)
+  discoveredChanges.value = nodes.map((el, index) => ({
+    index,
+    label: el.getAttribute('data-lab-changed')?.trim() || `Change ${index + 1}`,
+    el,
+  }))
+}
+
+function clearSpotlightTarget() {
+  if (typeof document === 'undefined')
     return
-  const target = nodes[changeCursor.value % nodes.length]!
-  changeCursor.value = (changeCursor.value + 1) % nodes.length
-  target.scrollIntoView({ behavior: 'smooth', block: 'center' })
+  for (const el of document.querySelectorAll<HTMLElement>('[data-lab-spotlight-target]'))
+    el.removeAttribute('data-lab-spotlight-target')
+  activeChangeIndex.value = null
+}
+
+function toggleChangesPanel() {
+  changesOpen.value = !changesOpen.value
+  if (changesOpen.value) {
+    void nextTick(() => scanChangesInDom())
+  }
+  else {
+    clearSpotlightTarget()
+    spotlightMode.value = 'off'
+  }
+}
+
+function spotlightItem(item: { index: number, el: HTMLElement }, scroll: boolean) {
+  clearSpotlightTarget()
+  item.el.setAttribute('data-lab-spotlight-target', 'true')
+  activeChangeIndex.value = item.index
+  spotlightMode.value = 'active'
+  if (scroll)
+    item.el.scrollIntoView({ behavior: 'smooth', block: 'center' })
+}
+
+function leaveSpotlightItem() {
+  if (spotlightMode.value === 'active') {
+    clearSpotlightTarget()
+    spotlightMode.value = 'off'
+  }
+}
+
+function toggleSpotlightAll() {
+  clearSpotlightTarget()
+  spotlightMode.value = spotlightMode.value === 'all' ? 'off' : 'all'
 }
 
 function variantTitle(variant: LabVariantItem): string {
@@ -168,7 +197,7 @@ const soloUrl = computed(() => {
   if (!experiment.value || !renderedSoloVariant.value)
     return ''
   const params = new URLSearchParams()
-  if (highlightChanges.value)
+  if (spotlightMode.value === 'all')
     params.set('highlight', '1')
   if (activeState.value && activeState.value !== 'default')
     params.set('state', activeState.value)
@@ -177,32 +206,6 @@ const soloUrl = computed(() => {
   const qs = params.toString()
   return `${routePrefix}/${experiment.value.slug}/${renderedSoloVariant.value.slug}${qs ? `?${qs}` : ''}`
 })
-
-async function copyFeedbackPrompt() {
-  const exp = experiment.value
-  if (!exp || typeof navigator === 'undefined' || !navigator.clipboard)
-    return
-  const text = formatLabFeedback(
-    { picks: feedback.picks.value, note: feedback.note.value },
-    {
-      slug: exp.slug,
-      dir: labDir,
-      state: activeState.value,
-      viewport: viewport.value,
-      controls: controls.value,
-      variants: exp.variants.map(v => ({
-        id: variantId(v),
-        title: variantTitle(v),
-        relativePath: v.relativePath,
-      })),
-    },
-  )
-  await navigator.clipboard.writeText(text)
-  copiedFeedback.value = true
-  setTimeout(() => {
-    copiedFeedback.value = false
-  }, 1800)
-}
 
 function isEditableTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement))
@@ -235,10 +238,10 @@ function onKeyDown(event: KeyboardEvent) {
   }
 
   if (event.key === 'd' && totalChangedMarkers.value > 0) {
-    toggleHighlight()
+    toggleSpotlightAll()
   }
-  else if (event.key === 'n' && highlightChanges.value) {
-    jumpToNextChange()
+  else if (event.key === 'Escape' && changesOpen.value) {
+    toggleChangesPanel()
   }
   else if (event.key === 'h' && isSoloView.value) {
     dockHidden.value = !dockHidden.value
@@ -256,13 +259,14 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
+  clearSpotlightTarget()
   window.removeEventListener('keydown', onKeyDown)
   window.removeEventListener('keyup', onKeyUp)
 })
 </script>
 
 <template>
-  <div class="min-h-screen bg-default text-default" :data-lab-highlight="highlightChanges ? 'true' : 'false'">
+  <div class="min-h-screen bg-default text-default" :data-lab-spotlight="spotlightMode">
     <div v-if="!experiment" class="mx-auto max-w-xl px-6 py-16">
       <UAlert
         color="warning"
@@ -278,7 +282,7 @@ onBeforeUnmount(() => {
     </div>
 
     <!-- Gallery flow: component and brand labs -->
-    <div v-else-if="!isSoloView" class="mx-auto max-w-7xl px-6 pt-8 pb-28 sm:px-8">
+    <div v-else-if="!isSoloView" class="mx-auto max-w-7xl px-6 pt-8 pb-20 sm:px-8">
       <div data-nuxt-lab-toolbar class="flex flex-wrap items-start justify-between gap-6 border-b border-default pb-6">
         <div class="max-w-2xl space-y-2">
           <NuxtLink
@@ -298,17 +302,56 @@ onBeforeUnmount(() => {
 
         <div class="flex items-center gap-2 pt-1">
           <UButton
+            size="sm"
+            color="neutral"
+            :variant="showNotes ? 'soft' : 'ghost'"
+            @click="showNotes = !showNotes"
+          >
+            Notes
+          </UButton>
+          <UButton
             v-if="totalChangedMarkers > 0"
             size="sm"
-            :color="highlightChanges ? 'primary' : 'neutral'"
-            :variant="highlightChanges ? 'soft' : 'outline'"
-            title="Highlight changed areas (d)"
-            @click="toggleHighlight"
+            :color="changesOpen || spotlightMode !== 'off' ? 'primary' : 'neutral'"
+            :variant="changesOpen || spotlightMode !== 'off' ? 'soft' : 'outline'"
+            title="Inspect changes (press d to spotlight all)"
+            @click="toggleChangesPanel"
           >
-            {{ highlightChanges ? 'Showing changes' : 'Show changes' }}
+            {{ totalChangedMarkers }} {{ totalChangedMarkers === 1 ? 'change' : 'changes' }}
           </UButton>
           <UColorModeButton size="sm" />
         </div>
+      </div>
+
+      <!-- Quiet Change List: hover any item to spotlight it, or click to jump -->
+      <div
+        v-if="changesOpen"
+        class="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-default bg-elevated/40 px-4 py-3 text-sm"
+      >
+        <div class="flex flex-wrap items-center gap-1.5">
+          <button
+            v-for="item in discoveredChanges"
+            :key="item.index"
+            type="button"
+            class="inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs transition"
+            :class="activeChangeIndex === item.index ? 'border-primary bg-primary/10 text-highlighted' : 'border-default bg-default text-muted hover:text-highlighted'"
+            @mouseenter="spotlightItem(item, false)"
+            @mouseleave="leaveSpotlightItem"
+            @click="spotlightItem(item, true)"
+          >
+            <span class="font-mono text-muted">{{ item.index + 1 }}</span>
+            <span>{{ item.label }}</span>
+          </button>
+        </div>
+
+        <UButton
+          size="xs"
+          :color="spotlightMode === 'all' ? 'primary' : 'neutral'"
+          :variant="spotlightMode === 'all' ? 'soft' : 'ghost'"
+          @click="toggleSpotlightAll"
+        >
+          {{ spotlightMode === 'all' ? 'Spotlight on' : 'Spotlight all' }}
+        </UButton>
       </div>
 
       <div
@@ -397,30 +440,17 @@ onBeforeUnmount(() => {
                   </UBadge>
                 </div>
 
-                <div class="flex items-center gap-1">
-                  <UButton
-                    size="xs"
-                    :color="feedback.isPicked(group.key, variantId(variant)) ? 'primary' : 'neutral'"
-                    :variant="feedback.isPicked(group.key, variantId(variant)) ? 'solid' : 'outline'"
-                    @click="feedback.togglePick(group.key, variantId(variant))"
-                  >
-                    {{ feedback.isPicked(group.key, variantId(variant)) ? 'Selected' : 'Select' }}
-                  </UButton>
-                  <NuxtLink
-                    :to="variantLink(variant.slug)"
-                    class="inline-flex size-7 items-center justify-center rounded-md text-xs text-muted transition hover:bg-elevated hover:text-highlighted"
-                    :aria-label="`Open ${variantTitle(variant)} full screen`"
-                    title="Inspect full screen"
-                  >
-                    ↗
-                  </NuxtLink>
-                </div>
+                <NuxtLink
+                  :to="variantLink(variant.slug)"
+                  class="inline-flex size-7 items-center justify-center rounded-md text-xs text-muted transition hover:bg-elevated hover:text-highlighted"
+                  :aria-label="`Open ${variantTitle(variant)} full screen`"
+                  title="Inspect full screen"
+                >
+                  ↗
+                </NuxtLink>
               </div>
 
-              <div
-                class="flex-1 rounded-xl border bg-default p-5 transition"
-                :class="feedback.isPicked(group.key, variantId(variant)) ? 'border-primary ring-1 ring-primary/30' : 'border-default'"
-              >
+              <div data-lab-stage class="flex-1 rounded-xl border border-default bg-default p-5">
                 <NuxtErrorBoundary>
                   <component :is="variant.component" />
                   <template #error="{ error, clearError }">
@@ -440,42 +470,26 @@ onBeforeUnmount(() => {
                 </NuxtErrorBoundary>
               </div>
 
-              <div v-if="variantSummary(variant) || variantTradeoff(variant)" class="space-y-1 text-sm leading-snug text-muted">
-                <p v-if="variantSummary(variant)">
-                  {{ variantSummary(variant) }}
-                </p>
-                <p v-if="variantTradeoff(variant)" class="text-xs text-muted/80">
-                  Trade-off: {{ variantTradeoff(variant) }}
-                </p>
-              </div>
+              <dl
+                v-if="showNotes && (variantSummary(variant) || variantTradeoff(variant))"
+                class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 rounded-lg bg-elevated/40 px-3 py-2 text-xs text-muted"
+              >
+                <template v-if="variantSummary(variant)">
+                  <dt class="font-medium text-highlighted">
+                    Idea
+                  </dt>
+                  <dd>{{ variantSummary(variant) }}</dd>
+                </template>
+                <template v-if="variantTradeoff(variant)">
+                  <dt class="font-medium text-highlighted">
+                    Trade-off
+                  </dt>
+                  <dd>{{ variantTradeoff(variant) }}</dd>
+                </template>
+              </dl>
             </article>
           </div>
         </section>
-      </div>
-
-      <!-- Bottom handoff bar: appears only once you select at least one variant -->
-      <div
-        v-if="feedback.pickedIds.value.length > 0"
-        class="fixed inset-x-0 bottom-5 z-50 flex justify-center px-4"
-      >
-        <div class="flex w-full max-w-2xl flex-wrap items-center gap-2.5 rounded-xl border border-default bg-default/95 px-4 py-2.5 shadow-xl backdrop-blur">
-          <span class="font-mono text-sm font-semibold text-highlighted">
-            {{ feedback.pickedIds.value.join(', ') }}
-          </span>
-          <input
-            :value="feedback.note.value"
-            type="text"
-            placeholder="Optional note for agent..."
-            class="h-10 min-w-44 flex-1 rounded-lg border border-default bg-default px-3 text-sm text-highlighted placeholder:text-muted focus:border-primary focus:outline-none"
-            @input="feedback.setNote(($event.target as HTMLInputElement).value)"
-          >
-          <UButton size="sm" color="neutral" variant="ghost" @click="feedback.clear()">
-            Clear
-          </UButton>
-          <UButton size="sm" color="primary" variant="solid" @click="copyFeedbackPrompt">
-            {{ copiedFeedback ? 'Copied' : 'Copy for agent' }}
-          </UButton>
-        </div>
       </div>
     </div>
 
@@ -491,7 +505,7 @@ onBeforeUnmount(() => {
         />
       </div>
 
-      <div v-else class="pb-24">
+      <div v-else data-lab-stage class="pb-24">
         <NuxtErrorBoundary :key="renderedSoloVariant.slug">
           <component :is="renderedSoloVariant.component" />
           <template #error="{ error, clearError }">
@@ -584,35 +598,13 @@ onBeforeUnmount(() => {
           <UButton
             v-if="totalChangedMarkers > 0"
             size="xs"
-            :color="highlightChanges ? 'primary' : 'neutral'"
-            :variant="highlightChanges ? 'soft' : 'ghost'"
+            :color="spotlightMode === 'all' ? 'primary' : 'neutral'"
+            :variant="spotlightMode === 'all' ? 'soft' : 'ghost'"
             class="rounded-full"
-            title="Highlight changed areas (d)"
-            @click="toggleHighlight"
+            title="Spotlight changed areas (d)"
+            @click="toggleSpotlightAll"
           >
-            Changes
-          </UButton>
-
-          <UButton
-            v-if="activeVariant"
-            size="xs"
-            :color="feedback.isPicked(sectionKeyFor(activeVariant), variantId(activeVariant)) ? 'primary' : 'neutral'"
-            :variant="feedback.isPicked(sectionKeyFor(activeVariant), variantId(activeVariant)) ? 'solid' : 'outline'"
-            class="rounded-full"
-            @click="feedback.togglePick(sectionKeyFor(activeVariant), variantId(activeVariant))"
-          >
-            {{ feedback.isPicked(sectionKeyFor(activeVariant), variantId(activeVariant)) ? 'Selected' : 'Select' }}
-          </UButton>
-
-          <UButton
-            v-if="feedback.pickedIds.value.length > 0"
-            size="xs"
-            color="primary"
-            variant="soft"
-            class="rounded-full"
-            @click="copyFeedbackPrompt"
-          >
-            {{ copiedFeedback ? 'Copied' : 'Copy' }}
+            Spotlight
           </UButton>
 
           <UColorModeButton size="xs" />

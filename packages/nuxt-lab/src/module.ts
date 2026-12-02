@@ -137,7 +137,6 @@ export default defineNuxtModule<ModuleOptions>({
       { name: 'defineLabVariant', from: resolver.resolve('./runtime/app/composables/lab') },
       { name: 'useLabRegistry', from: resolver.resolve('./runtime/app/composables/lab') },
       { name: 'useLabState', from: resolver.resolve('./runtime/app/composables/lab') },
-      { name: 'useLabFeedback', from: resolver.resolve('./runtime/app/composables/lab') },
       { name: 'useLabColorMode', from: resolver.resolve('./runtime/app/composables/lab') },
     ])
 

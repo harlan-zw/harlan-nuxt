@@ -146,7 +146,7 @@ describe('scanLabDirectory', () => {
 
     const css = generateLabStyles('/abs/pages')
     expect(css).toContain('@source "/abs/pages";')
-    expect(css).toContain('[data-lab-highlight="true"] [data-lab-changed]')
+    expect(css).toContain('[data-lab-spotlight="all"] [data-lab-changed]')
   })
 
   it('auto-writes app/lab/.gitignore with * so git status stays completely clean', () => {

@@ -32,7 +32,7 @@ useHead(() => ({
 </script>
 
 <template>
-  <div :data-lab-highlight="highlightChanges ? 'true' : 'false'">
+  <div :data-lab-spotlight="highlightChanges ? 'all' : 'off'">
     <div v-if="!variant" class="p-6">
       <UAlert
         color="warning"
@@ -41,24 +41,26 @@ useHead(() => ({
         :description="`Could not find variant '${variantParam}' in '${slug}'.`"
       />
     </div>
-    <NuxtErrorBoundary v-else>
-      <component :is="variant.component" />
-      <template #error="{ error, clearError }">
-        <div class="p-6">
-          <UAlert
-            color="error"
-            variant="subtle"
-            :title="`Variant ${variant.id} crashed`"
-            :description="error?.message || String(error)"
-          >
-            <template #actions>
-              <UButton size="xs" color="error" variant="outline" @click="clearError">
-                Retry
-              </UButton>
-            </template>
-          </UAlert>
-        </div>
-      </template>
-    </NuxtErrorBoundary>
+    <div v-else data-lab-stage>
+      <NuxtErrorBoundary>
+        <component :is="variant.component" />
+        <template #error="{ error, clearError }">
+          <div class="p-6">
+            <UAlert
+              color="error"
+              variant="subtle"
+              :title="`Variant ${variant.id} crashed`"
+              :description="error?.message || String(error)"
+            >
+              <template #actions>
+                <UButton size="xs" color="error" variant="outline" @click="clearError">
+                  Retry
+                </UButton>
+              </template>
+            </UAlert>
+          </div>
+        </template>
+      </NuxtErrorBoundary>
+    </div>
   </div>
 </template>
