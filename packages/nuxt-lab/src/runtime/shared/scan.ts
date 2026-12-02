@@ -1,11 +1,15 @@
-import type { LabWarning, ScannedExperiment, ScannedVariant } from './types'
-import { existsSync, readdirSync, statSync } from 'node:fs'
+import type { LabMode, LabWarning, ScannedExperiment, ScannedVariant } from './types'
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { basename, extname, join, relative } from 'pathe'
 
 const BASELINE_STEMS = new Set(['today', '00-today', 'baseline', '00-baseline', 'current'])
 const PIECE_LETTER_RE = /^(\d+)([a-z])(?:[-_](.+))?$/i
 const SINGLE_LETTER_RE = /^([a-z])(?:[-_](.+))?$/i
 const CONFIG_CANDIDATES = ['lab.ts', 'lab.mts', 'lab.mjs', 'lab.js'] as const
+const STYLE_TAG_RE = /<style\b([^>]*)>/gi
+const CHANGED_ATTR_RE = /\bdata-lab-changed\b/g
+const VARIANT_META_RE = /\bdefineLabVariant\s*\(|\blab\s*:\s*\{/
+const CONFIG_MODE_RE = /\bmode\s*:\s*['"](page|component|brand)['"]/
 
 export function titleizeSlug(slug: string): string {
   return slug
@@ -21,6 +25,7 @@ export interface ParsedVariantFilename {
   title: string
   isBaseline: boolean
   order: number
+  piece?: number
 }
 
 /**
@@ -52,6 +57,7 @@ export function parseVariantFilename(filename: string): ParsedVariantFilename {
       title: rest ? titleizeSlug(rest) : `Variant ${piece}${letter}`,
       isBaseline: false,
       order: piece * 100 + letterOffset,
+      piece,
     }
   }
 
@@ -78,7 +84,43 @@ export function parseVariantFilename(filename: string): ParsedVariantFilename {
   }
 }
 
-export function validateExperimentVariants(slug: string, variants: ScannedVariant[]): LabWarning[] {
+export interface VariantSourceAnalysis {
+  changedCount: number
+  hasUnscopedStyle: boolean
+  hasVariantMeta: boolean
+}
+
+/** Pure static analysis of a variant `.vue` file for agent guardrails. */
+export function analyzeVariantSource(source: string): VariantSourceAnalysis {
+  let hasUnscopedStyle = false
+  for (const match of source.matchAll(STYLE_TAG_RE)) {
+    const attrs = match[1] ?? ''
+    if (!/\bscoped\b/i.test(attrs) && !/\bmodule\b/i.test(attrs)) {
+      hasUnscopedStyle = true
+      break
+    }
+  }
+
+  const changedCount = [...source.matchAll(CHANGED_ATTR_RE)].length
+  const hasVariantMeta = VARIANT_META_RE.test(source)
+
+  return {
+    changedCount,
+    hasUnscopedStyle,
+    hasVariantMeta,
+  }
+}
+
+export function detectLabMode(configSource: string): LabMode | undefined {
+  const match = CONFIG_MODE_RE.exec(configSource)
+  return match ? (match[1] as LabMode) : undefined
+}
+
+export function validateExperimentVariants(
+  slug: string,
+  variants: ScannedVariant[],
+  mode?: LabMode,
+): LabWarning[] {
   const warnings: LabWarning[] = []
   if (variants.length === 0) {
     warnings.push({
@@ -103,6 +145,36 @@ export function validateExperimentVariants(slug: string, variants: ScannedVarian
     const list = byId.get(key) ?? []
     list.push(variant.relativePath)
     byId.set(key, list)
+
+    if (variant.hasUnscopedStyle) {
+      warnings.push({
+        _tag: 'UnscopedStyle',
+        slug,
+        variantId: variant.id,
+        file: variant.relativePath,
+        message: `Variant "${variant.id}" (${variant.relativePath}) has an unscoped <style> block. Add "scoped" so CSS cannot leak into other variants.`,
+      })
+    }
+
+    if (!variant.isBaseline && !variant.hasVariantMeta) {
+      warnings.push({
+        _tag: 'MissingVariantMeta',
+        slug,
+        variantId: variant.id,
+        file: variant.relativePath,
+        message: `Variant "${variant.id}" (${variant.relativePath}) is missing defineLabVariant({ summary, tradeoff }).`,
+      })
+    }
+
+    if (mode === 'page' && !variant.isBaseline && variant.changedCount === 0) {
+      warnings.push({
+        _tag: 'MissingChangedMarker',
+        slug,
+        variantId: variant.id,
+        file: variant.relativePath,
+        message: `Page variant "${variant.id}" (${variant.relativePath}) has no data-lab-changed attribute. Tag changed elements so the Changes toggle highlights them.`,
+      })
+    }
   }
 
   for (const [id, files] of byId) {
@@ -152,6 +224,8 @@ export function scanLabDirectory(labDir: string, rootDir: string = labDir): Scan
       .map(candidate => join(dirPath, candidate))
       .find(candidate => existsSync(candidate))
 
+    const detectedMode = configFile ? detectLabMode(readFileSync(configFile, 'utf8')) : undefined
+
     const variantsSubdir = join(dirPath, 'variants')
     const vueFiles = existsSync(variantsSubdir) && statSync(variantsSubdir).isDirectory()
       ? collectVueFiles(variantsSubdir)
@@ -160,8 +234,10 @@ export function scanLabDirectory(labDir: string, rootDir: string = labDir): Scan
     const variants: ScannedVariant[] = vueFiles
       .map((filePath) => {
         const parsed = parseVariantFilename(basename(filePath))
+        const analysis = analyzeVariantSource(readFileSync(filePath, 'utf8'))
         return {
           ...parsed,
+          ...analysis,
           filePath,
           relativePath: relative(rootDir, filePath),
         }
@@ -173,8 +249,9 @@ export function scanLabDirectory(labDir: string, rootDir: string = labDir): Scan
       title: titleizeSlug(slug),
       dirPath,
       configPath: configFile,
+      detectedMode,
       variants,
-      warnings: validateExperimentVariants(slug, variants),
+      warnings: validateExperimentVariants(slug, variants, detectedMode),
     }
   })
 }

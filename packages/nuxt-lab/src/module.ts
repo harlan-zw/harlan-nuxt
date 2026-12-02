@@ -1,4 +1,4 @@
-import type { LabConfig, LabMode, LabVariantMeta, LabWarning, ScannedExperiment, ScannedVariant } from './types'
+import type { LabConfig, LabControl, LabControlsSchema, LabMode, LabVariantMeta, LabWarning, ScannedExperiment, ScannedVariant } from './types'
 import {
   addImports,
   addServerHandler,
@@ -12,10 +12,12 @@ import {
 } from '@nuxt/kit'
 import { normalize, resolve } from 'pathe'
 import { scanLabDirectory } from './scan.ts'
-import { generateRegistryModule, generateRegistryTypes } from './template.ts'
+import { generateLabStyles, generateRegistryModule, generateRegistryTypes } from './template.ts'
 
 export type {
   LabConfig,
+  LabControl,
+  LabControlsSchema,
   LabMode,
   LabVariantMeta,
   LabWarning,
@@ -94,12 +96,19 @@ export default defineNuxtModule<ModuleOptions>({
       },
     })
 
+    const stylesTemplate = addTemplate({
+      filename: 'nuxt-lab/lab.css',
+      write: true,
+      getContents: () => generateLabStyles(resolver.resolve('./runtime/app/pages')),
+    })
+
     addTypeTemplate({
       filename: 'nuxt-lab/registry.d.ts',
       getContents: () => generateRegistryTypes(),
     })
 
     nuxt.options.alias['#nuxt-lab/registry'] = template.dst
+    nuxt.options.css.push(stylesTemplate.dst)
 
     nuxt.hook('builder:watch', async (_event, relativePath) => {
       const changedPath = normalize(resolve(nuxt.options.rootDir, relativePath))
@@ -114,6 +123,8 @@ export default defineNuxtModule<ModuleOptions>({
       { name: 'defineLab', from: resolver.resolve('./runtime/app/composables/lab') },
       { name: 'defineLabVariant', from: resolver.resolve('./runtime/app/composables/lab') },
       { name: 'useLabRegistry', from: resolver.resolve('./runtime/app/composables/lab') },
+      { name: 'useLabState', from: resolver.resolve('./runtime/app/composables/lab') },
+      { name: 'useLabFeedback', from: resolver.resolve('./runtime/app/composables/lab') },
       { name: 'useLabColorMode', from: resolver.resolve('./runtime/app/composables/lab') },
     ])
 

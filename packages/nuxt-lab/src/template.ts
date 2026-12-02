@@ -20,6 +20,8 @@ export function generateRegistryModule(experiments: ScannedExperiment[], routePr
         relativePath: ${JSON.stringify(variant.relativePath)},
         isBaseline: ${JSON.stringify(variant.isBaseline)},
         order: ${JSON.stringify(variant.order)},
+        piece: ${JSON.stringify(variant.piece ?? null)},
+        changedCount: ${JSON.stringify(variant.changedCount)},
         loader: () => import(${JSON.stringify(variant.filePath)}),
       }`
     }).join(',\n')
@@ -63,6 +65,8 @@ export interface RegistryVariantEntry {
   relativePath: string
   isBaseline: boolean
   order: number
+  piece: number | null
+  changedCount: number
   loader: () => Promise<RegistryVariantModule>
 }
 
@@ -77,5 +81,42 @@ export interface RegistryExperimentEntry {
 export declare const routePrefix: string
 export declare const labDir: string
 export declare const experiments: RegistryExperimentEntry[]
+`
+}
+
+export function generateLabStyles(pagesDir: string): string {
+  return `@source ${JSON.stringify(pagesDir)};
+
+[data-lab-highlight="true"] [data-lab-changed] {
+  position: relative;
+  outline: 2px solid var(--ui-primary, #10b981);
+  outline-offset: 3px;
+  border-radius: 6px;
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--ui-primary, #10b981) 18%, transparent);
+  transition: outline-color 150ms ease, box-shadow 150ms ease;
+}
+
+[data-lab-highlight="true"] [data-lab-changed]::after {
+  content: attr(data-lab-changed);
+  position: absolute;
+  top: -11px;
+  right: 8px;
+  z-index: 35;
+  pointer-events: none;
+  padding: 1px 6px;
+  border-radius: 9999px;
+  background: var(--ui-primary, #10b981);
+  color: var(--ui-bg, #ffffff);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.5;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.2);
+}
+
+[data-lab-highlight="true"] [data-lab-changed=""]::after {
+  content: "Changed";
+}
 `
 }

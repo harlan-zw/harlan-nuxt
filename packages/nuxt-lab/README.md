@@ -6,8 +6,11 @@ Dev-only Nuxt UI lab workbench for comparing page, component, and brand variants
 
 - **Zero production footprint:** Disabled automatically when `nuxt.options.dev` is `false`.
 - **Auto-discovery with HMR:** Drop `.vue` variants into `app/lab/<slug>/variants/` and they appear at `/_lab/<slug>` immediately.
-- **Nuxt UI workbench:** Variant switcher pills, solo and side-by-side compare modes, responsive iframe viewports (`1280`, `768`, `390`), light/dark toggle, and per-variant error boundaries.
-- **Agent guardrails:** Filename fallback parsing, baseline and duplicate-ID warnings, and a dev-only `/_lab/__meta` JSON endpoint.
+- **Nuxt UI workbench:** Variant pills, solo and side-by-side compare modes, piece grouping for brand labs, responsive iframe viewports (`1280`, `768`, `390`), `UColorModeButton`, and per-variant `<NuxtErrorBoundary>`.
+- **Highlight what changed:** Tag modified elements with `data-lab-changed="Short label"` and toggle focus rings with the **Changes** button (`d` key, `n` to jump to next).
+- **Generic states and controls:** Declare `states` and `controls` once in `lab.ts`, read them via `useLabState()`, and flip every variant (and iframe) simultaneously from the toolbar.
+- **Fast triage and agent handoff:** Hold `0` (or **Peek Today**) to flash baseline in place, star a winner, add per-variant notes, and click **Copy feedback for agent**.
+- **Agent guardrails:** `/_lab/__meta` reports `checks.passed` plus warnings for missing baseline, duplicate IDs, unscoped `<style>`, missing `defineLabVariant`, and missing `data-lab-changed` in `page` mode.
 
 ## Setup
 
@@ -29,7 +32,7 @@ Optional: add `app/lab/` to `.gitignore` if you keep explorations local.
 ```text
 app/lab/
   pricing-page/
-    lab.ts              # optional defineLab({ title, mode, thesis, target, dataSource })
+    lab.ts              # optional defineLab({ title, mode, thesis, states, controls })
     data.ts             # optional real API snapshot
     variants/
       today.vue         # current baseline
@@ -37,30 +40,52 @@ app/lab/
       b-editorial.vue   # variant B
 ```
 
-Inside any variant `.vue` file, attach optional metadata with `defineOptions`:
+### Experiment config (`lab.ts`)
+
+```ts
+export default defineLab({
+  title: 'Pricing Page',
+  mode: 'page',
+  thesis: 'Simplify tier selection without hiding annual savings.',
+  target: 'app/pages/pricing.vue',
+  dataSource: 'Live /api/plans snapshot',
+  states: ['populated', 'empty', 'loading'],
+  controls: {
+    annual: { type: 'boolean', label: 'Annual', default: true },
+  },
+})
+```
+
+### Variant (`variants/a-compact.vue`)
 
 ```vue
 <script setup lang="ts">
 defineOptions({
   lab: defineLabVariant({
     id: 'A',
-    title: 'Compact Row',
-    summary: 'Keeps stars and install count on one line.',
-    tradeoff: 'Longer descriptions truncate at two lines.',
+    title: 'Compact Header',
+    summary: 'Moves billing toggle beside the page heading.',
+    tradeoff: 'Less breathing room above the fold on narrow screens.',
     pick: true,
     author: 'claude',
   }),
 })
+
+const { state, controls } = useLabState<{ annual: boolean }>()
 </script>
+
+<template>
+  <section data-lab-changed="Compact header + billing toggle">
+    <!-- real Nuxt UI components -->
+  </section>
+</template>
 ```
 
-## Options
+## Keyboard Shortcuts
 
-```ts
-export default defineNuxtConfig({
-  nuxtLab: {
-    dir: 'app/lab', // default
-    routePrefix: '/_lab', // default
-  },
-})
-```
+- `1` to `9`: jump to variant
+- `[` / `]`: previous / next variant
+- `0` (hold): peek `Today` in solo mode
+- `c`: toggle Solo / Compare
+- `d`: toggle **Changes** focus rings (`n` jumps to next change)
+- `h`: hide / show toolbar in solo mode

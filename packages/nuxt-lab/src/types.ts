@@ -1,5 +1,7 @@
 export type {
   LabConfig,
+  LabControl,
+  LabControlsSchema,
   LabMode,
   LabVariantMeta,
   LabWarning,

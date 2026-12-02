@@ -2,8 +2,8 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'pathe'
 import { afterEach, describe, expect, it } from 'vitest'
-import { parseVariantFilename, scanLabDirectory } from '../src/scan'
-import { generateRegistryModule } from '../src/template'
+import { analyzeVariantSource, parseVariantFilename, scanLabDirectory } from '../src/scan'
+import { generateLabStyles, generateRegistryModule } from '../src/template'
 
 const tempDirs: string[] = []
 
@@ -41,10 +41,37 @@ describe('parseVariantFilename', () => {
 
     expect(a).toMatchObject({ id: 'A', title: 'Compact Row', isBaseline: false })
     expect(b).toMatchObject({ id: 'B', title: 'Editorial', isBaseline: false })
-    expect(p1a).toMatchObject({ id: '1A', title: 'Monolith', isBaseline: false })
-    expect(p2a).toMatchObject({ id: '2A', title: 'Ticker', isBaseline: false })
+    expect(p1a).toMatchObject({ id: '1A', title: 'Monolith', isBaseline: false, piece: 1 })
+    expect(p2a).toMatchObject({ id: '2A', title: 'Ticker', isBaseline: false, piece: 2 })
     expect(a.order).toBeLessThan(b.order)
     expect(p1a.order).toBeLessThan(p2a.order)
+  })
+})
+
+describe('analyzeVariantSource', () => {
+  it('detects unscoped styles, variant metadata, and data-lab-changed markers', () => {
+    const clean = analyzeVariantSource(`
+      <script setup lang="ts">
+      defineOptions({ lab: defineLabVariant({ id: 'A', summary: 'x', tradeoff: 'y' }) })
+      </script>
+      <template>
+        <div data-lab-changed="Compact header" />
+        <div data-lab-changed />
+      </template>
+      <style scoped>.x { color: red; }</style>
+    `)
+    expect(clean).toEqual({
+      changedCount: 2,
+      hasUnscopedStyle: false,
+      hasVariantMeta: true,
+    })
+
+    const leaky = analyzeVariantSource('<template><div /></template><style>.x { color: red; }</style>')
+    expect(leaky).toEqual({
+      changedCount: 0,
+      hasUnscopedStyle: true,
+      hasVariantMeta: false,
+    })
   })
 })
 
@@ -54,41 +81,57 @@ describe('scanLabDirectory', () => {
     expect(scanLabDirectory(join(root, 'app/lab'), root)).toEqual([])
   })
 
-  it('discovers experiments, sorts baseline first, and ignores helper files', () => {
+  it('discovers experiments, sorts baseline first, and clears guardrails when contract is met', () => {
     const root = makeTempDir()
     const expDir = join(root, 'app/lab/pricing-page')
     mkdirSync(join(expDir, 'variants'), { recursive: true })
-    writeFileSync(join(expDir, 'lab.ts'), 'export default { title: "Pricing Page", mode: "page" }\n')
-    writeFileSync(join(expDir, 'variants/b-bold.vue'), '<template><div /></template>\n')
+    writeFileSync(join(expDir, 'lab.ts'), 'export default defineLab({ title: "Pricing Page", mode: "page" })\n')
     writeFileSync(join(expDir, 'variants/today.vue'), '<template><div /></template>\n')
-    writeFileSync(join(expDir, 'variants/a-compact.vue'), '<template><div /></template>\n')
+    writeFileSync(join(expDir, 'variants/a-compact.vue'), `
+      <script setup lang="ts">defineOptions({ lab: defineLabVariant({ id: 'A', summary: 's', tradeoff: 't' }) })</script>
+      <template><div data-lab-changed="New header" /></template>
+    `)
+    writeFileSync(join(expDir, 'variants/b-bold.vue'), `
+      <script setup lang="ts">defineOptions({ lab: defineLabVariant({ id: 'B', summary: 's', tradeoff: 't' }) })</script>
+      <template><div data-lab-changed="Bold CTA" /></template>
+    `)
     writeFileSync(join(expDir, 'variants/_SharedCard.vue'), '<template><div /></template>\n')
 
     const results = scanLabDirectory(join(root, 'app/lab'), root)
     expect(results).toHaveLength(1)
     expect(results[0]!.slug).toBe('pricing-page')
-    expect(results[0]!.configPath).toBe(join(expDir, 'lab.ts'))
+    expect(results[0]!.detectedMode).toBe('page')
     expect(results[0]!.variants.map(v => v.id)).toEqual(['today', 'A', 'B'])
     expect(results[0]!.warnings).toEqual([])
   })
 
-  it('emits guardrail warnings for missing baseline and duplicate variant IDs', () => {
+  it('emits guardrail warnings for missing baseline, duplicate IDs, unscoped styles, missing meta, and missing changed markers', () => {
     const root = makeTempDir()
-    const expDir = join(root, 'app/lab/skill-cards')
+    const expDir = join(root, 'app/lab/pricing-page')
     mkdirSync(join(expDir, 'variants'), { recursive: true })
-    writeFileSync(join(expDir, 'variants/a-one.vue'), '<template><div /></template>\n')
-    writeFileSync(join(expDir, 'variants/a-two.vue'), '<template><div /></template>\n')
+    writeFileSync(join(expDir, 'lab.ts'), 'export default defineLab({ mode: "page" })\n')
+    writeFileSync(join(expDir, 'variants/a-one.vue'), '<template><div /></template><style>.x{}</style>\n')
+    writeFileSync(join(expDir, 'variants/a-two.vue'), `
+      <script setup lang="ts">defineOptions({ lab: defineLabVariant({ id: 'A', summary: 's', tradeoff: 't' }) })</script>
+      <template><div data-lab-changed /></template>
+    `)
 
     const results = scanLabDirectory(join(root, 'app/lab'), root)
-    expect(results[0]!.warnings.map(w => w._tag)).toEqual(['MissingBaseline', 'DuplicateVariantId'])
+    expect(results[0]!.warnings.map(w => w._tag)).toEqual([
+      'MissingBaseline',
+      'UnscopedStyle',
+      'MissingVariantMeta',
+      'MissingChangedMarker',
+      'DuplicateVariantId',
+    ])
   })
 
-  it('generates a registry module with lazy loaders', () => {
+  it('generates registry module and highlight CSS with Tailwind @source', () => {
     const root = makeTempDir()
     const expDir = join(root, 'app/lab/hero')
     mkdirSync(expDir, { recursive: true })
     writeFileSync(join(expDir, 'today.vue'), '<template><div /></template>\n')
-    writeFileSync(join(expDir, 'a-minimal.vue'), '<template><div /></template>\n')
+    writeFileSync(join(expDir, 'a-minimal.vue'), '<template><div data-lab-changed="Hero" /></template>\n')
 
     const scanned = scanLabDirectory(join(root, 'app/lab'), root)
     const code = generateRegistryModule(scanned, '/_lab', 'app/lab')
@@ -96,5 +139,10 @@ describe('scanLabDirectory', () => {
     expect(code).toContain('loader: () => import(')
     expect(code).toContain('id: "today"')
     expect(code).toContain('id: "A"')
+    expect(code).toContain('changedCount: 1')
+
+    const css = generateLabStyles('/abs/pages')
+    expect(css).toContain('@source "/abs/pages";')
+    expect(css).toContain('[data-lab-highlight="true"] [data-lab-changed]')
   })
 })
