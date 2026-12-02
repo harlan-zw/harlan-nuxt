@@ -173,8 +173,10 @@ export function useLabState<TControls extends LabControlValues = LabControlValue
 }
 
 export interface LabFeedbackPayload {
-  winnerId?: string
-  notes: Record<string, string>
+  /** Selected winner ID per section key (e.g. { '01 · Lab Toolbar': '1A', '02 · Change Focus Ring': '2B' }). */
+  picks: Record<string, string>
+  /** Optional overall note to send back to the agent. */
+  note: string
 }
 
 export interface FeedbackFormatContext {
@@ -198,34 +200,32 @@ export function formatLabFeedback(feedback: LabFeedbackPayload, ctx: FeedbackFor
   if (metaParts.length > 0)
     lines.push(metaParts.join(' | '))
 
-  if (feedback.winnerId) {
-    const winner = ctx.variants.find(v => v.id === feedback.winnerId)
-    lines.push(winner
-      ? `Winner: ${winner.id} (${winner.title}) — ${winner.relativePath}`
-      : `Winner: ${feedback.winnerId}`)
-  }
-
-  const noteEntries = Object.entries(feedback.notes)
-    .map(([id, text]) => [id, text.trim()] as const)
-    .filter(([, text]) => text.length > 0)
-
-  if (noteEntries.length > 0) {
-    lines.push('Notes:')
-    for (const [id, text] of noteEntries) {
+  const pickEntries = Object.entries(feedback.picks).filter(([, id]) => Boolean(id))
+  if (pickEntries.length > 0) {
+    const handles = pickEntries.map(([, id]) => id).join(', ')
+    lines.push(`Picks: ${handles}`)
+    for (const [section, id] of pickEntries) {
       const variant = ctx.variants.find(v => v.id === id)
-      lines.push(`- ${id}${variant ? ` (${variant.title})` : ''}: ${text}`)
+      const label = section === 'default' ? id : `${section} -> ${id}`
+      lines.push(variant
+        ? `- ${label} (${variant.title}): ${variant.relativePath}`
+        : `- ${label}`)
     }
   }
+
+  const trimmedNote = feedback.note.trim()
+  if (trimmedNote)
+    lines.push(`Note: ${trimmedNote}`)
 
   return lines.join('\n')
 }
 
 export function useLabFeedback(slug: Ref<string>) {
-  const winnerId = ref<string | undefined>(undefined)
-  const notes = ref<Record<string, string>>({})
+  const picks = ref<Record<string, string>>({})
+  const note = ref('')
 
   function storageKey(currentSlug: string): string {
-    return `nuxt-lab:feedback:${currentSlug}`
+    return `nuxt-lab:picks:${currentSlug}`
   }
 
   function load(currentSlug: string) {
@@ -234,18 +234,18 @@ export function useLabFeedback(slug: Ref<string>) {
     try {
       const raw = window.localStorage.getItem(storageKey(currentSlug))
       if (!raw) {
-        winnerId.value = undefined
-        notes.value = {}
+        picks.value = {}
+        note.value = ''
         return
       }
       const parsed = JSON.parse(raw) as Partial<LabFeedbackPayload>
-      winnerId.value = typeof parsed.winnerId === 'string' ? parsed.winnerId : undefined
-      notes.value = parsed.notes && typeof parsed.notes === 'object' ? { ...parsed.notes } : {}
+      picks.value = parsed.picks && typeof parsed.picks === 'object' ? { ...parsed.picks } : {}
+      note.value = typeof parsed.note === 'string' ? parsed.note : ''
     }
     catch {
       // Ignore corrupt localStorage entries in dev triage state.
-      winnerId.value = undefined
-      notes.value = {}
+      picks.value = {}
+      note.value = ''
     }
   }
 
@@ -253,8 +253,8 @@ export function useLabFeedback(slug: Ref<string>) {
     if (typeof window === 'undefined' || !slug.value)
       return
     const payload: LabFeedbackPayload = {
-      winnerId: winnerId.value,
-      notes: notes.value,
+      picks: picks.value,
+      note: note.value,
     }
     window.localStorage.setItem(storageKey(slug.value), JSON.stringify(payload))
   }
@@ -262,33 +262,42 @@ export function useLabFeedback(slug: Ref<string>) {
   onMounted(() => load(slug.value))
   watch(slug, next => load(next))
 
-  function toggleWinner(id: string) {
-    winnerId.value = winnerId.value === id ? undefined : id
+  function togglePick(sectionKey: string, id: string) {
+    const next = { ...picks.value }
+    if (next[sectionKey] === id)
+      delete next[sectionKey]
+    else
+      next[sectionKey] = id
+    picks.value = next
     persist()
   }
 
-  function setNote(id: string, value: string) {
-    notes.value = { ...notes.value, [id]: value }
+  function isPicked(sectionKey: string, id: string): boolean {
+    return picks.value[sectionKey] === id
+  }
+
+  function setNote(value: string) {
+    note.value = value
     persist()
   }
 
   function clear() {
-    winnerId.value = undefined
-    notes.value = {}
+    picks.value = {}
+    note.value = ''
     if (typeof window !== 'undefined' && slug.value)
       window.localStorage.removeItem(storageKey(slug.value))
   }
 
-  const itemCount = computed(() => {
-    const noteCount = Object.values(notes.value).filter(v => v.trim().length > 0).length
-    return noteCount + (winnerId.value ? 1 : 0)
-  })
+  const pickedIds = computed(() => Object.values(picks.value).filter(Boolean))
+  const itemCount = computed(() => pickedIds.value.length + (note.value.trim().length > 0 ? 1 : 0))
 
   return {
-    winnerId,
-    notes,
+    picks,
+    pickedIds,
+    note,
     itemCount,
-    toggleWinner,
+    togglePick,
+    isPicked,
     setNote,
     clear,
   }
