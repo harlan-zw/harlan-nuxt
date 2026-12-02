@@ -372,7 +372,7 @@ onBeforeUnmount(() => {
         </div>
       </div>
 
-      <div class="mt-10 space-y-14">
+      <div class="lab-sections mt-10">
         <section v-for="group in groupedVariants" :key="group.key" class="space-y-4">
           <h2 v-if="group.label" class="text-sm font-semibold text-highlighted">
             {{ group.label }}
@@ -634,6 +634,12 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
+.lab-sections {
+  display: flex;
+  flex-direction: column;
+  gap: 3rem;
+}
+
 .lab-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr));
