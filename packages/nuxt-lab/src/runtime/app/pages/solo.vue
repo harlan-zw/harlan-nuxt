@@ -3,7 +3,7 @@ import { computed } from 'vue'
 import { definePageMeta, useHead, useRoute, useSeoMeta } from '#imports'
 import { useLabRegistry, useLabState } from '../composables/lab'
 
-definePageMeta({ layout: false })
+definePageMeta({ layout: 'nuxt-lab' })
 useSeoMeta({ robots: 'noindex, nofollow' })
 
 const route = useRoute()

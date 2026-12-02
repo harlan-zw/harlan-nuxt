@@ -2,7 +2,7 @@
 import { definePageMeta, useHead, useSeoMeta } from '#imports'
 import { useLabRegistry } from '../composables/lab'
 
-definePageMeta({ layout: false })
+definePageMeta({ layout: 'nuxt-lab' })
 useHead({ title: 'Lab' })
 useSeoMeta({ robots: 'noindex, nofollow' })
 

@@ -4,7 +4,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { definePageMeta, useHead, useRoute, useRouter, useSeoMeta } from '#imports'
 import { formatLabFeedback, useLabFeedback, useLabRegistry, useLabState } from '../composables/lab'
 
-definePageMeta({ layout: false })
+definePageMeta({ layout: 'nuxt-lab' })
 useSeoMeta({ robots: 'noindex, nofollow' })
 
 const route = useRoute()

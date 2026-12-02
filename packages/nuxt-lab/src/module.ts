@@ -1,6 +1,7 @@
 import type { LabConfig, LabControl, LabControlsSchema, LabMode, LabVariantMeta, LabWarning, ScannedExperiment, ScannedVariant } from './types'
 import {
   addImports,
+  addLayout,
   addServerHandler,
   addTemplate,
   addTypeTemplate,
@@ -139,6 +140,10 @@ export default defineNuxtModule<ModuleOptions>({
       { name: 'useLabFeedback', from: resolver.resolve('./runtime/app/composables/lab') },
       { name: 'useLabColorMode', from: resolver.resolve('./runtime/app/composables/lab') },
     ])
+
+    addLayout({
+      src: resolver.resolve('./runtime/app/layouts/nuxt-lab.vue'),
+    }, 'nuxt-lab')
 
     extendPages((pages) => {
       pages.push(
