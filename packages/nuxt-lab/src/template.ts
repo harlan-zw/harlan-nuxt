@@ -89,30 +89,28 @@ export function generateLabStyles(pagesDir: string): string {
 
 [data-lab-highlight="true"] [data-lab-changed] {
   position: relative;
-  outline: 2px solid var(--ui-primary, #10b981);
-  outline-offset: 3px;
+  outline: 1.5px dashed var(--ui-primary, #10b981);
+  outline-offset: 4px;
   border-radius: 6px;
-  box-shadow: 0 0 0 4px color-mix(in srgb, var(--ui-primary, #10b981) 18%, transparent);
-  transition: outline-color 150ms ease, box-shadow 150ms ease;
 }
 
 [data-lab-highlight="true"] [data-lab-changed]::after {
   content: attr(data-lab-changed);
   position: absolute;
   top: -11px;
-  right: 8px;
+  left: 8px;
   z-index: 35;
   pointer-events: none;
-  padding: 1px 6px;
-  border-radius: 9999px;
-  background: var(--ui-primary, #10b981);
-  color: var(--ui-bg, #ffffff);
+  padding: 0 6px;
+  border-radius: 4px;
+  border: 1px solid var(--ui-primary, #10b981);
+  background: var(--ui-bg, #ffffff);
+  color: var(--ui-primary, #10b981);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 10px;
   font-weight: 600;
-  line-height: 1.5;
-  letter-spacing: 0.01em;
+  line-height: 1.6;
   white-space: nowrap;
-  box-shadow: 0 1px 4px rgb(0 0 0 / 0.2);
 }
 
 [data-lab-highlight="true"] [data-lab-changed=""]::after {

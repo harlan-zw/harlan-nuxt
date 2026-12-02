@@ -18,7 +18,6 @@ useHead(() => ({
   title: experiment.value ? `${experiment.value.title} · Lab` : 'Lab',
 }))
 
-type ViewMode = 'solo' | 'compare'
 type ViewportKey = 'full' | 'desktop' | 'tablet' | 'mobile'
 
 const VIEWPORTS: Record<ViewportKey, { label: string, width?: number }> = {
@@ -28,22 +27,20 @@ const VIEWPORTS: Record<ViewportKey, { label: string, width?: number }> = {
   mobile: { label: '390', width: 390 },
 }
 
-const viewMode = ref<ViewMode>(
-  experiment.value?.mode === 'page' ? 'solo' : 'compare',
+// Single mental model: 'all' shows the comparison grid; a variant slug inspects that variant solo.
+const selectedSlug = ref<string>(
+  typeof route.query.v === 'string'
+    ? route.query.v
+    : (experiment.value?.mode === 'page' ? (experiment.value.variants[0]?.slug ?? 'all') : 'all'),
 )
+
 const viewport = ref<ViewportKey>('full')
 const chromeHidden = ref(false)
 const highlightChanges = ref(route.query.highlight === '1')
 const peekingBaseline = ref(false)
 const copiedFeedback = ref(false)
-const feedbackOpen = ref(false)
+const openNoteId = ref<string | undefined>(undefined)
 const changeCursor = ref(0)
-
-const activeSlug = ref<string>(
-  typeof route.query.v === 'string'
-    ? route.query.v
-    : (experiment.value?.variants[0]?.slug ?? ''),
-)
 
 const { state: activeState, controls } = useLabState()
 const feedback = useLabFeedback(slug)
@@ -51,20 +48,20 @@ const feedback = useLabFeedback(slug)
 watch(experiment, (exp) => {
   if (!exp)
     return
-  viewMode.value = exp.mode === 'page' ? 'solo' : 'compare'
-  if (!exp.variants.some(v => v.slug === activeSlug.value))
-    activeSlug.value = exp.variants[0]?.slug ?? ''
+  if (selectedSlug.value !== 'all' && !exp.variants.some(v => v.slug === selectedSlug.value))
+    selectedSlug.value = exp.mode === 'page' ? (exp.variants[0]?.slug ?? 'all') : 'all'
 })
+
+const isAllView = computed(() => selectedSlug.value === 'all')
 
 const baselineVariant = computed<LabVariantItem | undefined>(() => {
   return experiment.value?.variants.find(v => v.isBaseline)
 })
 
 const activeVariant = computed<LabVariantItem | undefined>(() => {
-  const exp = experiment.value
-  if (!exp)
+  if (isAllView.value || !experiment.value)
     return undefined
-  return exp.variants.find(v => v.slug === activeSlug.value) ?? exp.variants[0]
+  return experiment.value.variants.find(v => v.slug === selectedSlug.value) ?? experiment.value.variants[0]
 })
 
 const renderedSoloVariant = computed<LabVariantItem | undefined>(() => {
@@ -84,7 +81,7 @@ const totalChangedMarkers = computed(() => {
   const exp = experiment.value
   if (!exp)
     return 0
-  if (viewMode.value === 'solo' && activeVariant.value)
+  if (!isAllView.value && activeVariant.value)
     return activeVariant.value.changedCount
   return exp.variants.reduce((sum, v) => sum + v.changedCount, 0)
 })
@@ -116,11 +113,14 @@ const groupedVariants = computed<VariantGroup[]>(() => {
   return [...groups.entries()].map(([label, variants]) => ({ label, variants }))
 })
 
-function selectVariant(variantSlug: string) {
-  activeSlug.value = variantSlug
-  if (viewMode.value === 'compare')
-    viewMode.value = 'solo'
-  router.replace({ query: { ...route.query, v: variantSlug } })
+function selectView(nextSlug: string) {
+  selectedSlug.value = nextSlug
+  const query = { ...route.query }
+  if (nextSlug === 'all')
+    delete query.v
+  else
+    query.v = nextSlug
+  router.replace({ query })
 }
 
 function toggleHighlight() {
@@ -151,10 +151,6 @@ function variantId(variant: LabVariantItem): string {
 
 function variantPick(variant: LabVariantItem): boolean {
   return Boolean(variant.meta.value?.pick ?? variant.pick)
-}
-
-function variantAuthor(variant: LabVariantItem): string | undefined {
-  return variant.meta.value?.author ?? variant.author
 }
 
 function variantSummary(variant: LabVariantItem): string | undefined {
@@ -220,7 +216,7 @@ function onKeyDown(event: KeyboardEvent) {
   if (!exp)
     return
 
-  if (event.key === '0' && viewMode.value === 'solo' && baselineVariant.value) {
+  if (event.key === '0' && !isAllView.value && baselineVariant.value) {
     peekingBaseline.value = true
     return
   }
@@ -229,31 +225,33 @@ function onKeyDown(event: KeyboardEvent) {
     const idx = Number.parseInt(event.key, 10) - 1
     const target = exp.variants[idx]
     if (target)
-      selectVariant(target.slug)
+      selectView(target.slug)
     return
   }
 
   if (event.key === '[' || event.key === ']') {
     const idx = exp.variants.findIndex(v => v.slug === activeVariant.value?.slug)
-    if (idx < 0 || exp.variants.length === 0)
+    if (exp.variants.length === 0)
       return
     const delta = event.key === ']' ? 1 : -1
-    const next = exp.variants[(idx + delta + exp.variants.length) % exp.variants.length]
+    const next = idx < 0
+      ? exp.variants[0]
+      : exp.variants[(idx + delta + exp.variants.length) % exp.variants.length]
     if (next)
-      selectVariant(next.slug)
+      selectView(next.slug)
     return
   }
 
   if (event.key === 'c') {
-    viewMode.value = viewMode.value === 'compare' ? 'solo' : 'compare'
+    selectView(isAllView.value ? (exp.variants[0]?.slug ?? 'all') : 'all')
   }
-  else if (event.key === 'd') {
+  else if (event.key === 'd' && totalChangedMarkers.value > 0) {
     toggleHighlight()
   }
   else if (event.key === 'n' && highlightChanges.value) {
     jumpToNextChange()
   }
-  else if (event.key === 'h' && viewMode.value === 'solo') {
+  else if (event.key === 'h' && !isAllView.value) {
     chromeHidden.value = !chromeHidden.value
   }
 }
@@ -285,7 +283,7 @@ onBeforeUnmount(() => {
       />
       <div class="mt-4">
         <UButton :to="routePrefix" color="neutral" variant="outline" size="sm">
-          Back to all labs
+          Back to labs
         </UButton>
       </div>
     </div>
@@ -293,31 +291,18 @@ onBeforeUnmount(() => {
     <template v-else>
       <div
         v-if="chromeHidden"
-        class="fixed right-4 bottom-4 z-50 flex items-center gap-1.5 rounded-full border border-default bg-default/95 px-2.5 py-1.5 shadow-lg backdrop-blur"
+        class="fixed right-4 bottom-4 z-50 flex items-center gap-1 rounded-full border border-default bg-default/95 px-2.5 py-1.5 shadow-md backdrop-blur"
       >
-        <UBadge v-if="activeVariant" color="primary" variant="subtle" size="xs">
+        <span v-if="activeVariant" class="px-1.5 font-mono text-xs font-semibold text-primary">
           {{ variantId(activeVariant) }}
-        </UBadge>
-        <UButton
-          :color="highlightChanges ? 'primary' : 'neutral'"
-          :variant="highlightChanges ? 'soft' : 'ghost'"
-          size="xs"
-          @click="toggleHighlight"
-        >
-          Changes
-        </UButton>
-        <UButton
-          color="neutral"
-          variant="ghost"
-          size="xs"
-          @click="chromeHidden = false"
-        >
+        </span>
+        <UButton color="neutral" variant="ghost" size="xs" @click="chromeHidden = false">
           Show bar
         </UButton>
       </div>
 
       <div v-else data-nuxt-lab-toolbar class="sticky top-0 z-40 border-b border-default bg-default/95 backdrop-blur">
-        <div class="mx-auto flex max-w-screen-2xl flex-wrap items-center justify-between gap-3 px-4 py-2.5">
+        <div class="mx-auto flex max-w-screen-2xl flex-wrap items-center justify-between gap-3 px-4 py-2">
           <div class="flex items-center gap-2">
             <UButton
               :to="routePrefix"
@@ -330,37 +315,37 @@ onBeforeUnmount(() => {
             <span class="text-sm font-semibold text-highlighted">
               {{ experiment.title }}
             </span>
-            <UBadge color="neutral" variant="subtle" size="xs">
-              {{ experiment.mode }}
-            </UBadge>
           </div>
 
           <div class="flex flex-wrap items-center gap-1">
             <UButton
+              size="xs"
+              :color="isAllView ? 'primary' : 'neutral'"
+              :variant="isAllView ? 'solid' : 'ghost'"
+              title="Show all variants (c)"
+              @click="selectView('all')"
+            >
+              All
+            </UButton>
+            <UButton
               v-for="(variant, idx) in experiment.variants"
               :key="variant.slug"
               size="xs"
-              :title="`Shortcut: ${idx + 1}`"
-              :color="viewMode === 'solo' && activeVariant?.slug === variant.slug ? 'primary' : 'neutral'"
-              :variant="viewMode === 'solo' && activeVariant?.slug === variant.slug ? 'solid' : 'outline'"
-              @click="selectVariant(variant.slug)"
+              :title="`${variantTitle(variant)} (key ${idx + 1})`"
+              :color="!isAllView && activeVariant?.slug === variant.slug ? 'primary' : 'neutral'"
+              :variant="!isAllView && activeVariant?.slug === variant.slug ? 'solid' : 'ghost'"
+              @click="selectView(variant.slug)"
             >
               <span>{{ variantId(variant) }}</span>
-              <span v-if="!variant.isBaseline" class="hidden sm:inline">
-                · {{ variantTitle(variant) }}
-              </span>
-              <span v-if="feedback.winnerId.value === variantId(variant)" class="ml-0.5 text-primary" title="Your winner">
+              <span v-if="feedback.winnerId.value === variantId(variant)" class="ml-0.5 text-xs">
                 ✓
-              </span>
-              <span v-else-if="variantPick(variant)" class="ml-0.5 text-warning" title="Agent pick">
-                ★
               </span>
             </UButton>
           </div>
 
-          <div class="flex flex-wrap items-center gap-1.5">
+          <div class="flex items-center gap-1.5">
             <UButton
-              v-if="viewMode === 'solo' && baselineVariant && !activeVariant?.isBaseline"
+              v-if="!isAllView && baselineVariant && !activeVariant?.isBaseline"
               size="xs"
               :color="peekingBaseline ? 'primary' : 'neutral'"
               :variant="peekingBaseline ? 'solid' : 'outline'"
@@ -374,17 +359,7 @@ onBeforeUnmount(() => {
               Peek Today
             </UButton>
 
-            <UButton
-              size="xs"
-              :color="viewMode === 'compare' ? 'primary' : 'neutral'"
-              :variant="viewMode === 'compare' ? 'soft' : 'ghost'"
-              title="Toggle Solo / Compare (c)"
-              @click="viewMode = viewMode === 'compare' ? 'solo' : 'compare'"
-            >
-              {{ viewMode === 'compare' ? 'Solo' : 'Compare' }}
-            </UButton>
-
-            <div v-if="viewMode === 'solo'" class="flex items-center gap-0.5 rounded-md border border-default p-0.5">
+            <div v-if="!isAllView" class="flex items-center gap-0.5 rounded-md border border-default p-0.5">
               <UButton
                 v-for="(vp, key) in VIEWPORTS"
                 :key="key"
@@ -398,57 +373,54 @@ onBeforeUnmount(() => {
             </div>
 
             <UButton
+              v-if="totalChangedMarkers > 0"
               size="xs"
               :color="highlightChanges ? 'primary' : 'neutral'"
               :variant="highlightChanges ? 'solid' : 'outline'"
-              title="Highlight [data-lab-changed] elements (d). Press n for next."
+              title="Highlight changed areas (d)"
               @click="toggleHighlight"
             >
-              <span>Changes</span>
-              <UBadge
-                v-if="totalChangedMarkers > 0"
-                :color="highlightChanges ? 'neutral' : 'primary'"
-                variant="subtle"
-                size="xs"
-              >
-                {{ totalChangedMarkers }}
-              </UBadge>
+              Changes
             </UButton>
 
             <UButton
+              v-if="feedback.itemCount.value > 0"
               size="xs"
-              :color="feedbackOpen || feedback.itemCount.value > 0 ? 'primary' : 'neutral'"
-              :variant="feedbackOpen ? 'soft' : 'ghost'"
-              @click="feedbackOpen = !feedbackOpen"
+              color="primary"
+              variant="soft"
+              @click="copyFeedbackPrompt"
             >
-              <span>Feedback</span>
-              <UBadge v-if="feedback.itemCount.value > 0" color="primary" variant="subtle" size="xs">
-                {{ feedback.itemCount.value }}
-              </UBadge>
+              {{ copiedFeedback ? 'Copied' : `Copy feedback (${feedback.itemCount.value})` }}
             </UButton>
 
             <UColorModeButton size="xs" />
 
             <UButton
-              v-if="viewMode === 'solo'"
+              v-if="!isAllView"
               color="neutral"
               variant="ghost"
               size="xs"
-              title="Hide lab bar (h)"
+              title="Hide bar (h)"
               @click="chromeHidden = true"
             >
-              Hide bar
+              Hide
             </UButton>
           </div>
         </div>
+      </div>
 
+      <div v-if="isAllView" class="mx-auto max-w-screen-2xl space-y-6 px-4 py-6 sm:px-6">
         <div
-          v-if="hasControls"
-          class="border-t border-default/60 bg-default px-4 py-1.5 text-xs"
+          v-if="experiment.thesis || hasControls || experiment.warnings.length > 0"
+          class="flex flex-wrap items-center justify-between gap-4 border-b border-default/60 pb-4"
         >
-          <div class="mx-auto flex max-w-screen-2xl flex-wrap items-center gap-4">
-            <div v-if="experiment.states.length > 0" class="flex flex-wrap items-center gap-1">
-              <span class="mr-1 font-medium text-muted">State:</span>
+          <p v-if="experiment.thesis" class="max-w-2xl text-sm text-muted">
+            {{ experiment.thesis }}
+          </p>
+
+          <div v-if="hasControls" class="flex flex-wrap items-center gap-3 text-xs">
+            <div v-if="experiment.states.length > 0" class="flex items-center gap-1">
+              <span class="mr-1 text-muted">State</span>
               <UButton
                 v-for="item in experiment.states"
                 :key="item"
@@ -464,9 +436,8 @@ onBeforeUnmount(() => {
             <div
               v-for="(def, key) in experiment.controls"
               :key="key"
-              class="flex items-center gap-1.5"
+              class="flex items-center gap-1"
             >
-              <span class="font-medium text-muted">{{ def.label }}:</span>
               <UButton
                 v-if="def.type === 'boolean'"
                 size="xs"
@@ -474,9 +445,10 @@ onBeforeUnmount(() => {
                 :variant="controls[key] ? 'soft' : 'outline'"
                 @click="controls = { ...controls, [key]: !controls[key] }"
               >
-                {{ controls[key] ? 'On' : 'Off' }}
+                {{ def.label }}: {{ controls[key] ? 'On' : 'Off' }}
               </UButton>
-              <div v-else class="flex items-center gap-0.5">
+              <template v-else>
+                <span class="text-muted">{{ def.label }}</span>
                 <UButton
                   v-for="opt in def.options"
                   :key="opt"
@@ -487,155 +459,80 @@ onBeforeUnmount(() => {
                 >
                   {{ opt }}
                 </UButton>
-              </div>
+              </template>
             </div>
+          </div>
+
+          <div v-if="experiment.warnings.length > 0" class="flex flex-wrap items-center gap-1.5">
+            <UBadge
+              v-for="(warning, idx) in experiment.warnings"
+              :key="idx"
+              color="warning"
+              variant="subtle"
+              size="xs"
+              :title="warning.message"
+            >
+              {{ warning._tag }}
+            </UBadge>
           </div>
         </div>
 
-        <div
-          v-if="feedbackOpen"
-          class="border-t border-default/60 bg-elevated/70 px-4 py-2.5 text-xs"
-        >
-          <div class="mx-auto flex max-w-screen-2xl flex-wrap items-center justify-between gap-3">
-            <div class="flex flex-wrap items-center gap-2">
-              <span class="font-medium text-highlighted">Winner:</span>
-              <UButton
-                v-for="variant in experiment.variants"
-                :key="variant.slug"
-                size="xs"
-                :color="feedback.winnerId.value === variantId(variant) ? 'primary' : 'neutral'"
-                :variant="feedback.winnerId.value === variantId(variant) ? 'solid' : 'outline'"
-                @click="feedback.toggleWinner(variantId(variant))"
-              >
-                {{ variantId(variant) }}
-              </UButton>
-              <input
-                v-if="viewMode === 'solo' && activeVariant"
-                :value="feedback.notes.value[variantId(activeVariant)] ?? ''"
-                type="text"
-                :placeholder="`Quick note for ${variantId(activeVariant)}...`"
-                class="w-64 rounded-md border border-default bg-default px-2.5 py-1 text-xs text-highlighted placeholder:text-muted focus:border-primary focus:outline-none"
-                @input="feedback.setNote(variantId(activeVariant), ($event.target as HTMLInputElement).value)"
-              >
-            </div>
-
-            <div class="flex items-center gap-2">
-              <UButton
-                v-if="feedback.itemCount.value > 0"
-                size="xs"
-                color="neutral"
-                variant="ghost"
-                @click="feedback.clear()"
-              >
-                Clear
-              </UButton>
-              <UButton
-                size="xs"
-                color="primary"
-                variant="solid"
-                @click="copyFeedbackPrompt"
-              >
-                {{ copiedFeedback ? 'Copied for agent!' : 'Copy feedback for agent' }}
-              </UButton>
-            </div>
-          </div>
-        </div>
-
-        <div
-          v-if="experiment.thesis || experiment.dataSource || experiment.warnings.length > 0 || (viewMode === 'solo' && activeVariant && (variantSummary(activeVariant) || variantTradeoff(activeVariant)))"
-          class="border-t border-default/60 bg-elevated/50 px-4 py-2 text-xs"
-        >
-          <div class="mx-auto flex max-w-screen-2xl flex-wrap items-center justify-between gap-2">
-            <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-muted">
-              <span v-if="experiment.thesis">
-                <strong class="text-highlighted">Thesis:</strong> {{ experiment.thesis }}
-              </span>
-              <span v-if="experiment.dataSource">
-                <strong class="text-highlighted">Data:</strong> {{ experiment.dataSource }}
-              </span>
-              <span v-if="viewMode === 'solo' && activeVariant && variantSummary(activeVariant)">
-                <strong class="text-highlighted">{{ variantId(activeVariant) }}:</strong> {{ variantSummary(activeVariant) }}
-              </span>
-              <span v-if="viewMode === 'solo' && activeVariant && variantTradeoff(activeVariant)">
-                <strong class="text-highlighted">Trade-off:</strong> {{ variantTradeoff(activeVariant) }}
-              </span>
-            </div>
-
-            <div v-if="experiment.warnings.length > 0" class="flex flex-wrap items-center gap-1.5">
-              <UBadge
-                v-for="(warning, idx) in experiment.warnings"
-                :key="idx"
-                color="warning"
-                variant="subtle"
-                size="xs"
-                :title="warning.message"
-              >
-                {{ warning._tag }}
-              </UBadge>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div v-if="viewMode === 'compare'" class="mx-auto max-w-screen-2xl space-y-8 p-4 sm:p-6">
-        <section v-for="(group, gIdx) in groupedVariants" :key="group.label ?? gIdx" class="space-y-3">
+        <section v-for="(group, gIdx) in groupedVariants" :key="group.label ?? gIdx" class="space-y-4">
           <h2 v-if="group.label" class="text-xs font-semibold tracking-wide text-muted uppercase">
             {{ group.label }}
           </h2>
 
           <div
-            class="grid gap-6"
+            class="grid gap-8"
             :class="experiment.mode === 'page' ? 'grid-cols-1 xl:grid-cols-2' : 'grid-cols-1 md:grid-cols-2 xl:grid-cols-3'"
           >
-            <UCard
+            <div
               v-for="variant in group.variants"
               :key="variant.slug"
-              class="flex flex-col overflow-hidden"
+              class="flex flex-col gap-2.5"
             >
-              <template #header>
-                <div class="flex items-start justify-between gap-2">
-                  <div class="flex flex-wrap items-center gap-1.5">
-                    <UBadge
-                      :color="variant.isBaseline ? 'neutral' : 'primary'"
-                      :variant="variant.isBaseline ? 'outline' : 'subtle'"
-                      size="sm"
-                    >
-                      {{ variantId(variant) }}
-                    </UBadge>
-                    <span class="text-sm font-semibold text-highlighted">
-                      {{ variantTitle(variant) }}
-                    </span>
-                    <UBadge v-if="variantPick(variant)" color="warning" variant="subtle" size="xs">
-                      Pick
-                    </UBadge>
-                    <UBadge v-if="variantAuthor(variant)" color="neutral" variant="outline" size="xs">
-                      {{ variantAuthor(variant) }}
-                    </UBadge>
-                  </div>
-
-                  <div class="flex items-center gap-1">
-                    <UButton
-                      size="xs"
-                      :color="feedback.winnerId.value === variantId(variant) ? 'primary' : 'neutral'"
-                      :variant="feedback.winnerId.value === variantId(variant) ? 'soft' : 'ghost'"
-                      :aria-label="`Mark ${variantId(variant)} as winner`"
-                      @click="feedback.toggleWinner(variantId(variant))"
-                    >
-                      {{ feedback.winnerId.value === variantId(variant) ? 'Winner ✓' : 'Pick' }}
-                    </UButton>
-                    <UButton
-                      color="neutral"
-                      variant="ghost"
-                      size="xs"
-                      @click="selectVariant(variant.slug)"
-                    >
-                      Inspect
-                    </UButton>
-                  </div>
+              <div class="flex items-center justify-between gap-2 px-0.5 text-xs">
+                <div class="flex items-center gap-2">
+                  <span class="font-mono font-bold" :class="variant.isBaseline ? 'text-muted' : 'text-primary'">
+                    {{ variantId(variant) }}
+                  </span>
+                  <span class="font-medium text-highlighted">
+                    {{ variantTitle(variant) }}
+                  </span>
+                  <span v-if="variantPick(variant)" class="text-muted">
+                    · recommended
+                  </span>
                 </div>
-              </template>
 
-              <div class="min-h-40">
+                <div class="flex items-center gap-1">
+                  <UButton
+                    size="xs"
+                    :color="feedback.winnerId.value === variantId(variant) ? 'primary' : 'neutral'"
+                    :variant="feedback.winnerId.value === variantId(variant) ? 'soft' : 'ghost'"
+                    @click="feedback.toggleWinner(variantId(variant))"
+                  >
+                    {{ feedback.winnerId.value === variantId(variant) ? 'Picked ✓' : 'Pick' }}
+                  </UButton>
+                  <UButton
+                    size="xs"
+                    :color="feedback.notes.value[variantId(variant)] ? 'primary' : 'neutral'"
+                    variant="ghost"
+                    @click="openNoteId = openNoteId === variantId(variant) ? undefined : variantId(variant)"
+                  >
+                    Note
+                  </UButton>
+                  <UButton
+                    size="xs"
+                    color="neutral"
+                    variant="ghost"
+                    @click="selectView(variant.slug)"
+                  >
+                    Open
+                  </UButton>
+                </div>
+              </div>
+
+              <div class="min-h-40 rounded-lg border border-default bg-default p-4">
                 <NuxtErrorBoundary>
                   <component :is="variant.component" />
                   <template #error="{ error, clearError }">
@@ -655,29 +552,79 @@ onBeforeUnmount(() => {
                 </NuxtErrorBoundary>
               </div>
 
-              <template #footer>
-                <div class="space-y-2 text-xs text-muted">
-                  <p v-if="variantSummary(variant)">
-                    {{ variantSummary(variant) }}
-                  </p>
-                  <p v-if="variantTradeoff(variant)">
-                    <strong class="text-highlighted">Trade-off:</strong> {{ variantTradeoff(variant) }}
-                  </p>
-                  <input
-                    :value="feedback.notes.value[variantId(variant)] ?? ''"
-                    type="text"
-                    :placeholder="`Note on ${variantId(variant)}...`"
-                    class="w-full rounded-md border border-default/70 bg-default px-2 py-1 text-xs text-highlighted placeholder:text-muted focus:border-primary focus:outline-none"
-                    @input="feedback.setNote(variantId(variant), ($event.target as HTMLInputElement).value)"
-                  >
-                </div>
-              </template>
-            </UCard>
+              <div v-if="variantSummary(variant) || variantTradeoff(variant)" class="space-y-0.5 px-0.5 text-xs text-muted">
+                <p v-if="variantSummary(variant)">
+                  {{ variantSummary(variant) }}
+                </p>
+                <p v-if="variantTradeoff(variant)">
+                  Trade-off: {{ variantTradeoff(variant) }}
+                </p>
+              </div>
+
+              <input
+                v-if="openNoteId === variantId(variant) || feedback.notes.value[variantId(variant)]"
+                :value="feedback.notes.value[variantId(variant)] ?? ''"
+                type="text"
+                :placeholder="`Note on ${variantId(variant)}...`"
+                class="w-full rounded-md border border-default bg-default px-2.5 py-1.5 text-xs text-highlighted placeholder:text-muted focus:border-primary focus:outline-none"
+                @input="feedback.setNote(variantId(variant), ($event.target as HTMLInputElement).value)"
+              >
+            </div>
           </div>
         </section>
       </div>
 
       <div v-else-if="renderedSoloVariant">
+        <div
+          v-if="hasControls && !chromeHidden"
+          class="border-b border-default/60 bg-default px-4 py-2 text-xs"
+        >
+          <div class="mx-auto flex max-w-screen-2xl flex-wrap items-center gap-3">
+            <div v-if="experiment.states.length > 0" class="flex items-center gap-1">
+              <span class="mr-1 text-muted">State</span>
+              <UButton
+                v-for="item in experiment.states"
+                :key="item"
+                size="xs"
+                :color="activeState === item ? 'primary' : 'neutral'"
+                :variant="activeState === item ? 'soft' : 'ghost'"
+                @click="activeState = item"
+              >
+                {{ item }}
+              </UButton>
+            </div>
+
+            <div
+              v-for="(def, key) in experiment.controls"
+              :key="key"
+              class="flex items-center gap-1"
+            >
+              <UButton
+                v-if="def.type === 'boolean'"
+                size="xs"
+                :color="controls[key] ? 'primary' : 'neutral'"
+                :variant="controls[key] ? 'soft' : 'outline'"
+                @click="controls = { ...controls, [key]: !controls[key] }"
+              >
+                {{ def.label }}: {{ controls[key] ? 'On' : 'Off' }}
+              </UButton>
+              <template v-else>
+                <span class="text-muted">{{ def.label }}</span>
+                <UButton
+                  v-for="opt in def.options"
+                  :key="opt"
+                  size="xs"
+                  :color="controls[key] === opt ? 'primary' : 'neutral'"
+                  :variant="controls[key] === opt ? 'soft' : 'ghost'"
+                  @click="controls = { ...controls, [key]: opt }"
+                >
+                  {{ opt }}
+                </UButton>
+              </template>
+            </div>
+          </div>
+        </div>
+
         <div v-if="iframeWidth" class="flex justify-center bg-elevated/40 p-6">
           <iframe
             :key="`${soloUrl}-${iframeWidth}`"
