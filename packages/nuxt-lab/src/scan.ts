@@ -1,6 +1,8 @@
 export {
   analyzeVariantSource,
   detectLabMode,
+  ensureLabGitignore,
+  LAB_GITIGNORE_CONTENT,
   type ParsedVariantFilename,
   parseVariantFilename,
   scanLabDirectory,

@@ -1,8 +1,9 @@
+import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'pathe'
 import { afterEach, describe, expect, it } from 'vitest'
-import { analyzeVariantSource, parseVariantFilename, scanLabDirectory } from '../src/scan'
+import { analyzeVariantSource, ensureLabGitignore, parseVariantFilename, scanLabDirectory } from '../src/scan'
 import { generateLabStyles, generateRegistryModule } from '../src/template'
 
 const tempDirs: string[] = []
@@ -144,5 +145,19 @@ describe('scanLabDirectory', () => {
     const css = generateLabStyles('/abs/pages')
     expect(css).toContain('@source "/abs/pages";')
     expect(css).toContain('[data-lab-highlight="true"] [data-lab-changed]')
+  })
+
+  it('auto-writes app/lab/.gitignore with * so git status stays completely clean', () => {
+    const root = makeTempDir()
+    execFileSync('git', ['init', '-q'], { cwd: root })
+    const labDir = join(root, 'app/lab')
+    mkdirSync(join(labDir, 'demo/variants'), { recursive: true })
+    writeFileSync(join(labDir, 'demo/variants/today.vue'), '<template><div /></template>\n')
+
+    expect(ensureLabGitignore(labDir)).toBe(true)
+    expect(ensureLabGitignore(labDir)).toBe(false)
+
+    const status = execFileSync('git', ['status', '--porcelain'], { cwd: root, encoding: 'utf8' })
+    expect(status.trim()).toBe('')
   })
 })

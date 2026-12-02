@@ -25,7 +25,7 @@ export default defineNuxtConfig({
 })
 ```
 
-Optional: add `app/lab/` to `.gitignore` if you keep explorations local.
+Lab runs are a pure dev affordance and should never be committed. `@harlan-zw/nuxt-lab` automatically writes `app/lab/.gitignore` (`*`) when `app/lab/` exists, so `git status` stays clean even without editing the root `.gitignore`. Add `app/lab/` to your root `.gitignore` as well when bootstrapping a repo.
 
 ## Directory Layout
 

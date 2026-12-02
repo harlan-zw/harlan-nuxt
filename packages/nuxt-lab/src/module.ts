@@ -11,7 +11,7 @@ import {
   useLogger,
 } from '@nuxt/kit'
 import { normalize, resolve } from 'pathe'
-import { scanLabDirectory } from './scan.ts'
+import { ensureLabGitignore, scanLabDirectory } from './scan.ts'
 import { generateLabStyles, generateRegistryModule, generateRegistryTypes } from './template.ts'
 
 export type {
@@ -42,6 +42,11 @@ export interface ModuleOptions {
    * @default '/_lab'
    */
   routePrefix?: string
+  /**
+   * Automatically write `<dir>/.gitignore` with `*` when `<dir>` exists so lab runs are never committed.
+   * @default true
+   */
+  autoGitignore?: boolean
 }
 
 const logger = useLogger('nuxt-lab')
@@ -64,6 +69,7 @@ export default defineNuxtModule<ModuleOptions>({
   defaults: {
     dir: 'app/lab',
     routePrefix: '/_lab',
+    autoGitignore: true,
   },
   setup(options, nuxt) {
     const enabled = options.enabled ?? nuxt.options.dev
@@ -87,10 +93,16 @@ export default defineNuxtModule<ModuleOptions>({
       routePrefix,
     }
 
+    const autoGitignore = options.autoGitignore ?? true
+    if (autoGitignore)
+      ensureLabGitignore(labDir)
+
     const template = addTemplate({
       filename: 'nuxt-lab/registry.mjs',
       write: true,
       getContents: () => {
+        if (autoGitignore)
+          ensureLabGitignore(labDir)
         const scanned = scanLabDirectory(labDir, nuxt.options.rootDir)
         return generateRegistryModule(scanned, routePrefix, options.dir ?? 'app/lab')
       },
