@@ -483,13 +483,13 @@ onBeforeUnmount(() => {
           </h2>
 
           <div
-            class="grid gap-8"
-            :class="experiment.mode === 'page' ? 'grid-cols-1 xl:grid-cols-2' : 'grid-cols-1 md:grid-cols-2 xl:grid-cols-3'"
+            class="lab-grid"
+            :class="{ 'lab-grid-page': experiment.mode === 'page' }"
           >
             <div
               v-for="variant in group.variants"
               :key="variant.slug"
-              class="flex flex-col gap-2.5"
+              class="flex flex-col gap-2"
             >
               <div class="flex items-center justify-between gap-2 px-0.5 text-xs">
                 <div class="flex items-center gap-2">
@@ -532,7 +532,7 @@ onBeforeUnmount(() => {
                 </div>
               </div>
 
-              <div class="min-h-40 rounded-lg border border-default bg-default p-4">
+              <div class="flex-1 rounded-lg border border-default bg-default p-4">
                 <NuxtErrorBoundary>
                   <component :is="variant.component" />
                   <template #error="{ error, clearError }">
@@ -660,3 +660,15 @@ onBeforeUnmount(() => {
     </template>
   </div>
 </template>
+
+<style scoped>
+.lab-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr));
+  gap: 1.5rem;
+}
+
+.lab-grid-page {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 540px), 1fr));
+}
+</style>

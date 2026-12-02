@@ -51,13 +51,25 @@ export function useLabRegistry() {
 
     const variants: LabVariantItem[] = exp.variants.map((entry) => {
       const meta = ref<LabVariantMeta | undefined>(undefined)
-      const component = defineAsyncComponent(async () => {
-        const mod = await entry.loader()
-        const resolved = mod.labVariant ?? mod.default?.lab
-        if (resolved)
-          meta.value = resolved
-        return mod.default
-      })
+      let loadPromise: Promise<Component> | undefined
+
+      const load = (): Promise<Component> => {
+        if (!loadPromise) {
+          loadPromise = entry.loader().then((mod) => {
+            const resolved = mod.labVariant ?? mod.default?.lab
+            if (resolved)
+              meta.value = resolved
+            return mod.default
+          })
+        }
+        return loadPromise
+      }
+
+      // Eagerly resolve metadata on the client so group headings, summaries, and trade-offs populate immediately.
+      if (typeof window !== 'undefined')
+        void load()
+
+      const component = defineAsyncComponent(load)
 
       return {
         id: entry.id,
