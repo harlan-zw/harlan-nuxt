@@ -1,0 +1,150 @@
+import type { LabConfig, LabMode, LabVariantMeta, LabWarning, ScannedExperiment, ScannedVariant } from './types'
+import {
+  addImports,
+  addServerHandler,
+  addTemplate,
+  addTypeTemplate,
+  createResolver,
+  defineNuxtModule,
+  extendPages,
+  updateTemplates,
+  useLogger,
+} from '@nuxt/kit'
+import { normalize, resolve } from 'pathe'
+import { scanLabDirectory } from './scan.ts'
+import { generateRegistryModule, generateRegistryTypes } from './template.ts'
+
+export type {
+  LabConfig,
+  LabMode,
+  LabVariantMeta,
+  LabWarning,
+  ScannedExperiment,
+  ScannedVariant,
+}
+
+export interface ModuleOptions {
+  /**
+   * Enable the lab workbench routes and scanner.
+   * Defaults to `nuxt.options.dev` so production builds ship zero lab code.
+   */
+  enabled?: boolean
+  /**
+   * Directory containing lab experiments, relative to `rootDir`.
+   * Defaults to `'app/lab'` so Tailwind v4, Nuxt UI, and auto-imports work automatically.
+   * @default 'app/lab'
+   */
+  dir?: string
+  /**
+   * Route prefix for the lab workbench pages and `/__meta` endpoint.
+   * @default '/_lab'
+   */
+  routePrefix?: string
+}
+
+const logger = useLogger('nuxt-lab')
+
+function normalizePrefix(prefix: string): string {
+  const trimmed = prefix.trim().replace(/\/+$/, '')
+  if (!trimmed || trimmed === '/')
+    return '/_lab'
+  return trimmed.startsWith('/') ? trimmed : `/${trimmed}`
+}
+
+export default defineNuxtModule<ModuleOptions>({
+  meta: {
+    name: '@harlan-zw/nuxt-lab',
+    configKey: 'nuxtLab',
+    compatibility: {
+      nuxt: '>=4.6.0',
+    },
+  },
+  defaults: {
+    dir: 'app/lab',
+    routePrefix: '/_lab',
+  },
+  setup(options, nuxt) {
+    const enabled = options.enabled ?? nuxt.options.dev
+    if (!enabled)
+      return
+
+    const resolver = createResolver(import.meta.url)
+    const routePrefix = normalizePrefix(options.routePrefix ?? '/_lab')
+    const labDir = resolve(nuxt.options.rootDir, options.dir ?? 'app/lab')
+    const normalizedLabDir = normalize(labDir)
+
+    nuxt.options.routeRules ||= {}
+    nuxt.options.routeRules[`${routePrefix}/**`] = {
+      ...(nuxt.options.routeRules[`${routePrefix}/**`] as Record<string, unknown> | undefined),
+      robots: false,
+    } as Record<string, unknown>
+
+    nuxt.options.runtimeConfig.nuxtLab = {
+      dir: labDir,
+      rootDir: nuxt.options.rootDir,
+      routePrefix,
+    }
+
+    const template = addTemplate({
+      filename: 'nuxt-lab/registry.mjs',
+      write: true,
+      getContents: () => {
+        const scanned = scanLabDirectory(labDir, nuxt.options.rootDir)
+        return generateRegistryModule(scanned, routePrefix, options.dir ?? 'app/lab')
+      },
+    })
+
+    addTypeTemplate({
+      filename: 'nuxt-lab/registry.d.ts',
+      getContents: () => generateRegistryTypes(),
+    })
+
+    nuxt.options.alias['#nuxt-lab/registry'] = template.dst
+
+    nuxt.hook('builder:watch', async (_event, relativePath) => {
+      const changedPath = normalize(resolve(nuxt.options.rootDir, relativePath))
+      if (changedPath === normalizedLabDir || changedPath.startsWith(`${normalizedLabDir}/`)) {
+        await updateTemplates({
+          filter: item => item.filename === 'nuxt-lab/registry.mjs',
+        })
+      }
+    })
+
+    addImports([
+      { name: 'defineLab', from: resolver.resolve('./runtime/app/composables/lab') },
+      { name: 'defineLabVariant', from: resolver.resolve('./runtime/app/composables/lab') },
+      { name: 'useLabRegistry', from: resolver.resolve('./runtime/app/composables/lab') },
+      { name: 'useLabColorMode', from: resolver.resolve('./runtime/app/composables/lab') },
+    ])
+
+    extendPages((pages) => {
+      pages.push(
+        {
+          name: 'nuxt-lab-index',
+          path: routePrefix,
+          file: resolver.resolve('./runtime/app/pages/index.vue'),
+        },
+        {
+          name: 'nuxt-lab-experiment',
+          path: `${routePrefix}/:slug`,
+          file: resolver.resolve('./runtime/app/pages/lab.vue'),
+        },
+        {
+          name: 'nuxt-lab-solo',
+          path: `${routePrefix}/:slug/:variant`,
+          file: resolver.resolve('./runtime/app/pages/solo.vue'),
+        },
+      )
+    })
+
+    addServerHandler({
+      route: `${routePrefix}/__meta`,
+      method: 'get',
+      handler: resolver.resolve('./runtime/server/meta'),
+    })
+
+    const initial = scanLabDirectory(labDir, nuxt.options.rootDir)
+    if (initial.length > 0)
+      logger.info(`Lab ready at ${routePrefix} (${initial.length} experiment${initial.length === 1 ? '' : 's'})`)
+  },
+})

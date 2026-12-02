@@ -16,6 +16,7 @@ Each package publishes to npm with provenance. Each package has its own version 
 | [Nuxt Use Query](./packages/nuxt-use-query) | `@harlan-zw/nuxt-use-query` | 🔄 Nuxt-native queries, mutations, and subscriptions with SWR, invalidation, polling, and typed RPC contracts. |
 | [Nuxt Domain Events](./packages/nuxt-domain-events) | `@harlan-zw/nuxt-domain-events` | 📣 Layer-aware server domain events with generated lazy registries and after-commit queue publication. |
 | [Nuxt DX](./packages/nuxt-dx) | `@harlan-zw/nuxt-dx` | 🚨 Diagnostics: a client error overlay with agent handoff, and JavaScript budgets for Nuxt and Nitro runtime entries. |
+| [Nuxt Lab](./packages/nuxt-lab) | `@harlan-zw/nuxt-lab` | 🧪 Dev-only Nuxt UI workbench for comparing page, component, and brand variants inside the real app. |
 | [Nuxt GitHub Sponsors](./packages/nuxt-github-sponsors) | `@harlan-zw/nuxt-github-sponsors` | 💖 Typed GitHub Sponsors data with tiers, profile overrides, a public route, and a composable. |
 | [Nuxt Wide Events](./packages/nuxt-wide-events) | `@harlan-zw/nuxt-wide-events` | 📝 Minimal Wide Events with build-time Field enforcement and a small production runtime. |
 | [Jev](./packages/jev) | `@harlan-zw/jev` | ⚖️ Nuxt-free Jev client, ask tags, digest helpers, and eval replay math. |
