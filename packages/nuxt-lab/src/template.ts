@@ -22,6 +22,7 @@ export function generateRegistryModule(experiments: ScannedExperiment[], routePr
         order: ${JSON.stringify(variant.order)},
         piece: ${JSON.stringify(variant.piece ?? null)},
         changedCount: ${JSON.stringify(variant.changedCount)},
+        staticMeta: ${JSON.stringify(variant.staticMeta ?? null)},
         loader: () => import(${JSON.stringify(variant.filePath)}),
       }`
     }).join(',\n')
@@ -67,6 +68,7 @@ export interface RegistryVariantEntry {
   order: number
   piece: number | null
   changedCount: number
+  staticMeta: LabVariantMeta | null
   loader: () => Promise<RegistryVariantModule>
 }
 

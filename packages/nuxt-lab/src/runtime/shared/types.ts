@@ -64,6 +64,7 @@ export interface ScannedVariant {
   changedCount: number
   hasUnscopedStyle: boolean
   hasVariantMeta: boolean
+  staticMeta?: LabVariantMeta
 }
 
 export interface ScannedExperiment {

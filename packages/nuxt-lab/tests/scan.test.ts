@@ -65,6 +65,7 @@ describe('analyzeVariantSource', () => {
       changedCount: 2,
       hasUnscopedStyle: false,
       hasVariantMeta: true,
+      staticMeta: { id: 'A', summary: 'x', tradeoff: 'y' },
     })
 
     const leaky = analyzeVariantSource('<template><div /></template><style>.x { color: red; }</style>')
@@ -72,6 +73,7 @@ describe('analyzeVariantSource', () => {
       changedCount: 0,
       hasUnscopedStyle: true,
       hasVariantMeta: false,
+      staticMeta: undefined,
     })
   })
 })

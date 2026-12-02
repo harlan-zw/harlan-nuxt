@@ -1,4 +1,4 @@
-import type { LabMode, LabWarning, ScannedExperiment, ScannedVariant } from './types'
+import type { LabMode, LabVariantMeta, LabWarning, ScannedExperiment, ScannedVariant } from './types'
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { basename, extname, join, relative } from 'pathe'
 
@@ -88,6 +88,50 @@ export interface VariantSourceAnalysis {
   changedCount: number
   hasUnscopedStyle: boolean
   hasVariantMeta: boolean
+  staticMeta?: LabVariantMeta
+}
+
+function readStaticStringProp(block: string, key: string): string | undefined {
+  const re = new RegExp(`\\b${key}\\s*:\\s*(['"\`])((?:\\\\.|(?!\\1)[\\s\\S])*)\\1`)
+  const match = re.exec(block)
+  return match ? match[2]!.replace(/\\(['"`\\])/g, '$1') : undefined
+}
+
+function readStaticBooleanProp(block: string, key: string): boolean | undefined {
+  const re = new RegExp(`\\b${key}\\s*:\\s*(true|false)\\b`)
+  const match = re.exec(block)
+  return match ? match[1] === 'true' : undefined
+}
+
+/** Extracts literal fields from `defineLabVariant({ ... })` so SSR renders groups and notes with zero async flicker. */
+export function extractStaticVariantMeta(source: string): LabVariantMeta | undefined {
+  const match = /defineLabVariant\s*\(\s*\{([\s\S]*?)\}\s*\)/.exec(source)
+  if (!match)
+    return undefined
+  const block = match[1]!
+  const meta: LabVariantMeta = {}
+  const id = readStaticStringProp(block, 'id')
+  const title = readStaticStringProp(block, 'title')
+  const summary = readStaticStringProp(block, 'summary')
+  const tradeoff = readStaticStringProp(block, 'tradeoff')
+  const author = readStaticStringProp(block, 'author')
+  const group = readStaticStringProp(block, 'group')
+  const pick = readStaticBooleanProp(block, 'pick')
+  if (id !== undefined)
+    meta.id = id
+  if (title !== undefined)
+    meta.title = title
+  if (summary !== undefined)
+    meta.summary = summary
+  if (tradeoff !== undefined)
+    meta.tradeoff = tradeoff
+  if (author !== undefined)
+    meta.author = author
+  if (group !== undefined)
+    meta.group = group
+  if (pick !== undefined)
+    meta.pick = pick
+  return Object.keys(meta).length > 0 ? meta : undefined
 }
 
 /** Pure static analysis of a variant `.vue` file for agent guardrails. */
@@ -103,11 +147,13 @@ export function analyzeVariantSource(source: string): VariantSourceAnalysis {
 
   const changedCount = [...source.matchAll(CHANGED_ATTR_RE)].length
   const hasVariantMeta = VARIANT_META_RE.test(source)
+  const staticMeta = extractStaticVariantMeta(source)
 
   return {
     changedCount,
     hasUnscopedStyle,
     hasVariantMeta,
+    staticMeta,
   }
 }
 

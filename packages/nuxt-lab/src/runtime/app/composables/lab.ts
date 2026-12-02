@@ -50,7 +50,7 @@ export function useLabRegistry() {
     const mode: LabMode = config.mode ?? 'component'
 
     const variants: LabVariantItem[] = exp.variants.map((entry) => {
-      const meta = ref<LabVariantMeta | undefined>(undefined)
+      const meta = ref<LabVariantMeta | undefined>(entry.staticMeta ?? undefined)
       let loadPromise: Promise<Component> | undefined
 
       const load = (): Promise<Component> => {
@@ -64,10 +64,6 @@ export function useLabRegistry() {
         }
         return loadPromise
       }
-
-      // Eagerly resolve metadata on the client so group headings, summaries, and trade-offs populate immediately.
-      if (typeof window !== 'undefined')
-        void load()
 
       const component = defineAsyncComponent(load)
 
