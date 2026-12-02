@@ -48,6 +48,12 @@ export interface ModuleOptions {
    * @default true
    */
   autoGitignore?: boolean
+  /**
+   * Layout assigned to lab pages. Defaults to `'nuxt-lab'` (a blank dev-only layout).
+   * Set to `false` on apps whose `app.vue` hides chrome when `route.meta.layout === false`.
+   * @default 'nuxt-lab'
+   */
+  layout?: string | false
 }
 
 const logger = useLogger('nuxt-lab')
@@ -71,6 +77,7 @@ export default defineNuxtModule<ModuleOptions>({
     dir: 'app/lab',
     routePrefix: '/_lab',
     autoGitignore: true,
+    layout: 'nuxt-lab',
   },
   setup(options, nuxt) {
     const enabled = options.enabled ?? nuxt.options.dev
@@ -140,9 +147,12 @@ export default defineNuxtModule<ModuleOptions>({
       { name: 'useLabColorMode', from: resolver.resolve('./runtime/app/composables/lab') },
     ])
 
-    addLayout({
-      src: resolver.resolve('./runtime/app/layouts/nuxt-lab.vue'),
-    }, 'nuxt-lab')
+    const pageLayout = options.layout ?? 'nuxt-lab'
+    if (pageLayout === 'nuxt-lab') {
+      addLayout({
+        src: resolver.resolve('./runtime/app/layouts/nuxt-lab.vue'),
+      }, 'nuxt-lab')
+    }
 
     extendPages((pages) => {
       pages.push(
@@ -150,16 +160,19 @@ export default defineNuxtModule<ModuleOptions>({
           name: 'nuxt-lab-index',
           path: routePrefix,
           file: resolver.resolve('./runtime/app/pages/index.vue'),
+          meta: { layout: pageLayout },
         },
         {
           name: 'nuxt-lab-experiment',
           path: `${routePrefix}/:slug`,
           file: resolver.resolve('./runtime/app/pages/lab.vue'),
+          meta: { layout: pageLayout },
         },
         {
           name: 'nuxt-lab-solo',
           path: `${routePrefix}/:slug/:variant`,
           file: resolver.resolve('./runtime/app/pages/solo.vue'),
+          meta: { layout: pageLayout },
         },
       )
     })

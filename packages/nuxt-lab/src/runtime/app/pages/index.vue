@@ -1,8 +1,7 @@
 <script setup lang="ts">
-import { definePageMeta, useHead, useSeoMeta } from '#imports'
+import { useHead, useSeoMeta } from '#imports'
 import { useLabRegistry } from '../composables/lab'
 
-definePageMeta({ layout: 'nuxt-lab' })
 useHead({ title: 'Lab' })
 useSeoMeta({ robots: 'noindex, nofollow' })
 

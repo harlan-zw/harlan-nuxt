@@ -1,10 +1,9 @@
 <script setup lang="ts">
 import type { LabVariantItem } from '../composables/lab'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
-import { definePageMeta, useHead, useRoute, useRouter, useSeoMeta } from '#imports'
+import { useHead, useRoute, useRouter, useSeoMeta } from '#imports'
 import { useLabRegistry, useLabState } from '../composables/lab'
 
-definePageMeta({ layout: 'nuxt-lab' })
 useSeoMeta({ robots: 'noindex, nofollow' })
 
 const route = useRoute()
