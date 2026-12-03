@@ -1,4 +1,5 @@
 import type { LabConfig, LabControl, LabControlsSchema, LabMode, LabVariantMeta, LabWarning, ScannedExperiment, ScannedVariant } from './types'
+import { existsSync } from 'node:fs'
 import {
   addImports,
   addLayout,
@@ -13,7 +14,7 @@ import {
 } from '@nuxt/kit'
 import { normalize, resolve } from 'pathe'
 import { ensureLabGitignore, scanLabDirectory } from './scan.ts'
-import { generateLabStyles, generateRegistryModule, generateRegistryTypes } from './template.ts'
+import { generateLabStyles, generateRegistryModule, generateRegistryTypes, injectUiCssSources } from './template.ts'
 
 export type {
   LabConfig,
@@ -119,7 +120,7 @@ export default defineNuxtModule<ModuleOptions>({
     const stylesTemplate = addTemplate({
       filename: 'nuxt-lab/lab.css',
       write: true,
-      getContents: () => generateLabStyles(resolver.resolve('./runtime/app/pages')),
+      getContents: () => generateLabStyles(),
     })
 
     addTypeTemplate({
@@ -130,11 +131,27 @@ export default defineNuxtModule<ModuleOptions>({
     nuxt.options.alias['#nuxt-lab/registry'] = template.dst
     nuxt.options.css.push(stylesTemplate.dst)
 
+    const runtimeAppDir = resolver.resolve('./runtime/app')
+    let labDirTrackedInUiCss = existsSync(labDir)
+    let uiCssInjected = false
+
+    nuxt.hook('modules:done', () => {
+      uiCssInjected = injectUiCssSources(nuxt.options.build.templates, () => {
+        const dirs = [runtimeAppDir]
+        if (existsSync(labDir)) {
+          labDirTrackedInUiCss = true
+          dirs.push(labDir)
+        }
+        return dirs
+      })
+    })
+
     nuxt.hook('builder:watch', async (_event, relativePath) => {
       const changedPath = normalize(resolve(nuxt.options.rootDir, relativePath))
       if (changedPath === normalizedLabDir || changedPath.startsWith(`${normalizedLabDir}/`)) {
+        const needsUiCssRefresh = uiCssInjected && !labDirTrackedInUiCss && existsSync(labDir)
         await updateTemplates({
-          filter: item => item.filename === 'nuxt-lab/registry.mjs',
+          filter: item => item.filename === 'nuxt-lab/registry.mjs' || (needsUiCssRefresh && item.filename === 'ui.css'),
         })
       }
     })
