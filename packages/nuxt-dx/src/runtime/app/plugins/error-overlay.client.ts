@@ -1,10 +1,20 @@
 import type { ComponentPublicInstance } from 'vue'
+import type { OverlayPosition, Point, Rect, Size } from '../overlay-position'
 import type { BrowserDiagnostics, DiagnosticIssue } from '../report'
 import { useEventListener, useStorage } from '@vueuse/core'
 import { effectScope } from 'vue'
 import { defineNuxtPlugin, useRoute, useRuntimeConfig } from '#app'
 import { chainHandler } from '../handler-chain'
 import { HYDRATION_SUMMARY_ERROR, parseComponentTrace, parseHydrationWarning } from '../hydration'
+import {
+  avoidFloatingDocks,
+  clamp,
+  defaultOverlayPosition,
+  OVERLAY_MARGIN,
+  overlayAnchor,
+  overlayPositionFromPoint,
+  parseOverlayPosition,
+} from '../overlay-position'
 import { formatDiagnosticReport, formatIssueLine, issueSignature, relativeSourcePath } from '../report'
 
 type VueWarnHandler = (message: string, instance: ComponentPublicInstance | null, trace: string) => void
@@ -27,107 +37,33 @@ interface DxConfig {
   sourceRoot: string
 }
 
-type OverlayEdge = 'top' | 'right' | 'bottom' | 'left'
-
-interface OverlayPosition {
-  _tag: OverlayEdge
-  offset: number
-}
-
 type DragState
   = | { _tag: 'idle' }
     | { _tag: 'pending', pointerId: number, startX: number, startY: number, offsetX: number, offsetY: number }
     | { _tag: 'dragging', pointerId: number, offsetX: number, offsetY: number }
 
-interface Point {
-  x: number
-  y: number
-}
-
-interface Size {
-  width: number
-  height: number
-}
-
-const OVERLAY_MARGIN = 12
 const PANEL_GAP = 8
 const DRAG_THRESHOLD = 4
-const SNAP_THRESHOLD = 2
 const POSITION_STORAGE_KEY = 'nuxt-dx:overlay-position'
+const FLOATING_DOCK_SELECTOR = '[data-nuxt-floating-dock], [data-nuxt-lab-dock], [data-nuxt-lab-toolbar] > .lab-dock-pill, [data-nuxt-lab-toolbar] > .lab-dock-tray'
 
-function clamp(value: number, minimum: number, maximum: number): number {
-  return Math.min(Math.max(value, minimum), maximum)
+function collectFloatingDockElements(): Element[] {
+  const found = new Set<Element>(document.querySelectorAll(FLOATING_DOCK_SELECTOR))
+  const nuxtBadge = document.querySelector('nuxt-error-overlay-badge')
+  const badgeDock = nuxtBadge?.shadowRoot?.querySelector('.mb-dock')
+  if (badgeDock)
+    found.add(badgeDock)
+  return [...found]
 }
 
-function snapOffset(value: number): number {
-  if (value < 5)
-    return 0
-  if (value > 95)
-    return 100
-  if (Math.abs(value - 50) < SNAP_THRESHOLD)
-    return 50
-  return value
-}
-
-function overlayPositionFromPoint(point: Point, viewport: Size): OverlayPosition {
-  const centerX = viewport.width / 2
-  const centerY = viewport.height / 2
-  const angle = Math.atan2(point.y - centerY, point.x - centerX)
-  const horizontalMargin = 70
-  const topLeft = Math.atan2(-centerY + horizontalMargin, -centerX)
-  const topRight = Math.atan2(-centerY + horizontalMargin, viewport.width - centerX)
-  const bottomLeft = Math.atan2(viewport.height - horizontalMargin - centerY, -centerX)
-  const bottomRight = Math.atan2(viewport.height - horizontalMargin - centerY, viewport.width - centerX)
-  const edge: OverlayEdge = angle >= topLeft && angle <= topRight
-    ? 'top'
-    : angle >= topRight && angle <= bottomRight
-      ? 'right'
-      : angle >= bottomRight && angle <= bottomLeft
-        ? 'bottom'
-        : 'left'
-  const axisValue = edge === 'top' || edge === 'bottom'
-    ? point.x / viewport.width
-    : point.y / viewport.height
-
-  return { _tag: edge, offset: snapOffset(clamp(axisValue * 100, 0, 100)) }
-}
-
-function defaultOverlayPosition(position: DxConfig['position']): OverlayPosition {
-  return { _tag: 'bottom', offset: position === 'bottom-left' ? 0 : 100 }
-}
-
-function parseOverlayPosition(raw: string): OverlayPosition {
-  const value: unknown = JSON.parse(raw)
-  if (
-    typeof value === 'object'
-    && value !== null
-    && '_tag' in value
-    && ['top', 'right', 'bottom', 'left'].includes(String(value._tag))
-    && 'offset' in value
-    && typeof value.offset === 'number'
-    && Number.isFinite(value.offset)
-  ) {
-    return { _tag: value._tag as OverlayEdge, offset: clamp(value.offset, 0, 100) }
+function collectFloatingDockRects(elements: readonly Element[]): Rect[] {
+  const rects: Rect[] = []
+  for (const el of elements) {
+    const rect = el.getBoundingClientRect()
+    if (rect.width > 0 && rect.height > 0)
+      rects.push({ left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom })
   }
-  throw new Error('Saved Nuxt DX overlay position is invalid.')
-}
-
-function overlayAnchor(position: OverlayPosition, viewport: Size, trigger: Size): Point {
-  const halfWidth = trigger.width / 2
-  const halfHeight = trigger.height / 2
-  const horizontal = clamp(position.offset / 100 * viewport.width, OVERLAY_MARGIN + halfWidth, viewport.width - OVERLAY_MARGIN - halfWidth)
-  const vertical = clamp(position.offset / 100 * viewport.height, OVERLAY_MARGIN + halfHeight, viewport.height - OVERLAY_MARGIN - halfHeight)
-
-  switch (position._tag) {
-    case 'top':
-      return { x: horizontal, y: OVERLAY_MARGIN + halfHeight }
-    case 'right':
-      return { x: viewport.width - OVERLAY_MARGIN - halfWidth, y: vertical }
-    case 'bottom':
-      return { x: horizontal, y: viewport.height - OVERLAY_MARGIN - halfHeight }
-    case 'left':
-      return { x: OVERLAY_MARGIN + halfWidth, y: vertical }
-  }
+  return rects
 }
 
 const OVERLAY_STYLES = `
@@ -525,14 +461,59 @@ export default defineNuxtPlugin({
       panel.style.transformOrigin = `${originX}px ${originY}px`
     }
 
+    let positionFrame: number | undefined
+    const observedDocks = new Set<Element>()
+    const dockResizeObserver = typeof ResizeObserver === 'function'
+      ? new ResizeObserver(() => schedulePosition())
+      : undefined
+
+    const syncObservedDocks = (elements: readonly Element[]) => {
+      if (!dockResizeObserver)
+        return
+      const next = new Set(elements)
+      for (const el of observedDocks) {
+        if (!next.has(el)) {
+          dockResizeObserver.unobserve(el)
+          observedDocks.delete(el)
+        }
+      }
+      for (const el of next) {
+        if (!observedDocks.has(el)) {
+          dockResizeObserver.observe(el)
+          observedDocks.add(el)
+        }
+      }
+    }
+
     const applyPosition = () => {
+      const viewport = viewportSize()
       const trigger = { width: badge.offsetWidth, height: badge.offsetHeight }
-      const anchor = overlayAnchor(position, viewportSize(), trigger)
+      const baseAnchor = overlayAnchor(position, viewport, trigger)
+      const dockElements = collectFloatingDockElements()
+      syncObservedDocks(dockElements)
+      const anchor = dragState._tag === 'dragging'
+        ? baseAnchor
+        : avoidFloatingDocks(baseAnchor, trigger, viewport, collectFloatingDockRects(dockElements), position._tag)
       host.dataset.edge = position._tag
       host.style.left = `${anchor.x}px`
       host.style.top = `${anchor.y}px`
       alignPanel(anchor, trigger)
     }
+
+    function schedulePosition() {
+      if (positionFrame !== undefined)
+        return
+      positionFrame = requestAnimationFrame(() => {
+        positionFrame = undefined
+        applyPosition()
+      })
+    }
+
+    const dockMutationObserver = typeof MutationObserver === 'function'
+      ? new MutationObserver(() => schedulePosition())
+      : undefined
+    dockMutationObserver?.observe(document.body, { childList: true, subtree: true })
+    const removePageFinishHook = nuxtApp.hook('page:finish', schedulePosition)
 
     const render = () => {
       const count = (kind: DiagnosticIssue['kind']) => issues.filter(issue => issue.kind === kind).length
@@ -774,6 +755,12 @@ export default defineNuxtPlugin({
 
     const cleanup = () => {
       runtimeScope.stop()
+      if (positionFrame !== undefined)
+        cancelAnimationFrame(positionFrame)
+      dockMutationObserver?.disconnect()
+      dockResizeObserver?.disconnect()
+      observedDocks.clear()
+      removePageFinishHook()
       removeIssueHook()
       removeAppErrorHook()
       if (window.__NUXT_DX_DIAGNOSTICS__ === diagnostics)
