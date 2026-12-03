@@ -125,6 +125,17 @@ describe('cache contract, real server', () => {
     expect(res.headers.get('cloudflare-cdn-cache-control')).toBe('no-store')
   })
 
+  it('never leaves edge-cache headers on a returned 403 JSON response', async () => {
+    const res = await fetch(`${base}/cached-403-return`, {
+      headers: { accept: 'application/json' },
+    })
+
+    expect(res.status).toBe(403)
+    expect(res.headers.get('content-type')).toContain('application/json')
+    expect(res.headers.get('cache-control')).toBe('private, no-store')
+    expect(res.headers.get('cloudflare-cdn-cache-control')).toBe('no-store')
+  })
+
   it('keeps fast404 plain-text edge caching intact alongside Workers Cache', async () => {
     const res = await fetch(`${base}/wp-login.php`)
 

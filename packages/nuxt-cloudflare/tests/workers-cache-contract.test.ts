@@ -194,6 +194,10 @@ describe('reading a cache-control', () => {
     expect(sharedCacheSeconds('public, s-maxage=300, stale-while-revalidate=600')).toBe(900)
   })
 
+  it('counts stale-while-revalidate even when max-age is zero', () => {
+    expect(sharedCacheSeconds('public, max-age=0, stale-while-revalidate=86400')).toBe(86_400)
+  })
+
   it.each(['private, no-store', 'no-store', 'public, max-age=0, must-revalidate'])('refuses %s', (value) => {
     expect(sharedCacheSeconds(value)).toBeNull()
   })

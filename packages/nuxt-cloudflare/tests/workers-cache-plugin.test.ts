@@ -194,4 +194,203 @@ describe('responses that are not documents', () => {
     expect(event.res.headers.get('cloudflare-cdn-cache-control')).toBe('no-store')
     expect(event.res.headers.get('cdn-cache-control')).toBe('no-store')
   })
+
+  it('floors lower-precedence cache headers on 403 when cloudflare-cdn-cache-control is no-store or empty', async () => {
+    for (const edgeValue of ['no-store', '']) {
+      const hooks: Record<string, Hook> = {}
+      vi.resetModules()
+      vi.doMock('nitropack/runtime', () => ({
+        defineNitroPlugin: (fn: (app: unknown) => void) => fn,
+        useRuntimeConfig: () => ({ nuxtCloudflare: { htmlCacheMode: 'app' } }),
+      }))
+      const plugin = (await import('../src/runtime/server/plugins/workers-cache')).default as unknown as
+        (app: { hooks: { hook: (name: string, fn: Hook) => void } }) => void
+
+      plugin({
+        hooks: {
+          hook: (name, fn) => {
+            hooks[name] = fn
+          },
+        },
+      })
+
+      const event = createEvent(new Request('https://x.test/pro'))
+      hooks.request?.(event)
+      event.res.status = 403
+      event.res.headers.set('content-type', 'application/json; charset=utf-8')
+      event.res.headers.set('cloudflare-cdn-cache-control', edgeValue)
+      event.res.headers.set('cdn-cache-control', 'public, max-age=3600')
+      event.res.headers.set('cache-control', 'public, max-age=600')
+      await hooks.beforeResponse?.(event, { body: undefined })
+
+      expect(event.res.headers.get('cache-control')).toBe('private, no-store')
+      expect(event.res.headers.get('cloudflare-cdn-cache-control')).toBe('no-store')
+      expect(event.res.headers.get('cdn-cache-control')).toBe('no-store')
+    }
+  })
+
+  it('always floors /__nuxt_error even under htmlCacheMode app and wildcard edgeCache', async () => {
+    const hooks: Record<string, Hook> = {}
+    vi.resetModules()
+    vi.doMock('nitropack/runtime', () => ({
+      defineNitroPlugin: (fn: (app: unknown) => void) => fn,
+      useRuntimeConfig: () => ({ nuxtCloudflare: { htmlCacheMode: 'app' } }),
+    }))
+    const plugin = (await import('../src/runtime/server/plugins/workers-cache')).default as unknown as
+      (app: { hooks: { hook: (name: string, fn: Hook) => void } }) => void
+
+    plugin({
+      hooks: {
+        hook: (name, fn) => {
+          hooks[name] = fn
+        },
+      },
+    })
+
+    const event = createEvent(new Request('https://x.test/__nuxt_error?statusCode=500'))
+    hooks.request?.(event)
+    event.res.status = 200
+    event.res.headers.set('content-type', 'text/html; charset=utf-8')
+    event.res.headers.set('cloudflare-cdn-cache-control', 'public, max-age=3600')
+    event.res.headers.set('cache-control', 'public, max-age=0')
+    await hooks.beforeResponse?.(event, { body: undefined })
+
+    expect(event.res.headers.get('cache-control')).toBe('private, no-store')
+    expect(event.res.headers.get('cloudflare-cdn-cache-control')).toBe('no-store')
+  })
+
+  it('omits html: app hint when warning about unconditional 403 override', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      const hooks: Record<string, Hook> = {}
+      vi.resetModules()
+      vi.doMock('nitropack/runtime', () => ({
+        defineNitroPlugin: (fn: (app: unknown) => void) => fn,
+        useRuntimeConfig: () => ({ nuxtCloudflare: { htmlCacheMode: 'app' } }),
+      }))
+      const plugin = (await import('../src/runtime/server/plugins/workers-cache')).default as unknown as
+        (app: { hooks: { hook: (name: string, fn: Hook) => void } }) => void
+
+      plugin({
+        hooks: {
+          hook: (name, fn) => {
+            hooks[name] = fn
+          },
+        },
+      })
+
+      const event = createEvent(new Request('https://x.test/pro'))
+      hooks.request?.(event)
+      event.res.status = 403
+      event.res.headers.set('content-type', 'application/json; charset=utf-8')
+      event.res.headers.set('cloudflare-cdn-cache-control', 'public, max-age=3600')
+      await hooks.beforeResponse?.(event, { body: undefined })
+
+      expect(warn).toHaveBeenCalledTimes(1)
+      expect(warn.mock.calls[0]?.[0]).not.toContain('workersCache.html')
+      expect(warn.mock.calls[0]?.[0]).toContain('cloudflare-cdn-cache-control')
+    }
+    finally {
+      warn.mockRestore()
+    }
+  })
+})
+
+describe('error hook safety', () => {
+  type ErrorHook = (error: unknown, context?: { event?: unknown, tags?: string[] }) => void
+
+  async function loadErrorHook() {
+    const hooks: Record<string, ErrorHook> = {}
+    vi.resetModules()
+    vi.doMock('nitropack/runtime', () => ({
+      defineNitroPlugin: (fn: (app: unknown) => void) => fn,
+      useRuntimeConfig: () => ({ nuxtCloudflare: { htmlCacheMode: 'app' } }),
+    }))
+    const plugin = (await import('../src/runtime/server/plugins/workers-cache')).default as unknown as
+      (app: { hooks: { hook: (name: string, fn: ErrorHook) => void } }) => void
+    plugin({
+      hooks: {
+        hook: (name, fn) => {
+          hooks[name] = fn
+        },
+      },
+    })
+    return hooks.error!
+  }
+
+  it('clears both res.headers and res.errHeaders on Nitro 3 errors', async () => {
+    const onError = await loadErrorHook()
+    const event = {
+      req: new Request('https://x.test/pro'),
+      res: {
+        status: 403,
+        headers: new Headers({
+          'cloudflare-cdn-cache-control': 'public, max-age=3600',
+          'cdn-cache-control': 'public, max-age=3600',
+        }),
+        errHeaders: new Headers({
+          'cdn-cache-control': 'public, max-age=3600',
+        }),
+      },
+      path: '/pro',
+    }
+
+    onError(new Error('Admin access required'), { event, tags: ['request'] })
+
+    expect(event.res.headers.get('cache-control')).toBe('private, no-store')
+    expect(event.res.headers.get('cloudflare-cdn-cache-control')).toBe('no-store')
+    expect(event.res.headers.get('cdn-cache-control')).toBe('no-store')
+    expect(event.res.errHeaders.get('cache-control')).toBe('private, no-store')
+    expect(event.res.errHeaders.get('cloudflare-cdn-cache-control')).toBe('no-store')
+    expect(event.res.errHeaders.get('cdn-cache-control')).toBe('no-store')
+  })
+
+  it('ignores non-fatal cache and post-send response error tags', async () => {
+    const onError = await loadErrorHook()
+    for (const tags of [['cache'], ['request', 'response']]) {
+      const headers = new Map<string, string>([
+        ['cache-control', 'public, s-maxage=300'],
+        ['cloudflare-cdn-cache-control', 'public, max-age=3600'],
+      ])
+      const event = {
+        path: '/cached',
+        node: {
+          req: { headers: {} },
+          res: {
+            statusCode: 200,
+            headersSent: false,
+            getHeader: (name: string) => headers.get(name.toLowerCase()),
+            setHeader: (name: string, value: string) => headers.set(name.toLowerCase(), value),
+          },
+        },
+      }
+
+      onError(new Error('non-fatal'), { event, tags })
+
+      expect(headers.get('cache-control')).toBe('public, s-maxage=300')
+      expect(headers.get('cloudflare-cdn-cache-control')).toBe('public, max-age=3600')
+    }
+  })
+
+  it('skips Node header writes when headersSent is already true', async () => {
+    const onError = await loadErrorHook()
+    const setHeader = vi.fn(() => {
+      throw new Error('ERR_HTTP_HEADERS_SENT')
+    })
+    const event = {
+      path: '/pro',
+      node: {
+        req: { headers: {} },
+        res: {
+          statusCode: 200,
+          headersSent: true,
+          getHeader: () => undefined,
+          setHeader,
+        },
+      },
+    }
+
+    expect(() => onError(new Error('late error'), { event, tags: ['request'] })).not.toThrow()
+    expect(setHeader).not.toHaveBeenCalled()
+  })
 })
