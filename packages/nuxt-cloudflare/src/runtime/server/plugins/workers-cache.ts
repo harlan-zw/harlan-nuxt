@@ -9,8 +9,9 @@ import {
   responseCacheDecision,
   sharedCacheSeconds,
   statedPolicy,
+  varyIsSatisfiable,
 } from '../utils/workers-cache'
-import { getHeader, getResponseHeader, getResponseStatus, setResponseHeader } from './headers'
+import { areHeadersSent, getHeader, getResponseHeader, getResponseStatus, setResponseHeader } from './headers'
 
 /**
  * One warning per route per isolate, bounded.
@@ -60,6 +61,20 @@ function isDocumentResponse(event: HeaderEvent): boolean {
   return typeof type === 'string' && DOCUMENT_TYPE_RE.test(type)
 }
 
+const NON_FATAL_ERROR_TAGS = new Set(['cache', 'response'])
+
+function isInternalErrorPathname(path: string): boolean {
+  const pathname = path.split('?')[0] ?? ''
+  return pathname === '/__nuxt_error' || pathname.endsWith('/__nuxt_error')
+}
+
+function setNoStoreHeaders(event: HeaderEvent): void {
+  setResponseHeader(event, 'cache-control', NO_STORE_BROWSER)
+  setResponseHeader(event, 'cloudflare-cdn-cache-control', NO_STORE_EDGE)
+  if (getResponseHeader(event, 'cdn-cache-control'))
+    setResponseHeader(event, 'cdn-cache-control', NO_STORE_EDGE)
+}
+
 export default defineNitroPlugin((nitroApp) => {
   // The floor, before routing. Workers Cache treats a headerless 200 as
   // cacheable for two hours, so every response needs a policy, including the
@@ -81,16 +96,16 @@ export default defineNitroPlugin((nitroApp) => {
   // A route rule (`edgeCache(...)`) runs before middleware or handlers and can
   // leave `Cloudflare-CDN-Cache-Control: public, max-age=...` on the response
   // while the error renderer only rewrites `cache-control` to `no-cache`.
-  // Clear shared-cache headers on the error hook so neither Nitro 2 nor Nitro 3
-  // can publish an error response to Cloudflare's edge cache.
+  // Clear shared-cache headers on request-terminating errors so neither Nitro 2
+  // nor Nitro 3 can publish an error response to Cloudflare's edge cache.
   nitroApp.hooks.hook('error', (_error, context) => {
-    const event = context?.event as (HeaderEvent & { res?: { errHeaders?: Headers } }) | undefined
-    if (!event)
+    const tags = context?.tags
+    if (Array.isArray(tags) && tags.some(tag => NON_FATAL_ERROR_TAGS.has(tag)))
       return
-    setResponseHeader(event, 'cache-control', NO_STORE_BROWSER)
-    setResponseHeader(event, 'cloudflare-cdn-cache-control', NO_STORE_EDGE)
-    if (getResponseHeader(event, 'cdn-cache-control'))
-      setResponseHeader(event, 'cdn-cache-control', NO_STORE_EDGE)
+    const event = context?.event as (HeaderEvent & { res?: { errHeaders?: Headers } }) | undefined
+    if (!event || areHeadersSent(event))
+      return
+    setNoStoreHeaders(event)
     if ('res' in event && event.res?.errHeaders instanceof Headers) {
       event.res.errHeaders.set('cache-control', NO_STORE_BROWSER)
       event.res.errHeaders.set('cloudflare-cdn-cache-control', NO_STORE_EDGE)
@@ -104,36 +119,72 @@ export default defineNitroPlugin((nitroApp) => {
   // previous version overwrote unconditionally for exactly that reason.
 
   nitroApp.hooks.hook('beforeResponse', (event: HeaderEvent) => {
+    if (isInternalErrorPathname(event.path)) {
+      setNoStoreHeaders(event)
+      return
+    }
+
     const config = useRuntimeConfig()
     const mode = (config.nuxtCloudflare?.htmlCacheMode ?? 'auto') as HtmlCacheMode
 
-    const edge = getResponseHeader(event, 'cloudflare-cdn-cache-control')
-      ?? getResponseHeader(event, 'cdn-cache-control')
-    const browser = getResponseHeader(event, 'cache-control')
+    const cfEdge = getResponseHeader(event, 'cloudflare-cdn-cache-control') || undefined
+    const cdnEdge = getResponseHeader(event, 'cdn-cache-control') || undefined
+    const browser = getResponseHeader(event, 'cache-control') || undefined
     // The floor is ours, so a response still carrying it has said nothing.
     const appBrowser = browser === NO_STORE_BROWSER ? undefined : browser
+    const edge = cfEdge ?? cdnEdge
+    const carrierHeader = cfEdge
+      ? 'cloudflare-cdn-cache-control'
+      : cdnEdge
+        ? 'cdn-cache-control'
+        : 'cache-control'
     const carrier = edge ?? appBrowser
+    const status = getResponseStatus(event)
 
+    // On error responses, inspect every cache header so a higher-precedence
+    // `no-store` (or empty value) cannot hide a leaked `public` directive in
+    // `cdn-cache-control` or `cache-control`.
+    let requestedSeconds = sharedCacheSeconds(carrier)
+    let activeCarrierHeader = carrierHeader
+    let activeCarrierValue = carrier
+    if (status >= 400 && requestedSeconds === null) {
+      const candidates: Array<[string, string | undefined]> = [
+        ['cloudflare-cdn-cache-control', cfEdge],
+        ['cdn-cache-control', cdnEdge],
+        ['cache-control', appBrowser],
+      ]
+      for (const [name, value] of candidates) {
+        const seconds = sharedCacheSeconds(value)
+        if (seconds !== null) {
+          requestedSeconds = seconds
+          activeCarrierHeader = name
+          activeCarrierValue = value
+          break
+        }
+      }
+    }
+
+    const isDocument = isDocumentResponse(event)
+    const authenticated = isAuthenticated(event)
+    const setsCookie = Boolean(getResponseHeader(event, 'set-cookie'))
+    const vary = getResponseHeader(event, 'vary') as string | undefined
     const decision: CacheDecision = responseCacheDecision({
       mode,
       guarantee: resolveHtmlCacheGuarantee(config.htmlCacheCapabilities),
-      isDocument: isDocumentResponse(event),
+      isDocument,
       stated: statedPolicy(name => (name === 'cache-control' ? appBrowser : getResponseHeader(event, name))),
-      requestedSeconds: sharedCacheSeconds(carrier),
-      status: getResponseStatus(event),
-      authenticated: isAuthenticated(event),
-      setsCookie: Boolean(getResponseHeader(event, 'set-cookie')),
-      vary: getResponseHeader(event, 'vary') as string | undefined,
+      requestedSeconds,
+      status,
+      authenticated,
+      setsCookie,
+      vary,
     })
 
     if (decision._tag === 'leave')
       return
 
     if (decision._tag === 'floor') {
-      setResponseHeader(event, 'cache-control', NO_STORE_BROWSER)
-      setResponseHeader(event, 'cloudflare-cdn-cache-control', NO_STORE_EDGE)
-      if (getResponseHeader(event, 'cdn-cache-control'))
-        setResponseHeader(event, 'cdn-cache-control', NO_STORE_EDGE)
+      setNoStoreHeaders(event)
       return
     }
 
@@ -141,8 +192,11 @@ export default defineNitroPlugin((nitroApp) => {
       // Lower every header that carries a lifetime. Rewriting only the one the
       // decision read would leave the other over-long, and the browser header
       // is the one reaching caches that never learn about a deploy.
-      if (edge) {
-        setResponseHeader(event, 'cloudflare-cdn-cache-control', clampSharedCacheSeconds(String(edge), decision.toSeconds))
+      if (cfEdge) {
+        setResponseHeader(event, 'cloudflare-cdn-cache-control', clampSharedCacheSeconds(String(cfEdge), decision.toSeconds))
+      }
+      if (cdnEdge) {
+        setResponseHeader(event, 'cdn-cache-control', clampSharedCacheSeconds(String(cdnEdge), decision.toSeconds))
       }
       if (appBrowser) {
         setResponseHeader(event, 'cache-control', clampSharedCacheSeconds(String(appBrowser), decision.toSeconds))
@@ -155,16 +209,15 @@ export default defineNitroPlugin((nitroApp) => {
       return
     }
 
-    // The only outcome that took something the app asked for. Say what was
-    // taken, and say how to keep it.
+    // The only outcome that took something the app asked for. Suggest `html: 'app'`
+    // only when that setting could actually keep the header.
+    const configurableOverride = isDocument && status === 200 && !authenticated && !setsCookie && varyIsSatisfiable(vary)
+    const hint = configurableOverride ? ' To keep your value, set `nuxtCloudflare.workersCache.html: \'app\'`.' : ''
     warnOnce(
       'override',
       event.path,
-      `The response for ${event.path.split('?')[0]} set \`cache-control: ${String(carrier)}\`. Workers Cache replaced it because ${decision.reason}. To keep your value, set \`nuxtCloudflare.workersCache.html: 'app'\`.`,
+      `The response for ${event.path.split('?')[0]} set \`${activeCarrierHeader}: ${String(activeCarrierValue)}\`. Workers Cache replaced it because ${decision.reason}.${hint}`,
     )
-    setResponseHeader(event, 'cache-control', NO_STORE_BROWSER)
-    setResponseHeader(event, 'cloudflare-cdn-cache-control', NO_STORE_EDGE)
-    if (getResponseHeader(event, 'cdn-cache-control'))
-      setResponseHeader(event, 'cdn-cache-control', NO_STORE_EDGE)
+    setNoStoreHeaders(event)
   })
 })

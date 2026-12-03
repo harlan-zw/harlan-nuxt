@@ -6,6 +6,7 @@ interface NodeHeaderEvent {
     req: { headers: Record<string, string | string[] | undefined> }
     res: {
       statusCode: number
+      headersSent?: boolean
       getHeader: (name: string) => string | string[] | number | undefined
       setHeader: (name: string, value: string) => unknown
     }
@@ -37,6 +38,10 @@ export function getResponseHeader(event: HeaderEvent, name: string): string | un
 
 export function getResponseStatus(event: HeaderEvent): number {
   return isPortableEvent(event) ? event.res.status ?? 200 : event.node.res.statusCode
+}
+
+export function areHeadersSent(event: HeaderEvent): boolean {
+  return !isPortableEvent(event) && Boolean(event.node.res.headersSent)
 }
 
 export function setResponseHeader(event: HeaderEvent, name: string, value: string): void {

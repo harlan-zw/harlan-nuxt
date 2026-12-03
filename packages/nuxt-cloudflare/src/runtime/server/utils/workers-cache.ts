@@ -176,10 +176,11 @@ export function sharedCacheSeconds(cacheControl: unknown): number | null {
     return null
 
   const shared = directive(value, 's-maxage') ?? directive(value, 'max-age')
-  if (shared === undefined || shared <= 0)
+  const stale = directive(value, 'stale-while-revalidate') ?? 0
+  if (shared === undefined || (shared <= 0 && stale <= 0))
     return null
 
-  return Math.min(shared + (directive(value, 'stale-while-revalidate') ?? 0), MAX_SANE_SECONDS)
+  return Math.min(shared + stale, MAX_SANE_SECONDS)
 }
 
 /** Whether the app stated any cache policy at all, however restrictive. */
