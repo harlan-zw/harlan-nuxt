@@ -567,7 +567,9 @@ onBeforeUnmount(() => {
 
       <div
         v-if="dockHidden"
-        class="lab-dock-hidden fixed right-4 bottom-4 z-50 flex items-center gap-1.5 rounded-full border border-default bg-default/95 px-3 py-1.5 shadow-lg backdrop-blur"
+        data-nuxt-floating-dock="bottom"
+        data-nuxt-lab-dock
+        class="lab-dock-hidden fixed bottom-5 left-1/2 z-50 flex -translate-x-1/2 items-center gap-1.5 rounded-full border border-default bg-default/95 px-3 py-1.5 shadow-lg backdrop-blur"
       >
         <span class="font-mono text-xs font-semibold text-highlighted">
           {{ variantLabel(renderedSoloVariant) }}
@@ -584,6 +586,7 @@ onBeforeUnmount(() => {
       >
         <div
           v-if="controlsOpen && hasControls"
+          data-nuxt-floating-dock="bottom"
           data-nuxt-lab-controls-tray
           class="lab-dock-tray rounded-2xl border border-default bg-default/95 px-4 py-3 text-sm shadow-xl backdrop-blur"
         >
@@ -641,6 +644,7 @@ onBeforeUnmount(() => {
 
         <div
           v-else-if="changesOpen && totalChangedMarkers > 0"
+          data-nuxt-floating-dock="bottom"
           data-nuxt-lab-changes-tray
           class="lab-dock-tray rounded-2xl border border-default bg-default/95 px-4 py-3 text-sm shadow-xl backdrop-blur"
         >
@@ -672,7 +676,11 @@ onBeforeUnmount(() => {
           </div>
         </div>
 
-        <div class="lab-dock-pill flex flex-wrap items-center gap-2 rounded-full border border-default bg-default/95 px-3 py-1.5 shadow-xl backdrop-blur">
+        <div
+          data-nuxt-floating-dock="bottom"
+          data-nuxt-lab-dock
+          class="lab-dock-pill flex flex-wrap items-center gap-2 rounded-full border border-default bg-default/95 px-3 py-1.5 shadow-xl backdrop-blur"
+        >
           <NuxtLink
             :to="experiment.mode === 'page' ? routePrefix : variantLink(undefined)"
             class="lab-back-link inline-flex h-7 items-center gap-1 rounded-full px-2 text-xs text-muted transition hover:bg-elevated hover:text-highlighted"
@@ -833,8 +841,9 @@ onBeforeUnmount(() => {
 
 .lab-dock-hidden {
   position: fixed;
-  right: 1rem;
-  bottom: 1rem;
+  left: 50%;
+  bottom: 1.25rem;
+  transform: translateX(-50%);
   z-index: 50;
   display: flex;
   align-items: center;
