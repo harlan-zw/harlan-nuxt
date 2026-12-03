@@ -9,8 +9,8 @@ const { experiments, labDir, routePrefix } = useLabRegistry()
 </script>
 
 <template>
-  <div class="min-h-screen bg-default text-default">
-    <div data-nuxt-lab-toolbar class="sticky top-0 z-30 border-b border-default bg-default/90 backdrop-blur">
+  <div class="lab-index-root min-h-screen bg-default text-default">
+    <div data-nuxt-lab-toolbar class="lab-index-toolbar sticky top-0 z-30 border-b border-default bg-default/90 backdrop-blur">
       <UContainer class="flex items-center justify-between gap-4 py-3">
         <div class="flex items-center gap-2.5">
           <UBadge color="primary" variant="subtle" size="sm">
@@ -111,3 +111,21 @@ const { experiments, labDir, routePrefix } = useLabRegistry()
     </UContainer>
   </div>
 </template>
+
+<style scoped>
+.lab-index-root {
+  min-height: 100vh;
+  background: var(--ui-bg, #ffffff);
+  color: var(--ui-text, #18181b);
+}
+
+.lab-index-toolbar {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  border-bottom: 1px solid var(--ui-border, #e4e4e7);
+  background: color-mix(in oklab, var(--ui-bg, #ffffff) 92%, transparent);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+</style>

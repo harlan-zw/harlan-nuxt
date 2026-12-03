@@ -86,10 +86,8 @@ export declare const experiments: RegistryExperimentEntry[]
 `
 }
 
-export function generateLabStyles(pagesDir: string): string {
-  return `@source ${JSON.stringify(pagesDir)};
-
-[data-lab-spotlight="active"] [data-lab-stage] {
+export function generateLabStyles(): string {
+  return `[data-lab-spotlight="active"] [data-lab-stage] {
   opacity: 0.25;
   filter: saturate(0.35);
   transition: opacity 160ms ease, filter 160ms ease;
@@ -123,4 +121,54 @@ export function generateLabStyles(pagesDir: string): string {
   }
 }
 `
+}
+
+export function prependTailwindSources(css: string, sourceDirs: readonly string[]): string {
+  const directives: string[] = []
+  const seen = new Set<string>()
+
+  for (const dir of sourceDirs) {
+    const trimmed = dir.trim()
+    if (!trimmed || seen.has(trimmed))
+      continue
+    seen.add(trimmed)
+    const doubleQuoted = `@source ${JSON.stringify(trimmed)};`
+    const singleQuoted = `@source '${trimmed}';`
+    if (css.includes(doubleQuoted) || css.includes(singleQuoted))
+      continue
+    directives.push(doubleQuoted)
+  }
+
+  if (directives.length === 0)
+    return css
+
+  return `${directives.join('\n')}\n${css}`
+}
+
+export interface CssTemplateLike {
+  filename?: string
+  getContents?: (data: any) => string | Promise<string>
+}
+
+/**
+ * Injects `@source` directives into `@nuxt/ui`'s generated `ui.css` template so
+ * Tailwind CSS v4 scans both `@harlan-zw/nuxt-lab` runtime pages and the
+ * gitignored lab directory inside the active Tailwind entry.
+ */
+export function injectUiCssSources(
+  templates: readonly CssTemplateLike[],
+  getSourceDirs: () => readonly string[],
+): boolean {
+  const uiCssTemplate = templates.find(
+    template => template.filename === 'ui.css' && typeof template.getContents === 'function',
+  )
+  if (!uiCssTemplate?.getContents)
+    return false
+
+  const originalGetContents = uiCssTemplate.getContents
+  uiCssTemplate.getContents = async (data) => {
+    const css = await originalGetContents(data)
+    return prependTailwindSources(css, getSourceDirs())
+  }
+  return true
 }

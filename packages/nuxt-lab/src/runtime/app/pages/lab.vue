@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { LabVariantItem } from '../composables/lab'
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useHead, useRoute, useRouter, useSeoMeta } from '#imports'
 import { useLabRegistry, useLabState } from '../composables/lab'
 
@@ -40,6 +40,7 @@ const isSoloView = computed(() => {
 const viewport = ref<ViewportKey>('full')
 const dockHidden = ref(false)
 const peekingBaseline = ref(false)
+const controlsOpen = ref(false)
 const changesOpen = ref(false)
 const showNotes = ref(false)
 const spotlightMode = ref<SpotlightMode>(route.query.highlight === '1' ? 'all' : 'off')
@@ -139,10 +140,29 @@ function clearSpotlightTarget() {
   activeChangeIndex.value = null
 }
 
+function toggleControlsPanel() {
+  controlsOpen.value = !controlsOpen.value
+  if (controlsOpen.value && changesOpen.value) {
+    changesOpen.value = false
+    clearSpotlightTarget()
+    if (spotlightMode.value === 'active')
+      spotlightMode.value = 'off'
+  }
+}
+
+function scheduleChangeScan() {
+  void nextTick(() => {
+    scanChangesInDom()
+    if (typeof requestAnimationFrame !== 'undefined' && discoveredChanges.value.length === 0)
+      requestAnimationFrame(() => scanChangesInDom())
+  })
+}
+
 function toggleChangesPanel() {
   changesOpen.value = !changesOpen.value
   if (changesOpen.value) {
-    void nextTick(() => scanChangesInDom())
+    controlsOpen.value = false
+    scheduleChangeScan()
   }
   else {
     clearSpotlightTarget()
@@ -177,6 +197,11 @@ function variantTitle(variant: LabVariantItem): string {
 
 function variantId(variant: LabVariantItem): string {
   return variant.meta.value?.id ?? variant.id
+}
+
+function variantLabel(variant: LabVariantItem): string {
+  const id = variantId(variant)
+  return variant.isBaseline && id.toLowerCase() === 'today' ? 'Today' : id
 }
 
 function variantRecommended(variant: LabVariantItem): boolean {
@@ -239,8 +264,10 @@ function onKeyDown(event: KeyboardEvent) {
   if (event.key === 'd' && totalChangedMarkers.value > 0) {
     toggleSpotlightAll()
   }
-  else if (event.key === 'Escape' && changesOpen.value) {
-    toggleChangesPanel()
+  else if (event.key === 'Escape' && (changesOpen.value || controlsOpen.value)) {
+    if (changesOpen.value)
+      toggleChangesPanel()
+    controlsOpen.value = false
   }
   else if (event.key === 'h' && isSoloView.value) {
     dockHidden.value = !dockHidden.value
@@ -251,6 +278,18 @@ function onKeyUp(event: KeyboardEvent) {
   if (event.key === '0')
     peekingBaseline.value = false
 }
+
+watch(renderedSoloVariant, () => {
+  clearSpotlightTarget()
+  if (spotlightMode.value === 'active')
+    spotlightMode.value = 'off'
+  if (changesOpen.value) {
+    if (totalChangedMarkers.value === 0)
+      changesOpen.value = false
+    else
+      scheduleChangeScan()
+  }
+})
 
 onMounted(() => {
   window.addEventListener('keydown', onKeyDown)
@@ -265,8 +304,8 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="min-h-screen bg-default text-default" :data-lab-spotlight="spotlightMode">
-    <div v-if="!experiment" class="mx-auto max-w-xl px-6 py-16">
+  <div class="lab-root min-h-screen bg-default text-default" :data-lab-spotlight="spotlightMode">
+    <div v-if="!experiment" class="lab-empty mx-auto max-w-xl px-6 py-16">
       <UAlert
         color="warning"
         variant="subtle"
@@ -281,7 +320,7 @@ onBeforeUnmount(() => {
     </div>
 
     <!-- Gallery flow: component and brand labs -->
-    <div v-else-if="!isSoloView" class="mx-auto max-w-7xl px-6 pt-8 pb-20 sm:px-8">
+    <div v-else-if="!isSoloView" class="lab-gallery mx-auto max-w-7xl px-6 pt-8 pb-20 sm:px-8">
       <div data-nuxt-lab-toolbar class="flex flex-wrap items-start justify-between gap-6 border-b border-default pb-6">
         <div class="max-w-2xl space-y-2">
           <NuxtLink
@@ -493,18 +532,18 @@ onBeforeUnmount(() => {
     </div>
 
     <!-- Full-page / solo inspect flow: zero top bar, floating bottom dock -->
-    <div v-else-if="renderedSoloVariant" class="relative min-h-screen">
-      <div v-if="iframeWidth" class="flex min-h-screen justify-center bg-elevated/40 p-6 pb-24">
+    <div v-else-if="renderedSoloVariant" class="lab-solo relative min-h-screen">
+      <div v-if="iframeWidth" class="lab-iframe-stage flex min-h-screen justify-center bg-elevated/40 p-6 pb-24">
         <iframe
           :key="`${soloUrl}-${iframeWidth}`"
           :src="soloUrl"
           :style="{ width: `${iframeWidth}px` }"
-          class="min-h-[85vh] rounded-xl border border-default bg-default shadow-sm"
+          class="lab-iframe min-h-[85vh] rounded-xl border border-default bg-default shadow-sm"
           :title="`${experiment.title} - ${variantTitle(renderedSoloVariant)}`"
         />
       </div>
 
-      <div v-else data-lab-stage class="pb-24">
+      <div v-else data-lab-stage class="lab-solo-stage pb-24">
         <NuxtErrorBoundary :key="renderedSoloVariant.slug">
           <component :is="renderedSoloVariant.component" />
           <template #error="{ error, clearError }">
@@ -512,7 +551,7 @@ onBeforeUnmount(() => {
               <UAlert
                 color="error"
                 variant="subtle"
-                :title="`Variant ${variantId(renderedSoloVariant)} crashed`"
+                :title="`Variant ${variantLabel(renderedSoloVariant)} crashed`"
                 :description="error?.message || String(error)"
               >
                 <template #actions>
@@ -528,10 +567,10 @@ onBeforeUnmount(() => {
 
       <div
         v-if="dockHidden"
-        class="fixed right-4 bottom-4 z-50 flex items-center gap-1.5 rounded-full border border-default bg-default/95 px-3 py-1.5 shadow-lg backdrop-blur"
+        class="lab-dock-hidden fixed right-4 bottom-4 z-50 flex items-center gap-1.5 rounded-full border border-default bg-default/95 px-3 py-1.5 shadow-lg backdrop-blur"
       >
         <span class="font-mono text-xs font-semibold text-highlighted">
-          {{ variantId(renderedSoloVariant) }}
+          {{ variantLabel(renderedSoloVariant) }}
         </span>
         <UButton size="xs" color="neutral" variant="ghost" @click="dockHidden = false">
           Show dock
@@ -541,26 +580,118 @@ onBeforeUnmount(() => {
       <div
         v-else
         data-nuxt-lab-toolbar
-        class="fixed inset-x-0 bottom-5 z-50 flex justify-center px-4"
+        class="lab-dock-anchor fixed inset-x-0 bottom-5 z-50 flex flex-col items-center gap-2 px-4"
       >
-        <div class="flex flex-wrap items-center gap-2 rounded-full border border-default bg-default/95 px-3 py-1.5 shadow-xl backdrop-blur">
+        <div
+          v-if="controlsOpen && hasControls"
+          data-nuxt-lab-controls-tray
+          class="lab-dock-tray rounded-2xl border border-default bg-default/95 px-4 py-3 text-sm shadow-xl backdrop-blur"
+        >
+          <div class="lab-tray-rows">
+            <div v-if="experiment.states.length > 0" class="lab-tray-group">
+              <span class="lab-tray-label">State</span>
+              <div class="lab-tray-segment">
+                <UButton
+                  v-for="item in experiment.states"
+                  :key="item"
+                  size="xs"
+                  color="neutral"
+                  :variant="activeState === item ? 'soft' : 'ghost'"
+                  @click="activeState = item"
+                >
+                  {{ item }}
+                </UButton>
+              </div>
+            </div>
+
+            <div v-if="Object.keys(experiment.controls).length > 0" class="lab-tray-group">
+              <span class="lab-tray-label">Controls</span>
+              <div class="lab-tray-items">
+                <div
+                  v-for="(def, key) in experiment.controls"
+                  :key="key"
+                  class="lab-tray-control"
+                >
+                  <UButton
+                    v-if="def.type === 'boolean'"
+                    size="xs"
+                    color="neutral"
+                    :variant="controls[key] ? 'soft' : 'outline'"
+                    @click="controls = { ...controls, [key]: !controls[key] }"
+                  >
+                    {{ def.label }}: {{ controls[key] ? 'On' : 'Off' }}
+                  </UButton>
+                  <div v-else class="lab-tray-segment">
+                    <UButton
+                      v-for="opt in def.options"
+                      :key="opt"
+                      size="xs"
+                      color="neutral"
+                      :variant="controls[key] === opt ? 'soft' : 'ghost'"
+                      @click="controls = { ...controls, [key]: opt }"
+                    >
+                      {{ opt }}
+                    </UButton>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div
+          v-else-if="changesOpen && totalChangedMarkers > 0"
+          data-nuxt-lab-changes-tray
+          class="lab-dock-tray rounded-2xl border border-default bg-default/95 px-4 py-3 text-sm shadow-xl backdrop-blur"
+        >
+          <div class="lab-changes-row">
+            <div class="lab-tray-items">
+              <button
+                v-for="item in discoveredChanges"
+                :key="item.index"
+                type="button"
+                class="lab-change-chip"
+                :data-active="activeChangeIndex === item.index ? 'true' : undefined"
+                @mouseenter="spotlightItem(item, false)"
+                @mouseleave="leaveSpotlightItem"
+                @click="spotlightItem(item, true)"
+              >
+                <span class="lab-change-index">{{ item.index + 1 }}</span>
+                <span>{{ item.label }}</span>
+              </button>
+            </div>
+
+            <UButton
+              size="xs"
+              :color="spotlightMode === 'all' ? 'primary' : 'neutral'"
+              :variant="spotlightMode === 'all' ? 'soft' : 'ghost'"
+              @click="toggleSpotlightAll"
+            >
+              {{ spotlightMode === 'all' ? 'Spotlight on' : 'Spotlight all' }}
+            </UButton>
+          </div>
+        </div>
+
+        <div class="lab-dock-pill flex flex-wrap items-center gap-2 rounded-full border border-default bg-default/95 px-3 py-1.5 shadow-xl backdrop-blur">
           <NuxtLink
             :to="experiment.mode === 'page' ? routePrefix : variantLink(undefined)"
-            class="inline-flex h-7 items-center gap-1 rounded-full px-2 text-xs text-muted transition hover:bg-elevated hover:text-highlighted"
+            class="lab-back-link inline-flex h-7 items-center gap-1 rounded-full px-2 text-xs text-muted transition hover:bg-elevated hover:text-highlighted"
           >
             <span>←</span>
             <span>{{ experiment.mode === 'page' ? 'Labs' : 'All' }}</span>
           </NuxtLink>
 
-          <div class="flex items-center gap-0.5 rounded-full bg-elevated/70 p-0.5">
+          <div class="lab-variant-group flex items-center gap-0.5 rounded-full bg-elevated/70 p-0.5">
             <NuxtLink
               v-for="variant in experiment.variants"
               :key="variant.slug"
               :to="variantLink(variant.slug)"
-              class="inline-flex h-7 items-center rounded-full px-2.5 text-xs font-medium transition"
+              :title="variantTitle(variant)"
+              :data-active="activeVariant?.slug === variant.slug ? 'true' : undefined"
+              class="lab-variant-link inline-flex h-7 items-center rounded-full px-2.5 text-xs font-medium transition"
               :class="activeVariant?.slug === variant.slug ? 'bg-primary text-inverted' : 'text-muted hover:text-highlighted'"
             >
-              {{ variantId(variant) }}
+              {{ variantLabel(variant) }}
             </NuxtLink>
           </div>
 
@@ -580,7 +711,20 @@ onBeforeUnmount(() => {
             Peek Today
           </UButton>
 
-          <div class="flex items-center gap-0.5">
+          <UButton
+            v-if="hasControls"
+            size="xs"
+            :color="controlsOpen ? 'primary' : 'neutral'"
+            :variant="controlsOpen ? 'soft' : 'ghost'"
+            class="rounded-full"
+            data-nuxt-lab-controls-button
+            title="Toggle states and controls"
+            @click="toggleControlsPanel"
+          >
+            {{ experiment.states.length > 0 ? `Controls · ${activeState}` : 'Controls' }}
+          </UButton>
+
+          <div class="lab-viewport-group flex items-center gap-0.5">
             <UButton
               v-for="(vp, key) in VIEWPORTS"
               :key="key"
@@ -597,13 +741,14 @@ onBeforeUnmount(() => {
           <UButton
             v-if="totalChangedMarkers > 0"
             size="xs"
-            :color="spotlightMode === 'all' ? 'primary' : 'neutral'"
-            :variant="spotlightMode === 'all' ? 'soft' : 'ghost'"
+            :color="changesOpen || spotlightMode !== 'off' ? 'primary' : 'neutral'"
+            :variant="changesOpen || spotlightMode !== 'off' ? 'soft' : 'ghost'"
             class="rounded-full"
-            title="Spotlight changed areas (d)"
-            @click="toggleSpotlightAll"
+            data-nuxt-lab-changes-button
+            title="Inspect changes (press d to spotlight all)"
+            @click="toggleChangesPanel"
           >
-            Spotlight
+            {{ totalChangedMarkers }} {{ totalChangedMarkers === 1 ? 'change' : 'changes' }}
           </UButton>
 
           <UColorModeButton size="xs" />
@@ -625,6 +770,30 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
+.lab-root {
+  min-height: 100vh;
+  background: var(--ui-bg, #ffffff);
+  color: var(--ui-text, #18181b);
+}
+
+.lab-empty {
+  max-width: 36rem;
+  margin-inline: auto;
+  padding: 4rem 1.5rem;
+}
+
+.lab-gallery {
+  max-width: 80rem;
+  margin-inline: auto;
+  padding: 2rem 1.5rem 5rem;
+}
+
+@media (min-width: 640px) {
+  .lab-gallery {
+    padding-inline: 2rem;
+  }
+}
+
 .lab-sections {
   display: flex;
   flex-direction: column;
@@ -635,5 +804,225 @@ onBeforeUnmount(() => {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr));
   gap: 2rem;
+}
+
+.lab-solo {
+  position: relative;
+  min-height: 100vh;
+}
+
+.lab-solo-stage {
+  padding-bottom: 6rem;
+}
+
+.lab-iframe-stage {
+  display: flex;
+  min-height: 100vh;
+  justify-content: center;
+  background: color-mix(in oklab, var(--ui-bg-elevated, #f4f4f5) 45%, transparent);
+  padding: 1.5rem 1.5rem 6rem;
+}
+
+.lab-iframe {
+  min-height: 85vh;
+  border-radius: 0.75rem;
+  border: 1px solid var(--ui-border, #e4e4e7);
+  background: var(--ui-bg, #ffffff);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.08);
+}
+
+.lab-dock-hidden {
+  position: fixed;
+  right: 1rem;
+  bottom: 1rem;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  border-radius: 9999px;
+  border: 1px solid var(--ui-border, #e4e4e7);
+  background: color-mix(in oklab, var(--ui-bg, #ffffff) 94%, transparent);
+  padding: 0.375rem 0.75rem;
+  box-shadow: 0 10px 25px rgb(0 0 0 / 0.14);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+.lab-dock-anchor {
+  position: fixed;
+  inset-inline: 0;
+  bottom: 1.25rem;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+  padding-inline: 1rem;
+  pointer-events: none;
+}
+
+.lab-dock-pill {
+  pointer-events: auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+  max-width: min(100%, 72rem);
+  border-radius: 9999px;
+  border: 1px solid var(--ui-border, #e4e4e7);
+  background: color-mix(in oklab, var(--ui-bg, #ffffff) 94%, transparent);
+  padding: 0.375rem 0.75rem;
+  box-shadow: 0 14px 36px rgb(0 0 0 / 0.16), 0 2px 8px rgb(0 0 0 / 0.08);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+.lab-dock-tray {
+  pointer-events: auto;
+  width: min(100%, 54rem);
+  border-radius: 1rem;
+  border: 1px solid var(--ui-border, #e4e4e7);
+  background: color-mix(in oklab, var(--ui-bg, #ffffff) 96%, transparent);
+  padding: 0.75rem 1rem;
+  box-shadow: 0 14px 36px rgb(0 0 0 / 0.16), 0 2px 8px rgb(0 0 0 / 0.08);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+.lab-tray-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+}
+
+.lab-tray-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+}
+
+.lab-tray-label {
+  min-width: 4.25rem;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ui-text-muted, #71717a);
+}
+
+.lab-tray-items {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem;
+}
+
+.lab-tray-control {
+  display: flex;
+  align-items: center;
+}
+
+.lab-tray-segment {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem;
+  border-radius: 0.5rem;
+  border: 1px solid var(--ui-border, #e4e4e7);
+  padding: 0.1875rem;
+}
+
+.lab-changes-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.lab-change-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  border-radius: 0.375rem;
+  border: 1px solid var(--ui-border, #e4e4e7);
+  background: var(--ui-bg, #ffffff);
+  padding: 0.25rem 0.625rem;
+  font-size: 0.75rem;
+  color: var(--ui-text-muted, #71717a);
+  cursor: pointer;
+  transition: border-color 120ms ease, background-color 120ms ease, color 120ms ease;
+}
+
+.lab-change-chip:hover {
+  color: var(--ui-text-highlighted, #18181b);
+}
+
+.lab-change-chip[data-active='true'] {
+  border-color: var(--ui-primary, #10b981);
+  background: color-mix(in oklab, var(--ui-primary, #10b981) 12%, transparent);
+  color: var(--ui-text-highlighted, #18181b);
+}
+
+.lab-change-index {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  color: var(--ui-text-muted, #71717a);
+}
+
+.lab-back-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  height: 1.75rem;
+  border-radius: 9999px;
+  padding-inline: 0.5rem;
+  font-size: 0.75rem;
+  text-decoration: none;
+  color: var(--ui-text-muted, #71717a);
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+.lab-back-link:hover {
+  background: var(--ui-bg-elevated, #f4f4f5);
+  color: var(--ui-text-highlighted, #18181b);
+}
+
+.lab-variant-group {
+  display: flex;
+  align-items: center;
+  gap: 0.125rem;
+  border-radius: 9999px;
+  background: color-mix(in oklab, var(--ui-bg-elevated, #f4f4f5) 85%, transparent);
+  padding: 0.125rem;
+}
+
+.lab-variant-link {
+  display: inline-flex;
+  align-items: center;
+  height: 1.75rem;
+  border-radius: 9999px;
+  padding-inline: 0.625rem;
+  font-size: 0.75rem;
+  font-weight: 500;
+  text-decoration: none;
+  color: var(--ui-text-muted, #71717a);
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+.lab-variant-link:hover {
+  color: var(--ui-text-highlighted, #18181b);
+}
+
+.lab-variant-link[data-active='true'] {
+  background: var(--ui-primary, #10b981);
+  color: var(--ui-text-inverted, #ffffff);
+}
+
+.lab-viewport-group {
+  display: flex;
+  align-items: center;
+  gap: 0.125rem;
 }
 </style>

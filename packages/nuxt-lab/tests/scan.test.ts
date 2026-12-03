@@ -1,10 +1,10 @@
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'pathe'
 import { afterEach, describe, expect, it } from 'vitest'
 import { analyzeVariantSource, ensureLabGitignore, parseVariantFilename, scanLabDirectory } from '../src/scan'
-import { generateLabStyles, generateRegistryModule } from '../src/template'
+import { generateLabStyles, generateRegistryModule, injectUiCssSources, prependTailwindSources } from '../src/template'
 
 const tempDirs: string[] = []
 
@@ -129,7 +129,7 @@ describe('scanLabDirectory', () => {
     ])
   })
 
-  it('generates registry module and highlight CSS with Tailwind @source', () => {
+  it('generates registry module and standalone highlight CSS without Tailwind @source', () => {
     const root = makeTempDir()
     const expDir = join(root, 'app/lab/hero')
     mkdirSync(expDir, { recursive: true })
@@ -144,9 +144,62 @@ describe('scanLabDirectory', () => {
     expect(code).toContain('id: "A"')
     expect(code).toContain('changedCount: 1')
 
-    const css = generateLabStyles('/abs/pages')
-    expect(css).toContain('@source "/abs/pages";')
+    const css = generateLabStyles()
+    expect(css).not.toContain('@source')
     expect(css).toContain('[data-lab-spotlight="all"] [data-lab-changed]')
+  })
+
+  it('prepends Tailwind @source directives into a Tailwind entry without duplicating existing entries', () => {
+    const baseCss = '@source "/app";\n@layer base {\n  body { margin: 0; }\n}\n'
+    const updated = prependTailwindSources(baseCss, [
+      '/abs/runtime/app',
+      '/app',
+      '/abs/app/lab',
+      '/abs/runtime/app',
+      '',
+    ])
+
+    expect(updated).toBe(
+      '@source "/abs/runtime/app";\n@source "/abs/app/lab";\n@source "/app";\n@layer base {\n  body { margin: 0; }\n}\n',
+    )
+    expect(prependTailwindSources(baseCss, ['/app'])).toBe(baseCss)
+  })
+
+  it('wraps @nuxt/ui ui.css template to inject runtime and lab Tailwind sources dynamically', async () => {
+    const root = makeTempDir()
+    const labDir = join(root, 'app/lab')
+    const templates = [
+      {
+        filename: 'other.mjs',
+        getContents: () => 'export default 1',
+      },
+      {
+        filename: 'ui.css',
+        getContents: async () => '@source "/host/app/**/*";\n@layer base {}\n',
+      },
+    ]
+
+    const wrapped = injectUiCssSources(templates, () => (
+      existsSync(labDir)
+        ? ['/abs/nuxt-lab/runtime/app', labDir]
+        : ['/abs/nuxt-lab/runtime/app']
+    ))
+    expect(wrapped).toBe(true)
+
+    const beforeDir = await templates[1]!.getContents({} as never)
+    expect(beforeDir).toContain('@source "/abs/nuxt-lab/runtime/app";')
+    expect(beforeDir).not.toContain(`@source ${JSON.stringify(labDir)};`)
+
+    mkdirSync(labDir, { recursive: true })
+    const afterDir = await templates[1]!.getContents({} as never)
+    expect(afterDir).toContain('@source "/abs/nuxt-lab/runtime/app";')
+    expect(afterDir).toContain(`@source ${JSON.stringify(labDir)};`)
+    expect(afterDir).toContain('@layer base {}')
+  })
+
+  it('returns false when no ui.css template is registered', () => {
+    const wrapped = injectUiCssSources([{ filename: 'other.css', getContents: () => '' }], () => ['/abs/runtime/app'])
+    expect(wrapped).toBe(false)
   })
 
   it('auto-writes app/lab/.gitignore with * so git status stays completely clean', () => {
