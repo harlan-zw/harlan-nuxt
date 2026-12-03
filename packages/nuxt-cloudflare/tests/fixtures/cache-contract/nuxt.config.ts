@@ -28,6 +28,12 @@ export default defineNuxtConfig({
 
   routeRules: {
     '/cached': { headers: { 'cache-control': 'public, s-maxage=300' } },
+    '/cached-403': {
+      headers: {
+        'cloudflare-cdn-cache-control': 'public, max-age=3600, stale-while-revalidate=86400',
+        'cache-control': 'public, max-age=0',
+      },
+    },
     '/too-long': { headers: { 'cache-control': 'public, s-maxage=31536000' } },
     '/api/json': { headers: { 'cache-control': 'public, max-age=31536000, immutable' } },
     '/varies': { headers: { 'cache-control': 'public, s-maxage=300', 'vary': 'Cookie' } },
