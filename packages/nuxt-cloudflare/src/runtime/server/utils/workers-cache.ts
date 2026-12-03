@@ -245,13 +245,21 @@ export function varyIsSatisfiable(vary: string | undefined): boolean {
 const PRESERVED_STATUSES = new Set([301, 304, 308])
 
 /**
+ * Non-document error statuses that an app may intentionally edge-cache
+ * (for example `fast404` or static probe 404/410 responses) when they do not
+ * mint cookies.
+ */
+const CACHEABLE_NON_DOCUMENT_ERROR_STATUSES = new Set([404, 410])
+
+/**
  * What to do with one response.
  *
  * Only rendered documents are subject to the version-skew policy, because only
- * a document names build chunks. Everything else, assets, API payloads,
- * sitemaps, is the app's business and is left exactly as the app wrote it. An
- * earlier revision of this applied the document rules to every response and
- * rewrote nitro's own `/_nuxt/**` immutable rule to `private, no-store`.
+ * a document names build chunks. Healthy non-documents (assets, API payloads,
+ * sitemaps) and cookie-free 404/410 responses are left as the app wrote them.
+ * Error responses (`>= 400`, other than cookie-free 404/410) are still
+ * overridden so a route rule stamped before middleware runs can never poison
+ * the edge cache with a 401/403/5xx JSON error.
  *
  * `leave` means untouched. `floor` means nobody stated a policy, so the safe
  * default applies and nothing was taken. `override` means the app stated one
@@ -260,12 +268,19 @@ const PRESERVED_STATUSES = new Set([301, 304, 308])
 export function responseCacheDecision(input: CacheDecisionInput): CacheDecision {
   // Workers Cache treats a headerless 200 as cacheable for two hours, so a
   // response nobody described still needs the floor. This is the only rule that
-  // applies to non-documents.
+  // applies to healthy non-documents.
   if (!input.stated)
     return { _tag: 'floor' }
 
-  if (!input.isDocument)
+  if (!input.isDocument) {
+    if (input.requestedSeconds !== null && input.status >= 400) {
+      if (input.setsCookie)
+        return { _tag: 'override', reason: 'the response set a cookie' }
+      if (!CACHEABLE_NON_DOCUMENT_ERROR_STATUSES.has(input.status))
+        return { _tag: 'override', reason: `the response status was ${input.status}` }
+    }
     return { _tag: 'leave' }
+  }
 
   if (PRESERVED_STATUSES.has(input.status))
     return { _tag: 'leave' }

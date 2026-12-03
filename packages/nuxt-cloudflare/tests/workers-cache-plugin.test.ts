@@ -158,4 +158,40 @@ describe('responses that are not documents', () => {
 
     expect(event.res.headers.get('cache-control')).toBe('public, max-age=31536000, immutable')
   })
+
+  it('floors leftover edgeCache headers on a 403 JSON error response', async () => {
+    const hooks: Record<string, Hook> = {}
+    vi.resetModules()
+    vi.doMock('nitropack/runtime', () => ({
+      defineNitroPlugin: (fn: (app: unknown) => void) => fn,
+      useRuntimeConfig: () => ({ nuxtCloudflare: { htmlCacheMode: 'app' } }),
+    }))
+    const plugin = (await import('../src/runtime/server/plugins/workers-cache')).default as unknown as
+      (app: { hooks: { hook: (name: string, fn: Hook) => void } }) => void
+
+    plugin({
+      hooks: {
+        hook: (name, fn) => {
+          hooks[name] = fn
+        },
+      },
+    })
+
+    const event = createEvent(new Request('https://x.test/pro', {
+      headers: { cookie: 'nuxt-session=abc; nuxt-seo-impersonate=stale' },
+    }))
+    hooks.request?.(event)
+    // Route rule ran before middleware threw 403.
+    event.res.headers.set('cloudflare-cdn-cache-control', 'public, max-age=3600, stale-while-revalidate=86400')
+    event.res.headers.set('cdn-cache-control', 'public, max-age=3600')
+    // Nitro error handler overwrote content-type and cache-control, leaving edge headers intact.
+    event.res.status = 403
+    event.res.headers.set('content-type', 'application/json; charset=utf-8')
+    event.res.headers.set('cache-control', 'no-cache')
+    await hooks.beforeResponse?.(event, { body: undefined })
+
+    expect(event.res.headers.get('cache-control')).toBe('private, no-store')
+    expect(event.res.headers.get('cloudflare-cdn-cache-control')).toBe('no-store')
+    expect(event.res.headers.get('cdn-cache-control')).toBe('no-store')
+  })
 })

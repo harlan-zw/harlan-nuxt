@@ -72,11 +72,28 @@ describe('deciding one response', () => {
   // The failure that made this worse than doing nothing: nitro's own
   // `/_nuxt/**` immutable rule, and every API route, went through the document
   // policy and came out `private, no-store`.
-  it('never touches a response that is not a document', () => {
+  it('never touches a healthy or 404/410 response that is not a document', () => {
     expect(decide({ isDocument: false, requestedSeconds: 31_536_000, mode: 'no-store' }))
       .toEqual({ _tag: 'leave' })
     expect(decide({ isDocument: false, authenticated: true })).toEqual({ _tag: 'leave' })
-    expect(decide({ isDocument: false, status: 503 })).toEqual({ _tag: 'leave' })
+    expect(decide({ isDocument: false, status: 404 })).toEqual({ _tag: 'leave' })
+    expect(decide({ isDocument: false, status: 410 })).toEqual({ _tag: 'leave' })
+  })
+
+  // Route rules stamp `Cloudflare-CDN-Cache-Control: public` before middleware
+  // runs. When middleware throws 401/403/5xx, Nitro returns `application/json`
+  // with `cache-control: no-cache`, leaving the edge header intact.
+  it.each([400, 401, 403, 429, 500, 502, 503])(
+    'overrides a shared-cacheable non-document %i error response',
+    (status) => {
+      expect(decide({ isDocument: false, status, mode: 'app' }))
+        .toMatchObject({ _tag: 'override', reason: `the response status was ${status}` })
+    },
+  )
+
+  it('overrides a non-document 404 error that sets a cookie', () => {
+    expect(decide({ isDocument: false, status: 404, setsCookie: true, mode: 'app' }))
+      .toMatchObject({ _tag: 'override', reason: 'the response set a cookie' })
   })
 
   it('still floors a response nobody described, so Workers Cache cannot guess', () => {

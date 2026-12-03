@@ -77,6 +77,28 @@ export default defineNitroPlugin((nitroApp) => {
     setResponseHeader(event, 'cache-control', NO_STORE_BROWSER)
   })
 
+  // Nitro 2's error renderer calls `send()` directly and skips `beforeResponse`.
+  // A route rule (`edgeCache(...)`) runs before middleware or handlers and can
+  // leave `Cloudflare-CDN-Cache-Control: public, max-age=...` on the response
+  // while the error renderer only rewrites `cache-control` to `no-cache`.
+  // Clear shared-cache headers on the error hook so neither Nitro 2 nor Nitro 3
+  // can publish an error response to Cloudflare's edge cache.
+  nitroApp.hooks.hook('error', (_error, context) => {
+    const event = context?.event as (HeaderEvent & { res?: { errHeaders?: Headers } }) | undefined
+    if (!event)
+      return
+    setResponseHeader(event, 'cache-control', NO_STORE_BROWSER)
+    setResponseHeader(event, 'cloudflare-cdn-cache-control', NO_STORE_EDGE)
+    if (getResponseHeader(event, 'cdn-cache-control'))
+      setResponseHeader(event, 'cdn-cache-control', NO_STORE_EDGE)
+    if ('res' in event && event.res?.errHeaders instanceof Headers) {
+      event.res.errHeaders.set('cache-control', NO_STORE_BROWSER)
+      event.res.errHeaders.set('cloudflare-cdn-cache-control', NO_STORE_EDGE)
+      if (event.res.errHeaders.has('cdn-cache-control'))
+        event.res.errHeaders.set('cdn-cache-control', NO_STORE_EDGE)
+    }
+  })
+
   // Deliberately no `render:response` hook. That hook is handed a plain headers
   // object with no event, so it cannot see what a route rule set, and the
   // previous version overwrote unconditionally for exactly that reason.
@@ -110,6 +132,8 @@ export default defineNitroPlugin((nitroApp) => {
     if (decision._tag === 'floor') {
       setResponseHeader(event, 'cache-control', NO_STORE_BROWSER)
       setResponseHeader(event, 'cloudflare-cdn-cache-control', NO_STORE_EDGE)
+      if (getResponseHeader(event, 'cdn-cache-control'))
+        setResponseHeader(event, 'cdn-cache-control', NO_STORE_EDGE)
       return
     }
 
@@ -140,5 +164,7 @@ export default defineNitroPlugin((nitroApp) => {
     )
     setResponseHeader(event, 'cache-control', NO_STORE_BROWSER)
     setResponseHeader(event, 'cloudflare-cdn-cache-control', NO_STORE_EDGE)
+    if (getResponseHeader(event, 'cdn-cache-control'))
+      setResponseHeader(event, 'cdn-cache-control', NO_STORE_EDGE)
   })
 })
