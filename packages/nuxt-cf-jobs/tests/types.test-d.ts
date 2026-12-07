@@ -45,30 +45,30 @@ void failed
 void released
 
 // A completed run has no error and no thrown cause.
-// @ts-expect-error `cause` is not on the completed variant
 void ({
   ...base,
   status: 'completed',
   durationMs: 1,
   stats: {},
+  // @ts-expect-error `cause` is not on the completed variant
   cause: new Error('x'),
 } satisfies JobMetricsEvent)
-// @ts-expect-error `error` is not on the completed variant
 void ({
   ...base,
   status: 'completed',
   durationMs: 1,
   stats: {},
+  // @ts-expect-error `error` is not on the completed variant
   error: 'boom',
 } satisfies JobMetricsEvent)
 
 // A failed run carries a headline and no stats.
-// @ts-expect-error `stats` is not on the failed variant
 void ({
   ...base,
   status: 'failed',
   durationMs: 1,
   error: 'x',
+  // @ts-expect-error `stats` is not on the failed variant
   stats: {},
 } satisfies JobMetricsEvent)
 // @ts-expect-error `error` is required on the failed variant
