@@ -8,7 +8,7 @@ import { computed, ref, toValue } from 'vue'
 import { useFetch, useNuxtApp, useRequestFetch } from '#app'
 import { applyQueryAddon } from '../query-addon'
 import { createQueryGetCachedData } from '../query-cached-data'
-import { createQuerySsrDeferredPayload, getQuerySsrDeadline, isQuerySsrDeferredValue, registerQueryServerDeadline, resolveQueryServerOption, runWithQuerySsrDeadline } from '../query-server-option'
+import { createQueryTransform, getQuerySsrDeadline, registerQueryServerDeadline, resolveQueryServerOption, runWithQuerySsrDeadline } from '../query-server-option'
 import { useQueryTelemetry } from '../query-telemetry'
 import { useQueryCache } from './useQueryCache'
 
@@ -93,6 +93,7 @@ export function useNuxtQuery(
     enabled: enabledOption = true,
     gcTime = 5 * 60_000,
     keepPreviousData = true,
+    pick,
     refetchInterval,
     refetchOnMount = true,
     refetchOnReconnect = true,
@@ -232,9 +233,7 @@ export function useNuxtQuery(
     key,
     immediate: fetchOptions.immediate ?? enabled.value,
     server: resolvedServerOption.server,
-    transform: (input: unknown) => isQuerySsrDeferredValue(input)
-      ? createQuerySsrDeferredPayload()
-      : fetchOptions.transform ? fetchOptions.transform(input) : input,
+    transform: createQueryTransform(fetchOptions.transform, pick as readonly string[] | undefined),
     // Nuxt's default dedupe is 'cancel' which aborts the in-flight request on
     // a concurrent same-key call — the server has usually already received
     // the cancelled request, so two sibling components mounting the same

@@ -2,7 +2,7 @@ import type { ComputedRef, Ref } from 'vue'
 import type { QueryStaleTime } from './cache'
 import type { useQueryCache } from './composables/useQueryCache'
 import { useIntervalFn } from '@vueuse/core'
-import { computed, getCurrentScope, onScopeDispose, shallowRef, toValue, watch } from 'vue'
+import { computed, customRef, getCurrentScope, isShallow, onScopeDispose, shallowRef, toValue, watch } from 'vue'
 import { clearNuxtData } from '#app'
 import { isQueryStale, markQueryFetched, retainQuery } from './cache'
 import { useSharedQueryDocumentVisibility, useSharedQueryReconnectSignal } from './query-browser-state'
@@ -58,14 +58,35 @@ export function applyQueryLifecycle<TQuery extends LifecycleQuery>(
   } = opts
 
   // Hide the internal SSR-deferred sentinel before Nuxt flips `status` to `success`,
-  // so synchronous watchers never observe it as resolved response data.
+  // so synchronous watchers never observe it as resolved response data, while
+  // preserving shallow `triggerRef` notifications from `query.data` and `rawData`.
   const rawData = query.data
-  const data = computed({
-    get: () => isQuerySsrDeferredPayload(rawData.value) ? undefined : rawData.value,
-    set: (value) => {
-      rawData.value = value
-    },
+  let rawWasSentinel = isQuerySsrDeferredPayload(rawData.value)
+  let hadVisibleValue = !rawWasSentinel && rawData.value !== undefined
+  const data = customRef((track, trigger) => {
+    watch(rawData, (next) => {
+      const isSentinel = isQuerySsrDeferredPayload(next)
+      const suppress = (isSentinel && !hadVisibleValue) || (rawWasSentinel && next === undefined)
+      rawWasSentinel = isSentinel
+      hadVisibleValue = !isSentinel && next !== undefined
+      if (!suppress)
+        trigger()
+    }, { flush: 'sync' })
+    return {
+      get() {
+        track()
+        return isQuerySsrDeferredPayload(rawData.value) ? undefined : rawData.value
+      },
+      set(value) {
+        rawData.value = value
+      },
+    }
   })
+  if (isShallow(rawData)) {
+    Object.defineProperty(data, '__v_isShallow', {
+      value: true,
+    })
+  }
 
   const previousData = shallowRef()
   watch(data, (value) => {
