@@ -6,6 +6,7 @@ import { computed, getCurrentScope, onScopeDispose, shallowRef, toValue, watch }
 import { clearNuxtData } from '#app'
 import { isQueryStale, markQueryFetched, retainQuery } from './cache'
 import { useSharedQueryDocumentVisibility, useSharedQueryReconnectSignal } from './query-browser-state'
+import { isQuerySsrDeferredPayload } from './query-server-option'
 
 // The post-fetch lifecycle shared by every query primitive, regardless of how
 // the underlying request is made (`useFetch` URL or `useAsyncData` handler).
@@ -56,26 +57,36 @@ export function applyQueryLifecycle<TQuery extends LifecycleQuery>(
     ssrDeferred,
   } = opts
 
+  // Hide the internal SSR-deferred sentinel before Nuxt flips `status` to `success`,
+  // so synchronous watchers never observe it as resolved response data.
+  const rawData = query.data
+  const data = computed({
+    get: () => isQuerySsrDeferredPayload(rawData.value) ? undefined : rawData.value,
+    set: (value) => {
+      rawData.value = value
+    },
+  })
+
   const previousData = shallowRef()
-  watch(query.data, (value) => {
+  watch(data, (value) => {
     if (!ssrDeferred.value && value !== undefined)
       previousData.value = value
   }, { immediate: true })
   const isPlaceholderData = computed(() => {
-    return keepPreviousData && query.data.value === undefined && previousData.value !== undefined
+    return keepPreviousData && data.value === undefined && previousData.value !== undefined
   })
   const displayData = computed(() => {
-    return isPlaceholderData.value ? previousData.value : query.data.value
+    return isPlaceholderData.value ? previousData.value : data.value
   })
 
   watch([ssrDeferred, query.status], ([deferred, status]) => {
     if (deferred && status === 'success') {
-      query.data.value = undefined
+      rawData.value = undefined
       query.status.value = 'idle'
     }
   }, { flush: 'sync' })
 
-  const isPending = computed(() => ssrDeferred.value || (enabled.value && query.data.value === undefined && query.status.value !== 'error' && query.status.value !== 'success'))
+  const isPending = computed(() => ssrDeferred.value || (enabled.value && data.value === undefined && query.status.value !== 'error' && query.status.value !== 'success'))
   const isFetching = computed(() => query.status.value === 'pending')
 
   let release: (() => void) | undefined
@@ -98,7 +109,7 @@ export function applyQueryLifecycle<TQuery extends LifecycleQuery>(
 
   if (enabled.value && shouldRefetchOnMount({
     cache,
-    data: query.data.value,
+    data: data.value,
     isServerRender: import.meta.server,
     key: key.value,
     option: refetchOnMount,
@@ -139,7 +150,7 @@ export function applyQueryLifecycle<TQuery extends LifecycleQuery>(
     }, { immediate: true })
   }
 
-  return Object.assign(query, { displayData, isPlaceholderData, isPending, isFetching })
+  return Object.assign(query, { data, displayData, isPlaceholderData, isPending, isFetching })
 }
 
 function normalizeRefetchInterval(value: number | false | null | undefined): number {

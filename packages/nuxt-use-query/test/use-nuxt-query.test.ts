@@ -484,3 +484,47 @@ describe('useNuxtQuery refetchOnMount', () => {
     expect(fetchState.refresh).not.toHaveBeenCalled()
   })
 })
+
+describe('useNuxtQuery SSR deferred sentinel isolation', () => {
+  it('hides the internal ssr-deferred payload from sync watchers before status flips to success', async () => {
+    const { effectScope, watch } = await import('vue')
+    const { createQuerySsrDeferredPayload } = await import('../src/runtime/query-server-option')
+    const rawData = fetchState.data
+    fetchState.status.value = 'pending'
+
+    const scope = effectScope()
+    try {
+      const seen: unknown[] = []
+      const query = scope.run(() => {
+        const q = useNuxtQuery<{ user: { id: string } }>('/api/caller', { key: 'caller' })
+        watch(q.data, (value) => {
+          seen.push(value)
+          if (value)
+            void value.user.id
+        }, { flush: 'sync', immediate: true })
+        return q
+      })!
+
+      // Nuxt's useAsyncData writes `data.value = transformResult` before flipping `status.value = 'success'`.
+      expect(() => {
+        rawData.value = createQuerySsrDeferredPayload()
+      }).not.toThrow()
+      expect(query.data.value).toBeUndefined()
+      expect(query.displayData.value).toBeUndefined()
+      expect(seen).toEqual([undefined])
+
+      const resolved = { user: { id: 'u_1' } }
+      rawData.value = resolved
+      expect(query.data.value).toEqual(resolved)
+      expect(seen).toEqual([undefined, resolved])
+
+      const updated = { user: { id: 'u_2' } }
+      query.data.value = updated
+      expect(rawData.value).toEqual(updated)
+      expect(query.data.value).toEqual(updated)
+    }
+    finally {
+      scope.stop()
+    }
+  })
+})

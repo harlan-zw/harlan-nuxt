@@ -4,6 +4,7 @@ import { applyQueryLifecycle } from './query-lifecycle'
 export function applyQueryAddon<TQuery extends LifecycleQuery>(query: TQuery, options: QueryLifecycleOptions) {
   const result = applyQueryLifecycle(query, options)
   const extensions = {
+    data: result.data,
     displayData: result.displayData,
     isPlaceholderData: result.isPlaceholderData,
     isPending: result.isPending,
