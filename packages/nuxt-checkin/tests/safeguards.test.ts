@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { defineCheck, pass, runChecks } from '../src/runtime/server'
 
 describe('run safeguards', () => {
@@ -36,19 +36,27 @@ describe('run safeguards', () => {
     expect(second.results[0]?.result).toEqual(pass({ value: 2 }))
   })
 
-  it('does not cancel shared collection when one consumer times out', async () => {
+  it('does not cancel shared collection when one consumer times out', async ({ onTestFinished }) => {
+    vi.useFakeTimers()
+    onTestFinished(() => {
+      vi.useRealTimers()
+    })
     const resource = {}
     let aborted = false
-    const load = async (signal: AbortSignal) => {
+    const load = vi.fn(async (signal: AbortSignal) => {
       await new Promise(resolve => setTimeout(resolve, 15))
       aborted = signal.aborted
       return { value: 1 }
-    }
+    })
     const first = defineCheck({ id: 'first', run: async ctx => pass({ value: await ctx.collect(resource, 'shared', load) }) })
     const second = defineCheck({ id: 'second', run: async ctx => pass({ value: await ctx.collect(resource, 'shared', load) }) })
-    const report = await runChecks([first, second], { concurrency: 1, timeoutMs: 10, totalTimeoutMs: 1000 })
-    expect(report.results[0]?.result._tag).toBe('Unavailable')
+    const pending = runChecks([first, second], { concurrency: 1, timeoutMs: 10, totalTimeoutMs: 1000 })
+    await vi.advanceTimersByTimeAsync(10)
+    await vi.advanceTimersByTimeAsync(5)
+    const report = await pending
+    expect(report.results[0]?.result).toEqual({ _tag: 'Unavailable', reason: 'Check exceeded its deadline.' })
     expect(report.results[1]?.result).toEqual(pass({ value: 1 }))
+    expect(load).toHaveBeenCalledTimes(1)
     expect(aborted).toBe(false)
   })
 
