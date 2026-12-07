@@ -484,3 +484,99 @@ describe('useNuxtQuery refetchOnMount', () => {
     expect(fetchState.refresh).not.toHaveBeenCalled()
   })
 })
+
+describe('useNuxtQuery SSR deferred sentinel isolation', () => {
+  it('hides the internal ssr-deferred payload from sync watchers before status flips to success', async () => {
+    const { effectScope, watch } = await import('vue')
+    const { createQuerySsrDeferredPayload } = await import('../src/runtime/query-server-option')
+    const rawData = fetchState.data
+    fetchState.status.value = 'pending'
+
+    const scope = effectScope()
+    try {
+      const seen: unknown[] = []
+      const query = scope.run(() => {
+        const q = useNuxtQuery<{ user: { id: string } }>('/api/caller', { key: 'caller' })
+        watch(q.data, (value) => {
+          seen.push(value)
+          if (value)
+            void value.user.id
+        }, { flush: 'sync', immediate: true })
+        return q
+      })!
+
+      // Nuxt's useAsyncData writes `data.value = transformResult` before flipping `status.value = 'success'`.
+      expect(() => {
+        rawData.value = createQuerySsrDeferredPayload()
+      }).not.toThrow()
+      expect(query.data.value).toBeUndefined()
+      expect(query.displayData.value).toBeUndefined()
+      expect(seen).toEqual([undefined])
+
+      const resolved = { user: { id: 'u_1' } }
+      rawData.value = resolved
+      expect(query.data.value).toEqual(resolved)
+      expect(seen).toEqual([undefined, resolved])
+
+      const updated = { user: { id: 'u_2' } }
+      query.data.value = updated
+      expect(rawData.value).toEqual(updated)
+      expect(query.data.value).toEqual(updated)
+    }
+    finally {
+      scope.stop()
+    }
+  })
+
+  it('preserves shallow ref triggerRef notifications on query.data and raw data', async () => {
+    const { effectScope, isShallow, shallowRef, triggerRef, watch } = await import('vue')
+    const rawData = shallowRef<{ count: number } | undefined>({ count: 0 })
+    fetchState.data = rawData
+    fetchState.status.value = 'success'
+
+    const scope = effectScope()
+    try {
+      const counts: Array<number | undefined> = []
+      const query = scope.run(() => {
+        const q = useNuxtQuery<{ count: number }>('/api/counter', { key: 'counter' })
+        watch(q.data, (value) => {
+          counts.push(value?.count)
+        }, { flush: 'sync' })
+        return q
+      })!
+
+      expect(isShallow(query.data)).toBe(true)
+
+      query.data.value!.count = 1
+      triggerRef(query.data)
+      expect(counts).toEqual([1])
+
+      rawData.value!.count = 2
+      triggerRef(rawData)
+      expect(counts).toEqual([1, 2])
+    }
+    finally {
+      scope.stop()
+    }
+  })
+
+  it('applies pick inside transform so SSR-deferred sentinels are not stripped by Nuxt', async () => {
+    const { isQuerySsrDeferredPayload, runWithQuerySsrDeadline } = await import('../src/runtime/query-server-option')
+    useNuxtQuery<{ title: string, secret: string }>('/api/doc', {
+      key: 'doc',
+      pick: ['title'],
+    })
+
+    expect(lastUseFetchOpts.pick).toBeUndefined()
+    expect(lastUseFetchOpts.transform({ title: 'Hello', secret: 'drop' })).toEqual({ title: 'Hello' })
+
+    const deferred = await runWithQuerySsrDeadline({
+      deadline: 0,
+      onDeferred: () => {},
+      run: () => Promise.resolve({ title: 'Late', secret: 'drop' }),
+      signal: new AbortController().signal,
+    })
+    const transformed = lastUseFetchOpts.transform(deferred)
+    expect(isQuerySsrDeferredPayload(transformed)).toBe(true)
+  })
+})
