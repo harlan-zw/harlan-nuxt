@@ -517,7 +517,7 @@ packages:
     os: [win32]
 
   '@harlan-zw/comark-content@file:tarballs/comark-content.tgz':
-    resolution: {integrity: sha512-6JOomgdt8L+MrUlN2+ScNUipe2bF6gcoKewcRD1dV4xVSVPzJU7lFVhzrAjHlWjQ8tG6p2pJTFJNV6pLLzooQQ==, tarball: file:tarballs/comark-content.tgz}
+    resolution: {integrity: sha512-X8+p4RRQnB8Fjg8SanpPSbOkPdI0Pn7RdWo9v9Cq1OC91Nat7nr0meT/b6Kp89JtdTJNVZ0PYO3dhEMk2Z8LAg==, tarball: file:tarballs/comark-content.tgz}
     version: 0.2.3
     engines: {node: ^22.22.3 || ^24.15.0 || >=26.0.0}
     peerDependencies:
@@ -525,23 +525,23 @@ packages:
       vue: '>=3.5.0 <4.0.0'
 
   '@harlan-zw/jev@file:tarballs/jev.tgz':
-    resolution: {integrity: sha512-LhC222k7EnOcJ0bvDs1HsnH9YqVfPNtymWLDRD5ht2540X506IP+yWh4XExjeGxJLUJTGEyPxEa6TR1OlhvGCA==, tarball: file:tarballs/jev.tgz}
+    resolution: {integrity: sha512-k1dP/CO4J8kdByHqFQM5uzu1BVH/Moh5on+frY62gRBm0cPq6Gr/Vt1vdmrIGL2kQCfDRFsWgvVeq+qF7PBo+Q==, tarball: file:tarballs/jev.tgz}
     version: 0.3.0
     engines: {node: ^22.22.3 || ^24.15.0 || >=26.0.0}
 
   '@harlan-zw/mcp-oauth@file:tarballs/mcp-oauth.tgz':
-    resolution: {integrity: sha512-7tKE0idebdsVqvBeIzjsczmhU1VO2rkgA6PClY/TMBc/VUj0VPSutnQUzBy5K68JqHm6jzBwA20S7My/nve0jQ==, tarball: file:tarballs/mcp-oauth.tgz}
+    resolution: {integrity: sha512-TRHobNON8si3ec4Ca1rGRe+d8eF4PA992qOblBY8MsTh14hvm4rBTzaiNxowQuqHJZq7AGC79RiUFNxpEe+htw==, tarball: file:tarballs/mcp-oauth.tgz}
     version: 0.2.0
     engines: {node: ^22.22.3 || ^24.15.0 || >=26.0.0}
 
   '@harlan-zw/nuxt-cf-jobs@file:tarballs/nuxt-cf-jobs.tgz':
-    resolution: {integrity: sha512-WksiPGyBy+82wpt+XyIncr2idY1VR8MnR8kclQPg1LHebsyQED23nNZMirEGhAaBfhNUt18WLdQSR48JB5/I8A==, tarball: file:tarballs/nuxt-cf-jobs.tgz}
+    resolution: {integrity: sha512-Z2koEAPuNpamE79HGLxBx5aRzl+iRz7GaSScFhEZxlOAbRgsadbMcpchyT4rOE6smnbZN5AWZdJtaEYb+WyGmw==, tarball: file:tarballs/nuxt-cf-jobs.tgz}
     version: 0.4.4
     engines: {node: ^22.22.3 || ^24.15.0 || >=26.0.0}
     hasBin: true
     peerDependencies:
       '@harlan-zw/nuxt-checkin': ^0.4.0
-      '@sentry/cloudflare': ^10.70.0 || ^11.20.0
+      '@sentry/cloudflare': ^10.70.0 || ^11.23.0
       nitro: ^3.0.0-0
       nuxt: ^4.6.0 || ^5.0.0
       vite: ^8.0.0
@@ -554,7 +554,7 @@ packages:
         optional: true
 
   '@harlan-zw/nuxt-checkin@file:tarballs/nuxt-checkin.tgz':
-    resolution: {integrity: sha512-q6X/j48CHaxoj5rd3SxgGJieTY5zcZzFyEiY2j4hV6DiCvRL32vZ25JtEIa+ywisgL/2YZtzKa4n8/KjzovUPQ==, tarball: file:tarballs/nuxt-checkin.tgz}
+    resolution: {integrity: sha512-IouaKhAt3skZsXRHC7zoJ4Kv5AqDCDIMMEzYfEo6VNmy33I0oNAmrK9tvbZ2ck/E5V8yY/vzi5Lmf6KM4Whzsw==, tarball: file:tarballs/nuxt-checkin.tgz}
     version: 0.4.1
     engines: {node: ^22.22.3 || ^24.15.0 || >=26.0.0}
     hasBin: true
@@ -562,7 +562,7 @@ packages:
       nuxt: ^4.6.0 || ^5.0.0
 
   '@harlan-zw/nuxt-cloudflare@file:tarballs/nuxt-cloudflare.tgz':
-    resolution: {integrity: sha512-gVCjjKtKa1pLok8kg8Exd/7+njiVZxZvWXIyUfUT90fY54CZM4K/ae9ichX/1cJpxT8u+s9+IxlJ0dfTD9xn9w==, tarball: file:tarballs/nuxt-cloudflare.tgz}
+    resolution: {integrity: sha512-F/vH8Jz8/wSm83Vf5Am6W8eN3xrj/cHk4//LIn91ewjf4TCy38iSRDaSJLABM7QZY5sMRjrK/FBy4trxtLNwDw==, tarball: file:tarballs/nuxt-cloudflare.tgz}
     version: 0.6.3
     engines: {node: ^22.22.3 || ^24.15.0 || >=26.0.0}
     hasBin: true
@@ -578,7 +578,7 @@ packages:
         optional: true
 
   '@harlan-zw/nuxt-domain-events@file:tarballs/nuxt-domain-events.tgz':
-    resolution: {integrity: sha512-6S2WTih9FUnhT7NzGZLOxOkGtfBuRrQHoWjfpUT66W5VvtpVR96gsLjC+NbvZTbVFegJfW5YbO9vzSWvQvk6UA==, tarball: file:tarballs/nuxt-domain-events.tgz}
+    resolution: {integrity: sha512-3SaEbUQ5qOeTSqZu6fAATgidbMbhCffwUHGl0Fy2rCxS02EQTmrv4bM2UKU953ptUA2no7sRjtCpie1yIJwNxg==, tarball: file:tarballs/nuxt-domain-events.tgz}
     version: 0.2.1
     engines: {node: ^22.22.3 || ^24.15.0 || >=26.0.0}
     peerDependencies:
@@ -590,7 +590,7 @@ packages:
         optional: true
 
   '@harlan-zw/nuxt-dx@file:tarballs/nuxt-dx.tgz':
-    resolution: {integrity: sha512-wl0LLPhJ30lGa2gjCaHs57tmhBPet2O0iGk8eOVE8L4aBIgVE1P/Vjzj426OSGrTBCpGq+MbEhXtPerscD6a6g==, tarball: file:tarballs/nuxt-dx.tgz}
+    resolution: {integrity: sha512-ilI/Gh9RMKGKC4lEsTDnhKXLpVTD0eqMfzk1DLb1l1EPEVH8eRwgjT9v78wDy0RgwkVBhYaWsOlkMACbyPSGLQ==, tarball: file:tarballs/nuxt-dx.tgz}
     version: 0.3.0
     engines: {node: ^22.22.3 || ^24.15.0 || >=26.0.0}
     hasBin: true
@@ -599,7 +599,7 @@ packages:
       vite: ^8.0.0
 
   '@harlan-zw/nuxt-github-sponsors@file:tarballs/nuxt-github-sponsors.tgz':
-    resolution: {integrity: sha512-7ERLlslCu4xpRLxFcknzUZw0S3AvVq1jqveaCA62LPDRd5ZPfFCSE052dkWyTJRbg/wafBwhRgOnSWEZG1nLrA==, tarball: file:tarballs/nuxt-github-sponsors.tgz}
+    resolution: {integrity: sha512-aMlrbU3/1jKoAkOnAiJjTfybUN4We0CDlvrArAeErA2RSpachUOsE/XOCYQtqVWW0DzZHdeW1v+HJSPeJgUi5Q==, tarball: file:tarballs/nuxt-github-sponsors.tgz}
     version: 0.2.1
     engines: {node: ^22.22.3 || ^24.15.0 || >=26.0.0}
     peerDependencies:
@@ -610,27 +610,27 @@ packages:
         optional: true
 
   '@harlan-zw/nuxt-jev@file:tarballs/nuxt-jev.tgz':
-    resolution: {integrity: sha512-rUr/Ap0WRMBeEV/iA48lnnWJkc+4DAeec+oA5dA3pGu7mLOHUA+fu+puA7sA3/akQXen/AhAxX30117+gxtAZg==, tarball: file:tarballs/nuxt-jev.tgz}
+    resolution: {integrity: sha512-UdEqkggntJvxPy4f+E8y0EHeqlDC12NlBX/GcS8iI1bLXj9645k45efWDVmYo28CEQ4oUrhxZoSqzi0V3v/uuQ==, tarball: file:tarballs/nuxt-jev.tgz}
     version: 0.3.0
     engines: {node: ^22.22.3 || ^24.15.0 || >=26.0.0}
     peerDependencies:
       nuxt: ^4.6.0 || ^5.0.0
 
   '@harlan-zw/nuxt-lab@file:tarballs/nuxt-lab.tgz':
-    resolution: {integrity: sha512-iO8q7QEzA5zRT7b7vpSBjbvz4pq5CztrttBR6ovXQlHAcdLwC3L/gXh0GesysRl1m5fl3HqxSMt5tKjyuFwpaA==, tarball: file:tarballs/nuxt-lab.tgz}
+    resolution: {integrity: sha512-w7sM18v+C+2znmkeB3/tF/A9E/hI5yrOomJqGSVWNqROSOVYoRVUbYGsOfN1YkWDAqptlWuDMKqa0rDvkyAS3Q==, tarball: file:tarballs/nuxt-lab.tgz}
     version: 0.1.0
     engines: {node: ^22.22.3 || ^24.15.0 || >=26.0.0}
     peerDependencies:
       nuxt: ^4.6.0 || ^5.0.0
 
   '@harlan-zw/nuxt-sentry@file:tarballs/nuxt-sentry.tgz':
-    resolution: {integrity: sha512-axLYhuMCkSbfCKevezN9GAgCd347NnapB6nwuHJlNyOODWUw+voIwoYGFgMsVOLNJ60kZEJDiVUiPuoCYSz+dw==, tarball: file:tarballs/nuxt-sentry.tgz}
+    resolution: {integrity: sha512-UPNRh5dlbqdFoKpWo2fbadnUwKYFcksScLLGBwxcD7hkOTzQKEb/5z5IsRDxs7ljz7hLJ29aRRg2SPhA00N6Fg==, tarball: file:tarballs/nuxt-sentry.tgz}
     version: 0.3.2
     engines: {node: ^22.22.3 || ^24.15.0 || >=26.0.0}
     peerDependencies:
       '@harlan-zw/nuxt-checkin': ^0.4.0
-      '@sentry/cloudflare': ^10.70.0 || ^11.20.0
-      '@sentry/nuxt': ^10.70.0 || ^11.20.0
+      '@sentry/cloudflare': ^10.70.0 || ^11.23.0
+      '@sentry/nuxt': ^10.70.0 || ^11.23.0
       nitro: ^3.0.0-0
       nuxt: ^4.6.0 || ^5.0.0
     peerDependenciesMeta:
@@ -642,7 +642,7 @@ packages:
         optional: true
 
   '@harlan-zw/nuxt-use-query@file:tarballs/nuxt-use-query.tgz':
-    resolution: {integrity: sha512-U/EFMuqMbmzR22poDfz5iCSW13TKb/VPa8WPVg4Hbpu7eYMbdibNoMIiYKjLWRQ/qAI8Px2ScYfmfrYaIOKx2A==, tarball: file:tarballs/nuxt-use-query.tgz}
+    resolution: {integrity: sha512-2Knh5yUi/Y5idZs1KKMvpP0hRTBLQuzsnO/neOjRu4t5Glha8z2d8dIGhO8R1VfrGACEJo9NBSd0nA40FptqFw==, tarball: file:tarballs/nuxt-use-query.tgz}
     version: 0.3.3
     engines: {node: ^22.22.3 || ^24.15.0 || >=26.0.0}
     peerDependencies:
@@ -655,7 +655,7 @@ packages:
         optional: true
 
   '@harlan-zw/nuxt-wide-events@file:tarballs/nuxt-wide-events.tgz':
-    resolution: {integrity: sha512-2TAybKd93aFIouuv7lCvmuViIiVr6kqJA80zgg9ZhpFD5/7VgDlpF8RKakcSqbWYJyBq0sS6DZcMZhvouc/1Nw==, tarball: file:tarballs/nuxt-wide-events.tgz}
+    resolution: {integrity: sha512-uI8JmFnEDDMRno7DKhaBbOaq5mjKTMcIqi09u9UjGvM61YNrq3ysFOP5HiJa8G/1ULikm1Kf6b9PaQ7qyBUmbA==, tarball: file:tarballs/nuxt-wide-events.tgz}
     version: 0.2.0
     engines: {node: ^22.22.3 || ^24.15.0 || >=26.0.0}
     peerDependencies:
