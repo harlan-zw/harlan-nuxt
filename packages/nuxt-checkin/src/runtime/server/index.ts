@@ -84,16 +84,30 @@ export function pass(evidence: Evidence = {}): CheckResult {
   return { _tag: 'Pass', evidence }
 }
 export function warn(reason: string, evidence: Evidence = {}): CheckResult {
-  return { _tag: 'Warn', reason: reasonValue(reason), evidence }
+  return {
+    _tag: 'Warn',
+    reason: reasonValue(reason),
+    evidence,
+  }
 }
 export function fail(reason: string, evidence: Evidence = {}): CheckResult {
-  return { _tag: 'Fail', reason: reasonValue(reason), evidence }
+  return {
+    _tag: 'Fail',
+    reason: reasonValue(reason),
+    evidence,
+  }
 }
 export function unavailable(reason: string): CheckResult {
-  return { _tag: 'Unavailable', reason: reasonValue(reason) }
+  return {
+    _tag: 'Unavailable',
+    reason: reasonValue(reason),
+  }
 }
 export function skipped(reason: string): CheckResult {
-  return { _tag: 'Skipped', reason: reasonValue(reason) }
+  return {
+    _tag: 'Skipped',
+    reason: reasonValue(reason),
+  }
 }
 
 export function defineCheck<Event = unknown>(check: Check<Event>): Check<Event> {
@@ -125,8 +139,11 @@ function parseResult(value: unknown): CheckResult {
   if (!value || typeof value !== 'object' || !('_tag' in value))
     return unavailable('Check returned an invalid result.')
   const result = value as CheckResult
-  if (result._tag === 'Unavailable' || result._tag === 'Skipped')
-    return typeof result.reason === 'string' && result.reason.trim() ? { _tag: result._tag, reason: result.reason } : unavailable('Check returned an invalid reason.')
+  if (result._tag === 'Unavailable' || result._tag === 'Skipped') {
+    return typeof result.reason === 'string' && result.reason.trim()
+      ? { _tag: result._tag, reason: result.reason }
+      : unavailable('Check returned an invalid reason.')
+  }
   if (result._tag !== 'Pass' && result._tag !== 'Warn' && result._tag !== 'Fail')
     return unavailable('Check returned an invalid result.')
   if (result._tag !== 'Pass' && (typeof result.reason !== 'string' || !result.reason.trim()))
@@ -141,7 +158,16 @@ function parseResult(value: unknown): CheckResult {
       throw new TypeError('Check evidence must contain JSON values.')
     return item
   })) as Evidence
-  return result._tag === 'Pass' ? pass(evidence) : { _tag: result._tag, reason: result.reason, evidence, ...(result.coverage === 'incomplete' ? { coverage: 'incomplete' as const } : {}) }
+  return result._tag === 'Pass'
+    ? pass(evidence)
+    : {
+        _tag: result._tag,
+        reason: result.reason,
+        evidence,
+        ...(result.coverage === 'incomplete'
+          ? { coverage: 'incomplete' as const }
+          : {}),
+      }
 }
 
 interface RunState {
@@ -170,13 +196,23 @@ async function runOne<Event>(check: Check<Event>, options: RunOptions<Event>, no
     cancel()
   const execution = controller.signal.aborted
     ? aborted
-    : Promise.resolve().then(() => check.run({ event: options.event, now: new Date(now), credentials: options.credentials ?? {}, signal: controller.signal, collect: state.collect })).then(parseResult).catch((error: unknown) => {
+    : Promise.resolve().then(() => check.run({
+        event: options.event,
+        now: new Date(now),
+        credentials: options.credentials ?? {},
+        signal: controller.signal,
+        collect: state.collect,
+      })).then(parseResult).catch((error: unknown) => {
         options.onError?.(error, check.id)
         return unavailable('Check threw an exception.')
       })
   try {
     const result = await Promise.race([execution, aborted])
-    return { id: check.id, durationMs: Math.max(0, performance.now() - start), result }
+    return {
+      id: check.id,
+      durationMs: Math.max(0, performance.now() - start),
+      result,
+    }
   }
   finally {
     clearTimeout(timeout)
@@ -201,14 +237,22 @@ function collectionScope(signal: AbortSignal, now: number) {
       return Promise.reject(new Error('Run collection was cancelled.'))
     let entries = resources.get(resource)
     if (!entries) {
-      entries = { values: new Map(), tail: Promise.resolve() }
+      entries = {
+        values: new Map(),
+        tail: Promise.resolve(),
+      }
       resources.set(resource, entries)
     }
     const existing = entries.values.get(key)
     if (existing)
       return existing as Promise<T>
     const started = performance.now()
-    const record: CollectionRun = { key, observedAt: null, durationMs: 0, outcome: 'incomplete' }
+    const record: CollectionRun = {
+      key,
+      observedAt: null,
+      durationMs: 0,
+      outcome: 'incomplete',
+    }
     pending.set(record, started)
     records.push(record)
     const promise = entries.tail.then(() => {
@@ -236,15 +280,31 @@ function collectionScope(signal: AbortSignal, now: number) {
     entries.tail = promise.then(() => undefined, () => undefined)
     return promise
   }
-  return { collect, snapshot: () => records.map(record => ({ ...record, durationMs: pending.has(record) ? performance.now() - pending.get(record)! : record.durationMs })) }
+  return {
+    collect,
+    snapshot: () => records.map(record => ({
+      ...record,
+      durationMs: pending.has(record)
+        ? performance.now() - pending.get(record)!
+        : record.durationMs,
+    })),
+  }
 }
 
 export async function runChecks<Event = unknown>(checks: readonly Check<Event>[], options: RunOptions<Event> = {}): Promise<CheckReport> {
   defineChecks(checks)
-  const required = [...new Set(options.required ?? [])]
-  for (const id of required)
-    defineCheck({ id, run: () => pass() })
-  const identity = options.identity ? { ...options.identity } : null
+  const required = [
+    ...new Set(options.required ?? []),
+  ]
+  for (const id of required) {
+    defineCheck({
+      id,
+      run: () => pass(),
+    })
+  }
+  const identity = options.identity
+    ? { ...options.identity }
+    : null
   if (identity && [identity.site, identity.environment, identity.deployment].some(value => typeof value !== 'string' || !value.trim()))
     throw new TypeError('Report identity requires site, environment, and deployment.')
   const concurrency = positiveInteger(options.concurrency ?? 4, 'Check concurrency')
@@ -264,30 +324,54 @@ export async function runChecks<Event = unknown>(checks: readonly Check<Event>[]
     controller.abort()
   }, totalTimeoutMs)
   const collection = collectionScope(controller.signal, now)
-  const state: RunState = { signal: controller.signal, cancellationReason: () => cancellationReason, collect: collection.collect }
-  const effectiveOptions = { ...options, credentials: Object.freeze({ ...options.credentials }) }
+  const state: RunState = {
+    signal: controller.signal,
+    cancellationReason: () => cancellationReason,
+    collect: collection.collect,
+  }
+  const effectiveOptions = {
+    ...options,
+    credentials: Object.freeze({ ...options.credentials }),
+  }
   const results: CheckRun[] = []
   let next = 0
   try {
-    await Promise.all(Array.from({ length: Math.min(concurrency, checks.length) }, async () => {
+    await Promise.all(Array.from({
+      length: Math.min(concurrency, checks.length),
+    }, async () => {
       while (next < checks.length) {
         const index = next++
         results[index] = controller.signal.aborted
-          ? { id: checks[index]!.id, durationMs: 0, result: unavailable(cancellationReason) }
+          ? {
+              id: checks[index]!.id,
+              durationMs: 0,
+              result: unavailable(cancellationReason),
+            }
           : await runOne(checks[index]!, effectiveOptions, now, timeoutMs, state)
       }
     }))
     const present = new Set(checks.map(check => check.id))
     for (const id of required) {
-      if (!present.has(id))
-        results.push({ id, durationMs: 0, result: unavailable('Required check is not registered.') })
+      if (!present.has(id)) {
+        results.push({
+          id,
+          durationMs: 0,
+          result: unavailable('Required check is not registered.'),
+        })
+      }
     }
     return {
       schemaVersion: 1,
       identity,
       observedAt: new Date(now).toISOString(),
-      severity: results.some(r => r.result._tag === 'Fail') ? 'fail' : results.some(r => r.result._tag === 'Warn') ? 'warn' : 'pass',
-      coverage: results.length === 0 || results.some(r => isIncomplete(r.result)) ? 'incomplete' : 'complete',
+      severity: results.some(r => r.result._tag === 'Fail')
+        ? 'fail'
+        : results.some(r => r.result._tag === 'Warn')
+          ? 'warn'
+          : 'pass',
+      coverage: results.length === 0 || results.some(r => isIncomplete(r.result))
+        ? 'incomplete'
+        : 'complete',
       collections: collection.snapshot(),
       results,
     }
@@ -324,7 +408,9 @@ export function checkReport(input: unknown, options: ReportOptions): CheckResult
   const identity = report.identity as Record<string, unknown>
   if (identity.site !== options.identity.site || identity.environment !== options.identity.environment || identity.deployment !== options.identity.deployment)
     return unavailable('Check report identity does not match.')
-  const observedAt = typeof report.observedAt === 'string' ? Date.parse(report.observedAt) : NaN
+  const observedAt = typeof report.observedAt === 'string'
+    ? Date.parse(report.observedAt)
+    : NaN
   if (!Number.isFinite(observedAt) || observedAt > now)
     return unavailable('Check report observation time is invalid.')
   if (now - observedAt > options.maxAgeMs)
@@ -334,7 +420,10 @@ export function checkReport(input: unknown, options: ReportOptions): CheckResult
     if (!entry || typeof entry !== 'object' || typeof entry.id !== 'string' || !/^[\w.-]+$/.test(entry.id) || results.some(r => r.id === entry.id))
       return unavailable('Check report contains invalid results.')
     try {
-      results.push({ id: entry.id, result: parseResult(entry.result) })
+      results.push({
+        id: entry.id,
+        result: parseResult(entry.result),
+      })
     }
     catch {
       // The received report is untrusted JSON. Invalid evidence is an expected boundary failure.
@@ -345,9 +434,24 @@ export function checkReport(input: unknown, options: ReportOptions): CheckResult
   const incomplete = missing.length > 0 || results.length === 0 || results.some(r => isIncomplete(r.result)) || report.coverage !== 'complete'
   const failures = results.filter(r => r.result._tag === 'Fail').map(r => r.id)
   const warnings = results.filter(r => r.result._tag === 'Warn').map(r => r.id)
-  const evidence = { observedAt: report.observedAt, missing, failures, warnings, unavailable: results.filter(r => isIncomplete(r.result)).map(r => r.id) }
-  if (failures.length || warnings.length) {
-    return { _tag: failures.length ? 'Fail' : 'Warn', reason: failures.length ? 'Site checks failed.' : 'Site checks need attention.', evidence, ...(incomplete ? { coverage: 'incomplete' as const } : {}) }
+  const evidence = {
+    observedAt: report.observedAt,
+    missing,
+    failures,
+    warnings,
+    unavailable: results.filter(r => isIncomplete(r.result)).map(r => r.id),
   }
-  return incomplete ? unavailable('Check report coverage is incomplete.') : pass(evidence)
+  if (failures.length || warnings.length) {
+    return {
+      _tag: failures.length ? 'Fail' : 'Warn',
+      reason: failures.length ? 'Site checks failed.' : 'Site checks need attention.',
+      evidence,
+      ...(incomplete
+        ? { coverage: 'incomplete' as const }
+        : {}),
+    }
+  }
+  return incomplete
+    ? unavailable('Check report coverage is incomplete.')
+    : pass(evidence)
 }

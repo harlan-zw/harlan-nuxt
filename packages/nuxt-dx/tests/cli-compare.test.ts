@@ -11,7 +11,15 @@ import { SNAPSHOT_VERSION } from '../src/size-budget/snapshot'
 function snapshot(totalBytes: number): SizeBudgetSnapshot {
   return {
     version: SNAPSHOT_VERSION,
-    entries: [{ scope: 'client', path: 'layers/saas/app/plugins/a.ts', ownBytes: 512, exclusiveBytes: totalBytes - 512, totalBytes }],
+    entries: [
+      {
+        scope: 'client',
+        path: 'layers/saas/app/plugins/a.ts',
+        ownBytes: 512,
+        exclusiveBytes: totalBytes - 512,
+        totalBytes,
+      },
+    ],
   }
 }
 
@@ -31,8 +39,14 @@ async function compare(args: string[]): Promise<{ code: number, stdout: string, 
     return true
   })
   try {
-    await runCommand(main, { rawArgs: ['compare', ...args] })
-    return { code: process.exitCode ?? 0, stdout: stdout.join(''), stderr: stderr.join('') }
+    await runCommand(main, {
+      rawArgs: ['compare', ...args],
+    })
+    return {
+      code: process.exitCode ?? 0,
+      stdout: stdout.join(''),
+      stderr: stderr.join(''),
+    }
   }
   finally {
     outSpy.mockRestore()
@@ -72,7 +86,10 @@ describe('nuxt-dx compare', () => {
   })
 
   it('treats a baseline written in an older format as no baseline, so the next run can replace it', async () => {
-    await writeFile(base, JSON.stringify({ ...snapshot(10_000), version: SNAPSHOT_VERSION - 1 }))
+    await writeFile(base, JSON.stringify({
+      ...snapshot(10_000),
+      version: SNAPSHOT_VERSION - 1,
+    }))
     await writeFile(head, JSON.stringify(snapshot(400_000)))
     const { code, stdout } = await compare([base, head, '--allow-missing-base'])
     expect(code).toBe(0)
@@ -103,7 +120,10 @@ describe('nuxt-dx compare', () => {
   })
 
   it('refuses an unreadable baseline when it was not told to allow one', async () => {
-    await writeFile(base, JSON.stringify({ ...snapshot(10_000), version: SNAPSHOT_VERSION - 1 }))
+    await writeFile(base, JSON.stringify({
+      ...snapshot(10_000),
+      version: SNAPSHOT_VERSION - 1,
+    }))
     await writeFile(head, JSON.stringify(snapshot(10_000)))
     const { code, stderr } = await compare([base, head])
     expect(code).toBe(2)

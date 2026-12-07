@@ -70,15 +70,23 @@ export function uploadsSourceMaps(input: Pick<SentryBuildInput, 'sourceMaps' | '
 }
 
 export function resolveSentryReleaseOptions(release: string, usesPayload = true): SentryReleaseOptions {
-  const injection = usesPayload ? { inject: false as const } : {}
-  return release ? { name: release, ...injection } : { create: false, ...injection }
+  const injection = usesPayload
+    ? { inject: false as const }
+    : {}
+  return release
+    ? { name: release, ...injection }
+    : { create: false, ...injection }
 }
 
 export function resolveSentryBuildOptions(input: SentryBuildInput): SentryBuildOptions {
   return {
     org: input.org,
-    ...(input.project ? { project: input.project } : {}),
-    ...(input.authToken ? { authToken: input.authToken } : {}),
+    ...(input.project
+      ? { project: input.project }
+      : {}),
+    ...(input.authToken
+      ? { authToken: input.authToken }
+      : {}),
     release: resolveSentryReleaseOptions(input.release),
     sourcemaps: {
       // An unnamed release cannot bind an uploaded map to the reports it

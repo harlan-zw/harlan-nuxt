@@ -6,34 +6,91 @@ import { createCacheableContentResponse, parseNavigationRequest, parseSearchRequ
 
 const body: PageCollectionItemBase['body'] = {
   frontmatter: {},
-  meta: { toc: { links: [{ id: 'install', text: 'Install', depth: 2 }] } },
-  toc: { links: [{ id: 'install', text: 'Install', depth: 2 }] },
+  meta: {
+    toc: {
+      links: [
+        { id: 'install', text: 'Install', depth: 2 },
+      ],
+    },
+  },
+  toc: {
+    links: [
+      { id: 'install', text: 'Install', depth: 2 },
+    ],
+  },
   nodes: [
-    ['h1', { id: 'guide' }, 'Guide'],
+    [
+      'h1',
+      { id: 'guide' },
+      'Guide',
+    ],
     ['p', {}, 'Opening text.'],
-    ['h2', { id: 'install' }, 'Install'],
+    [
+      'h2',
+      { id: 'install' },
+      'Install',
+    ],
     ['p', {}, 'Run the command.'],
   ],
 }
 
 const pages: PageCollectionItemBase[] = [
-  { id: 'pages/1.guide.md', path: '/guide', stem: '1.guide', extension: 'md', title: 'Guide', description: 'Start', body, _source: '/content/1.guide.md', new: true },
-  { id: 'pages/guide/1.install.md', path: '/guide/install', stem: 'guide/1.install', extension: 'md', title: 'Install', description: '', body, _source: '/content/guide/1.install.md' },
-  { id: 'pages/guide/2.hidden.md', path: '/guide/hidden', stem: 'guide/2.hidden', extension: 'md', title: 'Hidden', description: '', navigation: false, body, _source: '/content/guide/2.hidden.md' },
+  {
+    id: 'pages/1.guide.md',
+    path: '/guide',
+    stem: '1.guide',
+    extension: 'md',
+    title: 'Guide',
+    description: 'Start',
+    body,
+    _source: '/content/1.guide.md',
+    new: true,
+  },
+  {
+    id: 'pages/guide/1.install.md',
+    path: '/guide/install',
+    stem: 'guide/1.install',
+    extension: 'md',
+    title: 'Install',
+    description: '',
+    body,
+    _source: '/content/guide/1.install.md',
+  },
+  {
+    id: 'pages/guide/2.hidden.md',
+    path: '/guide/hidden',
+    stem: 'guide/2.hidden',
+    extension: 'md',
+    title: 'Hidden',
+    description: '',
+    navigation: false,
+    body,
+    _source: '/content/guide/2.hidden.md',
+  },
 ]
 
 describe('derived collection data', () => {
   afterEach(() => vi.unstubAllGlobals())
 
   it('creates nested navigation and carries requested fields', () => {
-    expect(createNavigation(pages, ['new'])).toEqual([{
-      title: 'Guide',
-      path: '/guide',
-      stem: '1.guide',
-      page: true,
-      new: true,
-      children: [{ title: 'Install', path: '/guide/install', stem: 'guide/1.install', page: true, new: undefined }],
-    }])
+    expect(createNavigation(pages, ['new'])).toEqual([
+      {
+        title: 'Guide',
+        path: '/guide',
+        stem: '1.guide',
+        page: true,
+        new: true,
+        children: [
+          {
+            title: 'Install',
+            path: '/guide/install',
+            stem: 'guide/1.install',
+            page: true,
+            new: undefined,
+          },
+        ],
+      },
+    ])
   })
 
   it('stores navigation metadata without page content', () => {
@@ -76,7 +133,9 @@ describe('derived collection data', () => {
     const fetch = vi.fn().mockResolvedValue([null, null])
     vi.stubGlobal('$fetch', fetch)
 
-    await queryCollectionItemSurroundings('pages', '/guide/install', { fields: ['title', 'description'] })
+    await queryCollectionItemSurroundings('pages', '/guide/install', {
+      fields: ['title', 'description'],
+    })
 
     expect(fetch).toHaveBeenCalledWith('/__comark_content/test-build/surroundings/pages', {
       method: 'GET',
@@ -94,7 +153,10 @@ describe('derived collection data', () => {
   it.each([
     ['../pages', undefined],
     ['pages', 'new,__proto__'],
-    ['pages', ['new', 'deprecated']],
+    [
+      'pages',
+      ['new', 'deprecated'],
+    ],
   ])('rejects unsafe navigation route parameters', (collection, fields) => {
     expect(() => parseNavigationRequest(collection, fields)).toThrow('<request>:1:1')
   })
@@ -112,7 +174,9 @@ describe('derived collection data', () => {
   })
 
   it('creates a content-addressed Cloudflare cache response with deterministic revalidation', () => {
-    const value = [{ title: 'Guide', path: '/guide' }]
+    const value = [
+      { title: 'Guide', path: '/guide' },
+    ]
     const fresh = createCacheableContentResponse(value)
     const notModified = createCacheableContentResponse(value, `"other", ${fresh.headers.etag}`)
 
@@ -126,7 +190,9 @@ describe('derived collection data', () => {
         'etag': fresh.headers.etag,
       },
     })
-    expect(createCacheableContentResponse([{ title: 'Changed', path: '/guide' }]).headers.etag).not.toBe(fresh.headers.etag)
+    expect(createCacheableContentResponse([
+      { title: 'Changed', path: '/guide' },
+    ]).headers.etag).not.toBe(fresh.headers.etag)
     expect(notModified).toEqual({
       _tag: 'NotModified',
       status: 304,
@@ -151,24 +217,30 @@ describe('derived collection data', () => {
       stem: 'docs/1.guides/1.install',
     }))
 
-    expect(createNavigation(folderPages)).toEqual([{
-      title: 'Docs',
-      path: '/docs',
-      stem: 'docs',
-      page: false,
-      children: [{
-        title: 'Guides',
-        path: '/docs/guides',
-        stem: 'docs/1.guides',
+    expect(createNavigation(folderPages)).toEqual([
+      {
+        title: 'Docs',
+        path: '/docs',
+        stem: 'docs',
         page: false,
-        children: [{
-          title: 'Install',
-          path: '/docs/guides/install',
-          stem: 'docs/1.guides/1.install',
-          page: true,
-        }],
-      }],
-    }])
+        children: [
+          {
+            title: 'Guides',
+            path: '/docs/guides',
+            stem: 'docs/1.guides',
+            page: false,
+            children: [
+              {
+                title: 'Install',
+                path: '/docs/guides/install',
+                stem: 'docs/1.guides/1.install',
+                page: true,
+              },
+            ],
+          },
+        ],
+      },
+    ])
   })
 
   it('returns previous and next items in stem order', () => {
@@ -180,8 +252,20 @@ describe('derived collection data', () => {
 
   it('splits searchable text by headings', () => {
     expect(createSearchSections(pages.slice(0, 1))).toEqual([
-      { id: '/guide#guide', title: 'Guide', titles: [], content: 'Opening text.', level: 1 },
-      { id: '/guide#install', title: 'Install', titles: ['Guide'], content: 'Run the command.', level: 2 },
+      {
+        id: '/guide#guide',
+        title: 'Guide',
+        titles: [],
+        content: 'Opening text.',
+        level: 1,
+      },
+      {
+        id: '/guide#install',
+        title: 'Install',
+        titles: ['Guide'],
+        content: 'Run the command.',
+        level: 2,
+      },
     ])
   })
 
@@ -189,10 +273,18 @@ describe('derived collection data', () => {
     const [page] = pages
     if (!page)
       throw new Error('Missing page fixture.')
-    const sections = createSearchSections([{
-      ...page,
-      body: { ...page.body, nodes: [['p', {}, 'Preface.'], ...page.body.nodes] },
-    }])
+    const sections = createSearchSections([
+      {
+        ...page,
+        body: {
+          ...page.body,
+          nodes: [
+            ['p', {}, 'Preface.'],
+            ...page.body.nodes,
+          ],
+        },
+      },
+    ])
 
     expect(sections[0]?.content).toBe('Preface. Opening text.')
   })

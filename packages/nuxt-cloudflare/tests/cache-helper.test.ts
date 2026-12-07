@@ -27,9 +27,15 @@ describe('edgeCache', () => {
   })
 
   it('gives browsers a lifetime of their own when asked', () => {
-    expect(edgeCache({ maxAge: 300, browser: { maxAge: 300 } }).headers['cache-control'])
+    expect(edgeCache({
+      maxAge: 300,
+      browser: { maxAge: 300 },
+    }).headers['cache-control'])
       .toBe('public, max-age=300')
-    expect(edgeCache({ maxAge: 300, browser: { maxAge: 300, immutable: true } }).headers['cache-control'])
+    expect(edgeCache({
+      maxAge: 300,
+      browser: { maxAge: 300, immutable: true },
+    }).headers['cache-control'])
       .toBe('public, max-age=300, immutable')
   })
 
@@ -57,11 +63,29 @@ describe('edgeCache', () => {
 // clamp. These assertions are what caught the clamp inventing an `s-maxage`.
 describe('round trip through the module that will read it', () => {
   const cases: { label: string, options: Parameters<typeof edgeCache>[0] }[] = [
-    { label: 'plain', options: { maxAge: 60 } },
-    { label: 'with stale windows', options: { maxAge: 3600, staleWhileRevalidate: 86_400, staleIfError: 86_400 } },
-    { label: 'browser revalidates', options: { maxAge: 3600, staleWhileRevalidate: 86_400, browser: 'revalidate' } },
-    { label: 'browser caches', options: { maxAge: 300, browser: { maxAge: 300 } } },
-    { label: 'cookie dropped', options: { maxAge: 21_600, browser: 'revalidate', dropSetCookie: true } },
+    {
+      label: 'plain',
+      options: { maxAge: 60 },
+    },
+    {
+      label: 'with stale windows',
+      options: { maxAge: 3600, staleWhileRevalidate: 86_400, staleIfError: 86_400 },
+    },
+    {
+      label: 'browser revalidates',
+      options: { maxAge: 3600, staleWhileRevalidate: 86_400, browser: 'revalidate' },
+    },
+    {
+      label: 'browser caches',
+      options: {
+        maxAge: 300,
+        browser: { maxAge: 300 },
+      },
+    },
+    {
+      label: 'cookie dropped',
+      options: { maxAge: 21_600, browser: 'revalidate', dropSetCookie: true },
+    },
   ]
 
   it.each(cases)('$label is read back as the lifetime it declared', ({ options }) => {

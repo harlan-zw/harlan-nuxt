@@ -17,7 +17,9 @@ export default defineNuxtConfig({
   },
   modules: [
     '../../../src/module',
-    ...(measureSize ? ['../../../../nuxt-dx/src/module'] : []),
+    ...(measureSize
+      ? ['../../../../nuxt-dx/src/module']
+      : []),
   ],
   wideEvents: {
     console: !testDrain,
@@ -30,8 +32,16 @@ export default defineNuxtConfig({
       ? {
           exclude: ['/api/excluded/**'],
           sampling: {
-            rates: { debug: 0, error: 0, info: 0, warn: 50 },
-            keep: [{ duration: 1000 }, { status: 400 }],
+            rates: {
+              debug: 0,
+              error: 0,
+              info: 0,
+              warn: 50,
+            },
+            keep: [
+              { duration: 1000 },
+              { status: 400 },
+            ],
           },
         }
       : {}),

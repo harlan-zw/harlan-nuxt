@@ -25,7 +25,12 @@ afterEach(() => {
 
 function runtimeConfig(apiToken: string): NitroRuntimeConfig {
   return {
-    app: { baseURL: '/', buildAssetsDir: '_nuxt', buildId: 'test', cdnURL: '' },
+    app: {
+      baseURL: '/',
+      buildAssetsDir: '_nuxt',
+      buildId: 'test',
+      cdnURL: '',
+    },
     nitro: {},
     appSecret: 'test',
     public: {},
@@ -45,7 +50,14 @@ describe('useCloudflareRuntimeConfig', () => {
       sources.push(event)
       return runtimeConfig('from-event')
     })
-    const event = { context: { nitro: {}, cloudflare: { env: { NUXT_API_TOKEN: 'secret' } } } } as unknown as H3Event
+    const event = {
+      context: {
+        nitro: {},
+        cloudflare: {
+          env: { NUXT_API_TOKEN: 'secret' },
+        },
+      },
+    } as unknown as H3Event
 
     expect(useCloudflareRuntimeConfig(event).apiToken).toBe('from-event')
     expect(sources).toEqual([event])
@@ -62,12 +74,16 @@ describe('useCloudflareRuntimeConfig', () => {
     taskEnvHost.__env__ = { NUXT_API_TOKEN: 'secret' }
 
     expect(useCloudflareRuntimeConfig().apiToken).toBe('from-env')
-    expect(sources).toEqual([{
-      context: {
-        nitro: {},
-        cloudflare: { env: { NUXT_API_TOKEN: 'secret' } },
+    expect(sources).toEqual([
+      {
+        context: {
+          nitro: {},
+          cloudflare: {
+            env: { NUXT_API_TOKEN: 'secret' },
+          },
+        },
       },
-    }])
+    ])
   })
 
   it('reads the shared config when no Cloudflare environment exists', () => {
@@ -88,9 +104,19 @@ describe('useCloudflareRuntimeConfig', () => {
 
 describe('cloudflare bindings', () => {
   it('resolves an environment without creating an accessor', () => {
-    const event = { context: { cloudflare: { env: { DB: { marker: 'db' } } } } }
+    const event = {
+      context: {
+        cloudflare: {
+          env: {
+            DB: { marker: 'db' },
+          },
+        },
+      },
+    }
 
-    expect(resolveCloudflareBindings<TestEnvironment>(event)).toEqual({ DB: { marker: 'db' } })
+    expect(resolveCloudflareBindings<TestEnvironment>(event)).toEqual({
+      DB: { marker: 'db' },
+    })
   })
 
   it('creates a Nitro runtime config source with initialized Nitro context', () => {
@@ -105,26 +131,58 @@ describe('cloudflare bindings', () => {
   })
 
   it('reads a binding from a request event', () => {
-    const event = { context: { cloudflare: { env: { DB: { marker: 'db' } } } } }
+    const event = {
+      context: {
+        cloudflare: {
+          env: {
+            DB: { marker: 'db' },
+          },
+        },
+      },
+    }
 
     expect(bindings.get('DB', event)).toEqual({ marker: 'db' })
   })
 
   it.each([
-    ['task run input', { context: { cloudflare: { env: { DB: { marker: 'db' } } } } }],
-    ['task context', { cloudflare: { env: { DB: { marker: 'db' } } } }],
+    [
+      'task run input',
+      {
+        context: {
+          cloudflare: {
+            env: {
+              DB: { marker: 'db' },
+            },
+          },
+        },
+      },
+    ],
+    [
+      'task context',
+      {
+        cloudflare: {
+          env: {
+            DB: { marker: 'db' },
+          },
+        },
+      },
+    ],
   ])('reads a binding from a Nitro %s', (_label, source) => {
     expect(bindings.get('DB', source)).toEqual({ marker: 'db' })
   })
 
   it('falls back to the Cloudflare entry environment without an event', () => {
-    taskEnvHost.__env__ = { DB: { marker: 'db' } }
+    taskEnvHost.__env__ = {
+      DB: { marker: 'db' },
+    }
 
     expect(bindings.get('DB')).toEqual({ marker: 'db' })
   })
 
   it('sets and clears the Cloudflare entry environment', () => {
-    const env = { DB: { marker: 'db' as const } }
+    const env = {
+      DB: { marker: 'db' as const },
+    }
 
     setCloudflareBindings(env)
     expect(resolveCloudflareBindings<TestEnvironment>()).toBe(env)
@@ -135,9 +193,14 @@ describe('cloudflare bindings', () => {
 
   it('merges Cloudflare entry bindings with later sources taking precedence', () => {
     const merged = mergeCloudflareBindings<Record<string, unknown>>(
-      { DB: { marker: 'base' }, CACHE: { marker: 'cache' } },
+      {
+        DB: { marker: 'base' },
+        CACHE: { marker: 'cache' },
+      },
       undefined,
-      { DB: { marker: 'override' } },
+      {
+        DB: { marker: 'override' },
+      },
     )
 
     expect(merged).toEqual({
@@ -148,7 +211,15 @@ describe('cloudflare bindings', () => {
   })
 
   it('returns undefined for an unavailable optional binding', () => {
-    const event = { context: { cloudflare: { env: { DB: { marker: 'db' } } } } }
+    const event = {
+      context: {
+        cloudflare: {
+          env: {
+            DB: { marker: 'db' },
+          },
+        },
+      },
+    }
 
     expect(bindings.get('OPTIONAL_CACHE', event)).toBeUndefined()
   })
@@ -158,23 +229,49 @@ describe('cloudflare bindings', () => {
   })
 
   it('prefers a task run input over its task context and the global fallback', () => {
-    taskEnvHost.__env__ = { DB: { marker: 'global' } }
+    taskEnvHost.__env__ = {
+      DB: { marker: 'global' },
+    }
     const source = {
-      cloudflare: { env: { DB: { marker: 'context' } } },
-      context: { cloudflare: { env: { DB: { marker: 'input' } } } },
+      cloudflare: {
+        env: {
+          DB: { marker: 'context' },
+        },
+      },
+      context: {
+        cloudflare: {
+          env: {
+            DB: { marker: 'input' },
+          },
+        },
+      },
     }
 
     expect(bindings.get('DB', source)).toEqual({ marker: 'input' })
   })
 
   it('does not mix global bindings into an explicit environment', () => {
-    taskEnvHost.__env__ = { DB: { marker: 'global' } }
+    taskEnvHost.__env__ = {
+      DB: { marker: 'global' },
+    }
 
-    expect(bindings.get('DB', { context: { cloudflare: { env: {} } } })).toBeUndefined()
+    expect(bindings.get('DB', {
+      context: {
+        cloudflare: { env: {} },
+      },
+    })).toBeUndefined()
   })
 
   it('derives binding names and values from the generated environment type', () => {
-    const event = { context: { cloudflare: { env: { DB: { marker: 'db' } } } } }
+    const event = {
+      context: {
+        cloudflare: {
+          env: {
+            DB: { marker: 'db' },
+          },
+        },
+      },
+    }
 
     expectTypeOf(bindings.require('DB', event)).toEqualTypeOf<{ marker: 'db' }>()
     expectTypeOf(bindings.get('OPTIONAL_CACHE')).toEqualTypeOf<{ marker: 'cache' } | undefined>()
@@ -195,8 +292,19 @@ describe('cloudflare bindings', () => {
 })
 
 it('resolves Nitro 3 request bindings before the eventless environment', () => {
-  const requestEnv = { DB: { marker: 'request' } }
-  setCloudflareBindings({ DB: { marker: 'global' } })
-  const event = { req: Object.assign(new Request('https://example.test'), { runtime: { cloudflare: { env: requestEnv } } }), context: {} }
+  const requestEnv = {
+    DB: { marker: 'request' },
+  }
+  setCloudflareBindings({
+    DB: { marker: 'global' },
+  })
+  const event = {
+    req: Object.assign(new Request('https://example.test'), {
+      runtime: {
+        cloudflare: { env: requestEnv },
+      },
+    }),
+    context: {},
+  }
   expect(resolveCloudflareBindings(event)).toBe(requestEnv)
 })

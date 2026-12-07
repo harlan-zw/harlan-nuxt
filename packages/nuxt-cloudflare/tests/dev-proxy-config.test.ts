@@ -39,7 +39,9 @@ it.each([false, true])('queries inline DB with an authored config: %s', async (a
     await mkdir(join(rootDir, 'config'))
     await writeFile(join(rootDir, 'config/wrangler.jsonc'), JSON.stringify({
       vars: { FROM_FILE: 'authored', SHARED: 'file' },
-      d1_databases: [{ binding: 'AUTHORED_DB', database_name: 'authored-db', database_id: '22222222-2222-4222-8222-222222222222' }],
+      d1_databases: [
+        { binding: 'AUTHORED_DB', database_name: 'authored-db', database_id: '22222222-2222-4222-8222-222222222222' },
+      ],
     }))
     await writeFile(join(rootDir, 'config/.dev.vars'), 'FROM_DEV_VARS="local"\n')
   }
@@ -54,13 +56,27 @@ it.each([false, true])('queries inline DB with an authored config: %s', async (a
       dev: true,
       sourcemap: { server: false },
       runtimeConfig: {},
-      nitro: { cloudflare: { wrangler: {
-        vars: { SHARED: 'inline' },
-        d1_databases: [{ binding: 'DB', database_name: 'inline-db', database_id: '11111111-1111-4111-8111-111111111111' }],
-      } } },
+      nitro: {
+        cloudflare: {
+          wrangler: {
+            vars: { SHARED: 'inline' },
+            d1_databases: [
+              { binding: 'DB', database_name: 'inline-db', database_id: '11111111-1111-4111-8111-111111111111' },
+            ],
+          },
+        },
+      },
     },
   } as unknown as Nuxt
-  setupCloudflareModule({ enabled: true, dev: { persistDir: false, configPath: authored ? 'config/wrangler.jsonc' : undefined }, bindingTypes: false, workersCache: { _tag: 'disabled' } }, nuxt)
+  setupCloudflareModule({
+    enabled: true,
+    dev: {
+      persistDir: false,
+      configPath: authored ? 'config/wrangler.jsonc' : undefined,
+    },
+    bindingTypes: false,
+    workersCache: { _tag: 'disabled' },
+  }, nuxt)
   const config = { ...nuxt.options.nitro }
   for (const callback of callbacks)
     callback(config)
@@ -70,12 +86,16 @@ it.each([false, true])('queries inline DB with an authored config: %s', async (a
   const { default: plugin } = await import(/* @vite-ignore */ pathToFileURL(pluginPath).href)
   const closeHandlers: Array<() => Promise<void>> = []
   let requestHook = (_event: unknown) => {}
-  const app = { hooks: { hook(name: string, handler: never) {
-    if (name === 'request')
-      requestHook = handler
-    if (name === 'close')
-      closeHandlers.push(handler)
-  } } } as unknown as NitroApp
+  const app = {
+    hooks: {
+      hook(name: string, handler: never) {
+        if (name === 'request')
+          requestHook = handler
+        if (name === 'close')
+          closeHandlers.push(handler)
+      },
+    },
+  } as unknown as NitroApp
   try {
     await plugin(app)
     const route = async (request: Request) => {

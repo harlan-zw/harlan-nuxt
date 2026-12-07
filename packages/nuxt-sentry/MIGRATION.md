@@ -82,7 +82,9 @@ export default defineNuxtConfig({
   nuxtSentry: {
     dsn: SENTRY_DSN,
     project: 'mdream',
-    policy: { ignoreErrors: [EXPECTED_UPSTREAM_ERROR_RE, 'Not supported in zeroRuntime mode.'] },
+    policy: {
+      ignoreErrors: [EXPECTED_UPSTREAM_ERROR_RE, 'Not supported in zeroRuntime mode.']
+    },
   },
 })
 ```
@@ -123,12 +125,16 @@ if (nuxtSentry.target._tag === 'enabled') {
   const { target, server: policy } = nuxtSentry
   // A Node server has no hostname at init, so the host prefix map the browser
   // uses cannot resolve here. Vercel names the deployment instead.
-  const environment = process.env.VERCEL_ENV === 'production' ? 'production' : 'preview'
+  const environment = process.env.VERCEL_ENV === 'production'
+    ? 'production'
+    : 'preview'
 
   Sentry.init({
     dsn: target.dsn,
     environment,
-    ...target.release ? { release: target.release } : {},
+    ...target.release
+      ? { release: target.release }
+      : {},
     tracesSampleRate: resolveTracesSampleRate(target.tracesSampleRate, environment),
     ...createSentryInitOptions({ sdkVersion: Sentry.SDK_VERSION, dataCollection: policy.dataCollection, logs: false }),
     beforeSend: createBeforeSend(policy),
@@ -142,7 +148,11 @@ export default defineNuxtConfig({
     dsn: 'https://7d71e39eb88d57b207e13bd4c05df8cf@o4510507748163584.ingest.us.sentry.io/4511887362818048',
     project: 'nuxt-scripts',
     environment: { 'preview.': 'preview' },
-    policy: { dropServerStatus: [[400, 499]] },
+    policy: {
+      dropServerStatus: [
+        [400, 499]
+      ]
+    },
   },
 })
 ```
@@ -221,7 +231,14 @@ export default defineNuxtConfig({
 import { createBeforeSend } from '@harlan-zw/nuxt-sentry/server'
 
 const { nuxtSentry } = useRuntimeConfig().public
-runWithQueueSentry({ queue, context, options: { ...base, beforeSend: createBeforeSend(nuxtSentry.server) } }, run)
+runWithQueueSentry({
+  queue,
+  context,
+  options: {
+    ...base,
+    beforeSend: createBeforeSend(nuxtSentry.server)
+  }
+}, run)
 ```
 
 Removed: 168 file lines across 4 files, plus 52 plugin lines and about 50 config lines. **about 270 lines.**
@@ -266,7 +283,9 @@ export default defineNuxtConfig({
     project: 'nuxtseo-pro',
     dsn: '...',
     tracesSampleRate: { production: 0.1, staging: 1 },
-    policy: { dropClientStatus: [401, 403, 404, 429, 503] },
+    policy: {
+      dropClientStatus: [401, 403, 404, 429, 503]
+    },
   },
 })
 ```

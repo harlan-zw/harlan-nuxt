@@ -82,8 +82,12 @@ export function edgeCache(options: EdgeCacheOptions): EdgeCacheRule {
   const edge = directives([
     'public',
     `max-age=${Math.floor(options.maxAge)}`,
-    options.staleWhileRevalidate ? `stale-while-revalidate=${Math.floor(options.staleWhileRevalidate)}` : undefined,
-    options.staleIfError ? `stale-if-error=${Math.floor(options.staleIfError)}` : undefined,
+    options.staleWhileRevalidate
+      ? `stale-while-revalidate=${Math.floor(options.staleWhileRevalidate)}`
+      : undefined,
+    options.staleIfError
+      ? `stale-if-error=${Math.floor(options.staleIfError)}`
+      : undefined,
     qualified,
   ])
 

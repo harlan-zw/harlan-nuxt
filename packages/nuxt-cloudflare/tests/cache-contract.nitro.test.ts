@@ -38,7 +38,11 @@ function doc(path: string, headers: Record<string, string> = {}) {
 
 beforeAll(async () => {
   server = spawn(process.execPath, [entry], {
-    env: { ...process.env, PORT: String(PORT), NITRO_PORT: String(PORT) },
+    env: {
+      ...process.env,
+      PORT: String(PORT),
+      NITRO_PORT: String(PORT),
+    },
     stdio: 'ignore',
   })
   await waitForBoot()

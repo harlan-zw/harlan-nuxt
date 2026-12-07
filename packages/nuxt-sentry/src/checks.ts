@@ -35,20 +35,46 @@ export async function collectSentryIssues(context: CheckContext, input: SentryCh
   const token = context.credentials[options.credential ?? 'sentry']
   if (!token)
     return unavailable('Sentry read credential is unavailable.')
-  const since = options.lookbackDays === undefined ? new Date(0).toISOString() : new Date(context.now.getTime() - options.lookbackDays * 86_400_000).toISOString()
+  const since = options.lookbackDays === undefined
+    ? new Date(0).toISOString()
+    : new Date(context.now.getTime() - options.lookbackDays * 86_400_000).toISOString()
   const until = context.now.toISOString()
-  const host = options.region ? `${options.region}.sentry.io` : 'sentry.io'
+  const host = options.region
+    ? `${options.region}.sentry.io`
+    : 'sentry.io'
   const endpoint = `https://${host}/api/0/organizations/${options.org}/issues/`
-  const key = JSON.stringify(['sentry.issues', options.org, options.project, options.environment, host, since, until, options.credential ?? 'sentry', options.maxPages])
+  const key = JSON.stringify([
+    'sentry.issues',
+    options.org,
+    options.project,
+    options.environment,
+    host,
+    since,
+    until,
+    options.credential ?? 'sentry',
+    options.maxPages,
+  ])
   return context.collect(request, key, async (signal): Promise<Collected<CheckResult>> => {
     let cursor: string | undefined
     let requests = 0
     let bytes = 0
     const ids = new Set<string>()
     const cursors = new Set<string>()
-    const finish = (value: CheckResult) => ({ value, metrics: { requests, bytes } })
+    const finish = (value: CheckResult) => ({
+      value,
+      metrics: { requests, bytes },
+    })
     const incomplete = (reason: string) => finish(ids.size
-      ? { _tag: 'Warn', reason, coverage: 'incomplete', evidence: { project: options.project, issueIds: [...ids].sort(), count: ids.size } }
+      ? {
+          _tag: 'Warn',
+          reason,
+          coverage: 'incomplete',
+          evidence: {
+            project: options.project,
+            issueIds: [...ids].sort(),
+            count: ids.size,
+          },
+        }
       : unavailable(reason))
     try {
       for (let page = 0; page < options.maxPages; page++) {
@@ -65,7 +91,11 @@ export async function collectSentryIssues(context: CheckContext, input: SentryCh
           url.searchParams.set('cursor', cursor)
         const read = () => {
           requests++
-          return request(url, { headers: { Authorization: `Bearer ${token}` }, signal, redirect: 'error' })
+          return request(url, {
+            headers: { Authorization: `Bearer ${token}` },
+            signal,
+            redirect: 'error',
+          })
         }
         let response = await read()
         if (response.status === 429 || response.status >= 500) {
@@ -96,8 +126,17 @@ export async function collectSentryIssues(context: CheckContext, input: SentryCh
         const link = response.headers.get('link') ?? ''
         const next = link.split(',').find(part => /rel="next"/.test(part))
         if (!next || /results="false"/.test(next)) {
-          const evidence = { project: options.project, environment: options.environment ?? null, since, until, issueIds: [...ids].sort(), count: ids.size }
-          return finish(ids.size ? warn('Sentry has unresolved issues.', evidence) : pass(evidence))
+          const evidence = {
+            project: options.project,
+            environment: options.environment ?? null,
+            since,
+            until,
+            issueIds: [...ids].sort(),
+            count: ids.size,
+          }
+          return finish(ids.size
+            ? warn('Sentry has unresolved issues.', evidence)
+            : pass(evidence))
         }
         cursor = /cursor="([^"]+)"/.exec(next)?.[1]
         if (!/results="true"/.test(next) || !cursor || cursors.has(cursor))
@@ -134,7 +173,10 @@ function retryDelay(ms: number, signal: AbortSignal): Promise<void> {
 
 export function defineSentryCheck(input: SentryCheckOptions, request: typeof fetch = fetch): Check {
   const options = parseOptions(input)
-  return defineCheck({ id: options.id, run: context => collectSentryIssues(context, options, request) })
+  return defineCheck({
+    id: options.id,
+    run: context => collectSentryIssues(context, options, request),
+  })
 }
 
 export default defineSentryCheck

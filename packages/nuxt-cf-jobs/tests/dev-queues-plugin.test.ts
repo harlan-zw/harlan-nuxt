@@ -59,7 +59,12 @@ describe('dev-queues nitro plugin', () => {
     // (a) The task-env shim must carry the in-process queue bindings after the
     // plugin runs because `resolveCloudflareBindings()` reads `globalThis.__env__`, so
     // without this task/cron/listener-triggered jobs enqueue to nothing.
-    runtimeConfig.cfJobs = { queues: { default: 'JOBS', billing: { binding: 'BILLING_QUEUE' } } }
+    runtimeConfig.cfJobs = {
+      queues: {
+        default: 'JOBS',
+        billing: { binding: 'BILLING_QUEUE' },
+      },
+    }
     const nitroApp = createNitroAppStub()
 
     const plugin = await loadPlugin()
@@ -77,7 +82,9 @@ describe('dev-queues nitro plugin', () => {
     // already on the shim must survive (matches the request-precedence rule).
     const realDb = { __real: 'NUXT_SEO_PRO_DB' }
     taskEnvHost.__env__ = { NUXT_SEO_PRO_DB: realDb }
-    runtimeConfig.cfJobs = { queues: { default: 'JOBS' } }
+    runtimeConfig.cfJobs = {
+      queues: { default: 'JOBS' },
+    }
     const nitroApp = createNitroAppStub()
 
     const plugin = await loadPlugin()
@@ -95,7 +102,9 @@ describe('dev-queues nitro plugin', () => {
     const realDb = { __real: 'NUXT_SEO_PRO_DB' }
     const realKv = { __real: 'KV' }
     taskEnvHost.__env__ = { NUXT_SEO_PRO_DB: realDb, KV: realKv }
-    runtimeConfig.cfJobs = { queues: { default: 'JOBS' } }
+    runtimeConfig.cfJobs = {
+      queues: { default: 'JOBS' },
+    }
     const nitroApp = createNitroAppStub()
 
     const plugin = await loadPlugin()

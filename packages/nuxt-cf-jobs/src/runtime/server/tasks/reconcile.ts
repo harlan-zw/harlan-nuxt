@@ -65,15 +65,21 @@ export default defineScheduledTask({
   description: 'cf-jobs recovery backstop: reclaim stale-reserved jobs + re-dispatch orphaned ready jobs',
   async run() {
     const env = resolveCloudflareBindings<Record<string, unknown>>()
-    if (!env)
-      return { result: { skipped: 'no-env' as const } }
+    if (!env) {
+      return {
+        result: { skipped: 'no-env' as const },
+      }
+    }
 
     const rc = useRuntimeConfig() as ReconcileRuntimeConfig
     const reconcile = rc.cfJobs?.reconcile ?? {}
 
     let d1 = findD1Binding(env, reconcile.d1Binding)
-    if (!d1)
-      return { result: { skipped: 'no-d1-binding' as const } }
+    if (!d1) {
+      return {
+        result: { skipped: 'no-d1-binding' as const },
+      }
+    }
 
     // `findD1Binding` duck-types `prepare`/`exec`, which an RPC stub (a Durable
     // Object / service binding on the `cloudflare-durable` preset) also satisfies
@@ -95,7 +101,9 @@ export default defineScheduledTask({
         console.warn(
           `[cf-jobs:reconcile] D1 binding "${d1.binding}" failed a probe (likely an RPC stub in this task context) and no other binding answered — skipping. Pin a real D1 via cfJobs.reconcile.d1Binding.`,
         )
-        return { result: { skipped: 'no-working-d1-binding' as const } }
+        return {
+          result: { skipped: 'no-working-d1-binding' as const },
+        }
       }
       if (working.binding !== d1.binding)
         console.warn(`[cf-jobs:reconcile] D1 binding "${d1.binding}" failed a probe; using "${working.binding}".`)
@@ -109,7 +117,9 @@ export default defineScheduledTask({
     // binding string or the enriched `{ binding, ... }` object (prod path).
     const publisher = createQueuePublisher(env, (queue: string) => {
       const entry = queues[queue]
-      return typeof entry === 'string' ? entry : entry?.binding
+      return typeof entry === 'string'
+        ? entry
+        : entry?.binding
     }, {
       // A missing/stub queue producer binding (no `.send` in this task context)
       // would otherwise drop re-dispatches silently — surface it loudly so a
@@ -146,7 +156,9 @@ export default defineScheduledTask({
           repo,
           publisher,
           record,
-          continuation.delaySeconds ? { delaySeconds: continuation.delaySeconds } : undefined,
+          continuation.delaySeconds
+            ? { delaySeconds: continuation.delaySeconds }
+            : undefined,
         )
         if (result.status !== 'enqueued' && result.status !== 'duplicate') {
           console.warn(
@@ -196,7 +208,9 @@ export default defineScheduledTask({
       })
       const orphanedBatches = await recoverOrphanedBatches({
         store,
-        before: recovered.terminalized > 0 ? nowSeconds : nowSeconds - orphanedBatchSeconds,
+        before: recovered.terminalized > 0
+          ? nowSeconds
+          : nowSeconds - orphanedBatchSeconds,
         now: nowSeconds,
         limit,
         dispatchOnFinish,
@@ -235,7 +249,9 @@ export default defineScheduledTask({
     }
     catch (error) {
       console.warn(`[cf-jobs:reconcile] recovery failed on binding "${d1.binding}": ${(error as Error)?.message ?? error}`)
-      return { result: { skipped: 'recovery-error' as const } }
+      return {
+        result: { skipped: 'recovery-error' as const },
+      }
     }
   },
 })

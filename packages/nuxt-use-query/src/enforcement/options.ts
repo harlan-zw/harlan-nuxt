@@ -49,7 +49,12 @@ export function resolveContractQueryEnforcementOptions(options: ContractQueryEnf
     apiPrefixes: options.apiPrefixes ?? ['/api'],
     queryDirs: options.queryDirs ?? DEFAULT_QUERY_DIRS,
     contractDirs: options.contractDirs ?? DEFAULT_CONTRACT_DIRS,
-    ignore: [...new Set([...DEFAULT_IGNORE, ...(options.ignore ?? [])])],
+    ignore: [
+      ...new Set([
+        ...DEFAULT_IGNORE,
+        ...(options.ignore ?? []),
+      ]),
+    ],
     requireServerContracts: options.requireServerContracts ?? false,
     serverApiDirs: options.serverApiDirs ?? DEFAULT_SERVER_API_DIRS,
     scanDirs: options.scanDirs ?? DEFAULT_SCAN_DIRS,

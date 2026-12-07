@@ -33,12 +33,27 @@ describe('nuxt module integration', () => {
           '@harlan-zw/nuxt-domain-events/server': join(import.meta.dirname, '../src/runtime/server/index'),
         },
         dev: false,
-        modules: [[domainEventsModule, { allowEmptyEvents: ['test:event'] }]],
+        modules: [
+          [
+            domainEventsModule,
+            {
+              allowEmptyEvents: ['test:event'],
+            },
+          ],
+        ],
       },
     })
     await writeTypes(nuxt)
     await buildNuxt(nuxt)
-    await execFileAsync('pnpm', ['exec', 'tsc', '--noEmit', '--pretty', 'false', '-p', join(nuxt.options.buildDir, 'tsconfig.server.json')])
+    await execFileAsync('pnpm', [
+      'exec',
+      'tsc',
+      '--noEmit',
+      '--pretty',
+      'false',
+      '-p',
+      join(nuxt.options.buildDir, 'tsconfig.server.json'),
+    ])
     await nuxt.close()
   }, 30_000)
 
@@ -64,14 +79,19 @@ describe('nuxt module integration', () => {
       overrides: {
         dev: true,
         extends: [layer],
-        modules: [[domainEventsModule, {}]],
+        modules: [
+          [domainEventsModule, {}],
+        ],
       },
     })
     await nuxt.ready()
     expect(nuxt.options.alias['#domain-events/server']).toBeTruthy()
     const template = await generateEventRegistryTemplate({}, {
       rootDir: nuxt.options.rootDir,
-      layerRoots: [nuxt.options.rootDir, ...nuxt.options._layers.map(current => current.config.rootDir)],
+      layerRoots: [
+        nuxt.options.rootDir,
+        ...nuxt.options._layers.map(current => current.config.rootDir),
+      ],
     }, join(nuxt.options.buildDir, 'domain-events'))
     expect(template).toContain('app-listener')
     expect(template).toContain('layer-listener')
@@ -122,10 +142,15 @@ describe('nuxt module integration', () => {
       ready: false,
       overrides: {
         dev: true,
-        modules: [[domainEventsModule, {
-          queues: ['notifications'],
-          queuedDeliveryContext: 'server/utils/event-context.ts',
-        }]],
+        modules: [
+          [
+            domainEventsModule,
+            {
+              queues: ['notifications'],
+              queuedDeliveryContext: 'server/utils/event-context.ts',
+            },
+          ],
+        ],
       },
     })
     await nuxt.ready()
@@ -134,7 +159,9 @@ describe('nuxt module integration', () => {
     await callHook.call(nuxt, 'cf-jobs:registry:sources', contribution)
 
     expect(nuxt.options.alias['#domain-events/context']).toBe(join(root, 'server/utils/event-context.ts'))
-    expect(contribution.sources).toEqual([expect.objectContaining({ name: 'events/deliver-listener' })])
+    expect(contribution.sources).toEqual([
+      expect.objectContaining({ name: 'events/deliver-listener' }),
+    ])
     expect(await readFile(contribution.sources[0]!.file, 'utf8')).toContain('queue: \'maintenance\'')
     await nuxt.close()
   })
@@ -159,7 +186,9 @@ describe('nuxt module integration', () => {
       ready: true,
       overrides: {
         dev: false,
-        modules: [[domainEventsModule, {}]],
+        modules: [
+          [domainEventsModule, {}],
+        ],
       },
     })
     await buildNuxt(nuxt)
@@ -185,7 +214,9 @@ describe('nuxt module integration', () => {
       ready: true,
       overrides: {
         dev: false,
-        modules: [[domainEventsModule, {}]],
+        modules: [
+          [domainEventsModule, {}],
+        ],
       },
     })).rejects.toThrow(/Event contract\(s\) have no listeners: test:empty/)
   }, 30_000)

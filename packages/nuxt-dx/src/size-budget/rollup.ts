@@ -34,8 +34,13 @@ function collectGraph(bundle: OutputBundle, importedIdsOf: (id: string) => reado
       continue
     if ((output.isEntry || output.isDynamicEntry) && output.facadeModuleId)
       entryIds.push(output.facadeModuleId)
-    for (const [id, rendered] of Object.entries(output.modules))
-      modules.push({ id, bytes: rendered.renderedLength ?? 0, importedIds: importedIdsOf(id) })
+    for (const [id, rendered] of Object.entries(output.modules)) {
+      modules.push({
+        id,
+        bytes: rendered.renderedLength ?? 0,
+        importedIds: importedIdsOf(id),
+      })
+    }
   }
   return { modules, entryIds }
 }
@@ -47,7 +52,9 @@ function collectGraph(bundle: OutputBundle, importedIdsOf: (id: string) => reado
 export function sizeBudgetRollupPlugin(options: SizeBudgetPluginOptions): EnvironmentPlugin {
   return {
     name: `nuxt-dx:size-budget:${options.name}`,
-    apply: options.environment === undefined ? undefined : 'build',
+    apply: options.environment === undefined
+      ? undefined
+      : 'build',
     applyToEnvironment: options.environment === undefined
       ? undefined
       : environment => environment.name === options.environment,
@@ -61,7 +68,13 @@ export function sizeBudgetRollupPlugin(options: SizeBudgetPluginOptions): Enviro
       const measurements = measureCost({ modules, targets, entryIds })
       await options.onMeasured(measurements.map((measurement) => {
         const target = byKey.get(measurement.key)!
-        return { scope: target.scope, path: target.path, name: target.name, owner: target.owner, measurement }
+        return {
+          scope: target.scope,
+          path: target.path,
+          name: target.name,
+          owner: target.owner,
+          measurement,
+        }
       }))
     },
   }

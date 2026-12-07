@@ -20,13 +20,20 @@ function createSqliteD1(): D1DatabaseLike & { _db: DatabaseSync } {
           return api
         },
         async run() {
-          return { success: true, meta: { changes: Number(stmt.run(...(bound as never[])).changes) } }
+          return {
+            success: true,
+            meta: {
+              changes: Number(stmt.run(...(bound as never[])).changes),
+            },
+          }
         },
         async first<Result = T>() {
           return (stmt.get(...(bound as never[])) ?? null) as Result | null
         },
         async all<Result = T>() {
-          return { results: stmt.all(...(bound as never[])) as Result[] }
+          return {
+            results: stmt.all(...(bound as never[])) as Result[],
+          }
         },
       }
       return api
@@ -35,7 +42,11 @@ function createSqliteD1(): D1DatabaseLike & { _db: DatabaseSync } {
 }
 
 async function seedStagedJob(repo: ReturnType<typeof createD1DurableJobRepository>, createdAt: number): Promise<string> {
-  const record = await prepareDurableJob({ name: 'x', payload: {}, route: { queue: 'q', jobType: 'x' } })
+  const record = await prepareDurableJob({
+    name: 'x',
+    payload: {},
+    route: { queue: 'q', jobType: 'x' },
+  })
   await repo.stageJob({ ...record, createdAt, availableAt: createdAt })
   return record.id
 }
@@ -129,7 +140,11 @@ describe('orphan sweep damping', () => {
     const d1 = createSqliteD1()
     const repo = createD1DurableJobRepository(d1)
     await repo.migrate()
-    const record = await prepareDurableJob({ name: 'x', payload: {}, route: { queue: 'q', jobType: 'x' } })
+    const record = await prepareDurableJob({
+      name: 'x',
+      payload: {},
+      route: { queue: 'q', jobType: 'x' },
+    })
     await repo.insertJob({ ...record, createdAt: NOW - 60, availableAt: NOW - 60 })
 
     await expect(repo.findDispatchableJobs({

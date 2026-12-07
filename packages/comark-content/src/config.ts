@@ -51,14 +51,22 @@ export function globExtensions(glob: string): string[] {
   if (braced)
     return braced[1]!.split(',').map(value => value.trim().toLowerCase()).filter(Boolean)
   const dot = segment.lastIndexOf('.')
-  return dot === -1 ? [] : [segment.slice(dot + 1).toLowerCase()]
+  return dot === -1
+    ? []
+    : [
+        segment.slice(dot + 1).toLowerCase(),
+      ]
 }
 
 export function defineCollection<const TSchema extends StandardSchema | undefined>(definition: CollectionDefinition<TSchema>): CollectionDefinition<TSchema> {
   if (definition.type !== 'page')
     throw new TypeError('Markdown page collections are the only supported collection type.')
-  const source = typeof definition.source === 'string' ? definition.source : definition.source?.include
-  const extensions = source ? globExtensions(source) : []
+  const source = typeof definition.source === 'string'
+    ? definition.source
+    : definition.source?.include
+  const extensions = source
+    ? globExtensions(source)
+    : []
   if (extensions.length > 0 && !extensions.includes('md'))
     throw new TypeError('Markdown files are the only supported collection source.')
   return definition
@@ -88,10 +96,17 @@ export function mergeCollectionSources(declared: ReadonlyArray<DeclaredCollectio
       const existing = merged.get(name)
       if (existing)
         throw new TypeError(`${file.configPath}:1:1 Collection "${name}" is already defined in ${existing.configPath}. Rename one collection.`)
-      merged.set(name, { name, rootDir, configPath: file.configPath, definition })
+      merged.set(name, {
+        name,
+        rootDir,
+        configPath: file.configPath,
+        definition,
+      })
     }
   }
-  return [...merged.values()]
+  return [
+    ...merged.values(),
+  ]
 }
 
 export const defineContentConfig = <const TCollections extends Record<string, CollectionDefinition>>(config: ContentConfig<TCollections>) => config

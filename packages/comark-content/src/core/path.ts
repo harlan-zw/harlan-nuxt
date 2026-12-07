@@ -16,5 +16,7 @@ export function contentPath(key: string, prefix = '') {
   if (last === 'index')
     parts.pop()
   const joined = posix.join('/', prefix, ...parts)
-  return joined === '/' ? '/' : joined.replace(/\/$/, '')
+  return joined === '/'
+    ? '/'
+    : joined.replace(/\/$/, '')
 }

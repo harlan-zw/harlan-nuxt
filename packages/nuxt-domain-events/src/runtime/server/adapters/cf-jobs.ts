@@ -109,7 +109,11 @@ export function createCfJobsEventQueueAdapter<
         id: publication.deliveryId,
         traceId: publication.envelope.eventId,
         defaultMaxAttempts: publication.tries ?? 3,
-        ...(publication.backoff === undefined ? {} : { backoff: [...publication.backoff] }),
+        ...(publication.backoff === undefined
+          ? {}
+          : {
+              backoff: [...publication.backoff],
+            }),
       })
       if (!result.ok || !result.value)
         throw adapterError('prepare-failed', 'Failed to prepare an event listener durable job', result.error)
@@ -198,6 +202,8 @@ function adapterError(stage: CfJobsEventAdapterError['stage'], message: string, 
   return Object.assign(new Error(message), {
     _tag: 'CfJobsEventAdapterError' as const,
     stage,
-    ...(cause === undefined ? {} : { cause }),
+    ...(cause === undefined
+      ? {}
+      : { cause }),
   })
 }

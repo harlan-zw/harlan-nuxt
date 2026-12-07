@@ -38,16 +38,22 @@ export function resolveWorkerAttribution(metadata: unknown): WorkerAttribution |
   const value = metadata as VersionMetadataLike
   if (typeof value.id !== 'string' || !value.id)
     return null
-  const tag = typeof value.tag === 'string' && value.tag ? value.tag : null
+  const tag = typeof value.tag === 'string' && value.tag
+    ? value.tag
+    : null
   return {
     tags: {
       worker_version: value.id,
-      ...(tag ? { worker_version_tag: tag } : {}),
+      ...(tag
+        ? { worker_version_tag: tag }
+        : {}),
     },
     context: {
       id: value.id,
       tag,
-      uploaded_at: typeof value.timestamp === 'string' ? value.timestamp : null,
+      uploaded_at: typeof value.timestamp === 'string'
+        ? value.timestamp
+        : null,
     },
   }
 }

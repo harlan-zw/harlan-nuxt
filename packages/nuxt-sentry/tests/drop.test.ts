@@ -25,15 +25,24 @@ describe('errorStatusCode', () => {
   })
 
   it('reads data.statusCode from a serialised Nuxt error', () => {
-    expect(errorStatusCode({ data: { statusCode: 401 } })).toBe(401)
+    expect(errorStatusCode({
+      data: { statusCode: 401 },
+    })).toBe(401)
   })
 
   it('reads response.status from an ofetch error', () => {
-    expect(errorStatusCode({ response: { status: 429 } })).toBe(429)
+    expect(errorStatusCode({
+      response: { status: 429 },
+    })).toBe(429)
   })
 
   it('walks the cause chain to find the status', () => {
-    expect(errorStatusCode({ message: 'wrapped', cause: { cause: { statusCode: 403 } } })).toBe(403)
+    expect(errorStatusCode({
+      message: 'wrapped',
+      cause: {
+        cause: { statusCode: 403 },
+      },
+    })).toBe(403)
   })
 
   it('returns undefined when no link carries a status', () => {
@@ -50,20 +59,31 @@ describe('errorStatusCode', () => {
 
 describe('matchesStatus', () => {
   it('matches a single status and an inclusive range', () => {
-    expect(matchesStatus(404, [{ from: 404, to: 404 }])).toBe(true)
-    expect(matchesStatus(499, [{ from: 400, to: 499 }])).toBe(true)
-    expect(matchesStatus(500, [{ from: 400, to: 499 }])).toBe(false)
+    expect(matchesStatus(404, [
+      { from: 404, to: 404 },
+    ])).toBe(true)
+    expect(matchesStatus(499, [
+      { from: 400, to: 499 },
+    ])).toBe(true)
+    expect(matchesStatus(500, [
+      { from: 400, to: 499 },
+    ])).toBe(false)
   })
 
   it('never matches when the error carries no status', () => {
-    expect(matchesStatus(undefined, [{ from: 100, to: 599 }])).toBe(false)
+    expect(matchesStatus(undefined, [
+      { from: 100, to: 599 },
+    ])).toBe(false)
   })
 })
 
 describe('isTransientError', () => {
   it('matches TimeoutError and AbortError by name, through the cause chain', () => {
     expect(isTransientError({ name: 'TimeoutError' })).toBe(true)
-    expect(isTransientError({ message: 'wrapped', cause: { name: 'AbortError' } })).toBe(true)
+    expect(isTransientError({
+      message: 'wrapped',
+      cause: { name: 'AbortError' },
+    })).toBe(true)
   })
 
   it('matches the abort message patterns', () => {
@@ -118,7 +138,11 @@ describe('decideReport, client defaults', () => {
 
   it('drops a stale chunk load by message', () => {
     const report: ErrorReport = {
-      exception: { values: [{ type: 'TypeError', value: 'Failed to fetch dynamically imported module: /_nuxt/x.js' }] },
+      exception: {
+        values: [
+          { type: 'TypeError', value: 'Failed to fetch dynamically imported module: /_nuxt/x.js' },
+        ],
+      },
     }
     expect(decideReport(report, undefined, client)).toEqual({ _tag: 'drop', rule: 'ignore-message' })
   })
@@ -131,11 +155,17 @@ describe('decideReport, client defaults', () => {
   it('drops a report whose every frame is a browser extension', () => {
     const report: ErrorReport = {
       exception: {
-        values: [{
-          type: 'TypeError',
-          value: 'x is not a function',
-          stacktrace: { frames: [{ filename: 'chrome-extension://abc/content.js' }] },
-        }],
+        values: [
+          {
+            type: 'TypeError',
+            value: 'x is not a function',
+            stacktrace: {
+              frames: [
+                { filename: 'chrome-extension://abc/content.js' },
+              ],
+            },
+          },
+        ],
       },
     }
     expect(decideReport(report, undefined, client)).toEqual({ _tag: 'drop', rule: 'deny-url' })
@@ -144,16 +174,18 @@ describe('decideReport, client defaults', () => {
   it('keeps a report with one site frame among extension frames', () => {
     const report: ErrorReport = {
       exception: {
-        values: [{
-          type: 'TypeError',
-          value: 'x is not a function',
-          stacktrace: {
-            frames: [
-              { filename: 'chrome-extension://abc/content.js' },
-              { filename: 'https://harlanzw.com/_nuxt/app.js' },
-            ],
+        values: [
+          {
+            type: 'TypeError',
+            value: 'x is not a function',
+            stacktrace: {
+              frames: [
+                { filename: 'chrome-extension://abc/content.js' },
+                { filename: 'https://harlanzw.com/_nuxt/app.js' },
+              ],
+            },
           },
-        }],
+        ],
       },
     }
     expect(decideReport(report, undefined, client)).toEqual({ _tag: 'send' })
@@ -161,7 +193,11 @@ describe('decideReport, client defaults', () => {
 
   it('keeps a genuine application error', () => {
     const report: ErrorReport = {
-      exception: { values: [{ type: 'TypeError', value: 'Cannot read properties of undefined (reading id)' }] },
+      exception: {
+        values: [
+          { type: 'TypeError', value: 'Cannot read properties of undefined (reading id)' },
+        ],
+      },
     }
     expect(decideReport(report, undefined, client)).toEqual({ _tag: 'send' })
   })
@@ -169,13 +205,19 @@ describe('decideReport, client defaults', () => {
 
 describe('decideReport, site rules', () => {
   it('drops a site declared message pattern', () => {
-    const site = policy('server', { ignoreErrors: [/^Failed to (?:fetch|read) https?:\/\/\S+$/] })
+    const site = policy('server', {
+      ignoreErrors: [/^Failed to (?:fetch|read) https?:\/\/\S+$/],
+    })
     const report: ErrorReport = { message: 'Failed to fetch https://npmjs.org/x' }
     expect(decideReport(report, undefined, site)).toEqual({ _tag: 'drop', rule: 'ignore-message' })
   })
 
   it('drops a site declared status range', () => {
-    const site = policy('server', { dropServerStatus: [[400, 499]] })
+    const site = policy('server', {
+      dropServerStatus: [
+        [400, 499],
+      ],
+    })
     expect(decideReport(emptyReport, { statusCode: 422 }, site)).toEqual({ _tag: 'drop', rule: 'status' })
   })
 
@@ -190,7 +232,10 @@ describe('decideReport, site rules', () => {
   })
 
   it('keeps only the site rules when browser noise is turned off', () => {
-    const site = policy('client', { browserNoise: false, ignoreErrors: ['zeroRuntime'] })
+    const site = policy('client', {
+      browserNoise: false,
+      ignoreErrors: ['zeroRuntime'],
+    })
     expect(decideReport({ message: 'ResizeObserver loop' }, undefined, site)).toEqual({ _tag: 'send' })
     expect(decideReport({ message: 'zeroRuntime is off' }, undefined, site)).toEqual({ _tag: 'drop', rule: 'ignore-message' })
   })
@@ -208,33 +253,48 @@ describe('decideReport, stackless message rule', () => {
   // site, and the message is not a "dynamically imported module" one.
   const manifestFetchFailure: ErrorReport = {
     exception: {
-      values: [{
-        type: 'TypeError',
-        value: 'Failed to fetch',
-        stacktrace: { frames: [] },
-      }],
+      values: [
+        {
+          type: 'TypeError',
+          value: 'Failed to fetch',
+          stacktrace: { frames: [] },
+        },
+      ],
     },
     breadcrumbs: [
-      { category: 'fetch', data: { url: '/_nuxt/builds/meta/abc123.json' } },
+      {
+        category: 'fetch',
+        data: { url: '/_nuxt/builds/meta/abc123.json' },
+      },
       { category: 'console', message: '[NUXT_E5002]' },
     ],
   }
 
   it('drops a stackless fetch failure', () => {
-    const site = policy('client', { dropStacklessErrors: [/^TypeError: Failed to fetch$/] })
+    const site = policy('client', {
+      dropStacklessErrors: [/^TypeError: Failed to fetch$/],
+    })
     expect(decideReport(manifestFetchFailure, undefined, site))
       .toEqual({ _tag: 'drop', rule: 'stackless-message' })
   })
 
   it('keeps the same message when the report names a site frame', () => {
-    const site = policy('client', { dropStacklessErrors: [/^TypeError: Failed to fetch$/] })
+    const site = policy('client', {
+      dropStacklessErrors: [/^TypeError: Failed to fetch$/],
+    })
     const withStack: ErrorReport = {
       exception: {
-        values: [{
-          type: 'TypeError',
-          value: 'Failed to fetch',
-          stacktrace: { frames: [{ filename: 'https://unlighthouse.dev/_nuxt/app.js' }] },
-        }],
+        values: [
+          {
+            type: 'TypeError',
+            value: 'Failed to fetch',
+            stacktrace: {
+              frames: [
+                { filename: 'https://unlighthouse.dev/_nuxt/app.js' },
+              ],
+            },
+          },
+        ],
       },
     }
     expect(decideReport(withStack, undefined, site)).toEqual({ _tag: 'send' })
@@ -250,7 +310,11 @@ describe('decideReport, breadcrumb message rule', () => {
   // is gone. The thrown error names the component, so only the breadcrumb says
   // the chunk was stale.
   const staleChunkBreadcrumb: ErrorReport = {
-    exception: { values: [{ type: 'Error', value: 'Cannot read properties of undefined (reading mount)' }] },
+    exception: {
+      values: [
+        { type: 'Error', value: 'Cannot read properties of undefined (reading mount)' },
+      ],
+    },
     breadcrumbs: [
       { category: 'navigation', message: '/pro/sites' },
       { category: 'console', message: 'Failed to fetch dynamically imported module: https://nuxtseo.com/_nuxt/D2f8a1.js' },
@@ -258,16 +322,26 @@ describe('decideReport, breadcrumb message rule', () => {
   }
 
   it('drops a report whose breadcrumb names a stale chunk', () => {
-    const site = policy('client', { dropBreadcrumbMessages: [/Failed to fetch dynamically imported module/] })
+    const site = policy('client', {
+      dropBreadcrumbMessages: [/Failed to fetch dynamically imported module/],
+    })
     expect(decideReport(staleChunkBreadcrumb, undefined, site))
       .toEqual({ _tag: 'drop', rule: 'breadcrumb-message' })
   })
 
   it('keeps the report when no breadcrumb matches', () => {
-    const site = policy('client', { dropBreadcrumbMessages: [/Failed to fetch dynamically imported module/] })
+    const site = policy('client', {
+      dropBreadcrumbMessages: [/Failed to fetch dynamically imported module/],
+    })
     const report: ErrorReport = {
-      exception: { values: [{ type: 'Error', value: 'boom' }] },
-      breadcrumbs: [{ category: 'navigation', message: '/pro/sites' }],
+      exception: {
+        values: [
+          { type: 'Error', value: 'boom' },
+        ],
+      },
+      breadcrumbs: [
+        { category: 'navigation', message: '/pro/sites' },
+      ],
     }
     expect(decideReport(report, undefined, site)).toEqual({ _tag: 'send' })
   })
@@ -277,7 +351,9 @@ describe('decideReport, breadcrumb message rule', () => {
   })
 
   it('tolerates a report whose breadcrumbs Sentry set to null', () => {
-    const site = policy('client', { dropBreadcrumbMessages: ['stale'] })
+    const site = policy('client', {
+      dropBreadcrumbMessages: ['stale'],
+    })
     expect(decideReport({ message: 'boom', breadcrumbs: null }, undefined, site)).toEqual({ _tag: 'send' })
   })
 })

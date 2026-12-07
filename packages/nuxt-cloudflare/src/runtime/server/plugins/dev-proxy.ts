@@ -19,8 +19,12 @@ interface DevProxyOptions {
 function mergeConfig(primary: unknown, fallback: unknown): unknown {
   if (primary === undefined || primary === null)
     return fallback
-  if (Array.isArray(primary) && Array.isArray(fallback))
-    return [...primary, ...fallback]
+  if (Array.isArray(primary) && Array.isArray(fallback)) {
+    return [
+      ...primary,
+      ...fallback,
+    ]
+  }
   if (typeof primary !== 'object' || Array.isArray(primary) || !fallback || typeof fallback !== 'object' || Array.isArray(fallback))
     return primary
   const merged = { ...primary } as Record<string, unknown>
@@ -34,10 +38,14 @@ export async function createDevProxy({ rootDir, wrangler, ...options }: DevProxy
   const requireFromProject = createRequire(`${rootDir}/package.json`)
   const { getPlatformProxy } = requireFromProject('wrangler') as typeof Wrangler
   let proxy: Wrangler.PlatformProxy
-  const authored = wrangler && options.configPath ? readWranglerConfigFile(options.configPath) : undefined
+  const authored = wrangler && options.configPath
+    ? readWranglerConfigFile(options.configPath)
+    : undefined
   if (wrangler && (!authored || authored._tag === 'loaded')) {
     // Keep relative paths and local variable files relative to the authored config.
-    const configPath = join(options.configPath ? dirname(options.configPath) : rootDir, `.nuxt-cloudflare-${randomUUID()}.json`)
+    const configPath = join(options.configPath
+      ? dirname(options.configPath)
+      : rootDir, `.nuxt-cloudflare-${randomUUID()}.json`)
     await writeFile(configPath, JSON.stringify(mergeConfig(wrangler, authored?.config ?? {})), { flag: 'wx', mode: 0o600 })
     try {
       proxy = await getPlatformProxy({ ...options, configPath, remoteBindings: false })

@@ -19,7 +19,13 @@ function queryFor(kind: 'connection' | 'timeout' | 'http500' | 'empty500' | 'htt
       throw new DOMException('The operation timed out', 'TimeoutError')
     if (kind === 'empty500')
       return new Response(null, { status: 500 })
-    return Response.json({ value: 42 }, { status: kind === 'http500' ? 500 : kind === 'http401' ? 401 : 200 })
+    return Response.json({ value: 42 }, {
+      status: kind === 'http500'
+        ? 500
+        : kind === 'http401'
+          ? 401
+          : 200,
+    })
   })
   const requestFetch = $fetch.create({ retry: 0 }, { fetch: transport })
   const scope = effectScope()
@@ -28,7 +34,9 @@ function queryFor(kind: 'connection' | 'timeout' | 'http500' | 'empty500' | 'htt
   const query = scope.run(() => useNuxtRpcQuery(defineNuxtRpcQuery({
     key: `rpc-network:${kind}`,
     path: `/api/controlled-${kind}`,
-    response: z.object({ value: z.string() }),
+    response: z.object({
+      value: z.string(),
+    }),
     responseValidation: 'strict',
   }), {
     $fetch: requestFetch,
@@ -71,7 +79,12 @@ it('keeps strict response validation through the same native workflow', async ()
   const { query, errors } = queryFor('validation')
   await query.refresh()
   await vi.waitFor(() => expect(errors).toHaveLength(1))
-  expect(query.error.value).toMatchObject({ type: 'response-validation', issues: [expect.objectContaining({ path: 'value' })] })
+  expect(query.error.value).toMatchObject({
+    type: 'response-validation',
+    issues: [
+      expect.objectContaining({ path: 'value' }),
+    ],
+  })
 })
 
 it('clears an expected aborted read without reporting a server failure', async () => {
@@ -87,8 +100,15 @@ it('clears an expected aborted read without reporting a server failure', async (
   const query = scope.run(() => useNuxtRpcQuery(defineNuxtRpcQuery({
     key: 'rpc-network:expected-abort',
     path: '/api/controlled-abort',
-    response: z.object({ value: z.string() }),
-  }), { $fetch: requestFetch, immediate: false, refetchOnMount: false, onError }))!
+    response: z.object({
+      value: z.string(),
+    }),
+  }), {
+    $fetch: requestFetch,
+    immediate: false,
+    refetchOnMount: false,
+    onError,
+  }))!
   const reading = query.refresh()
   await vi.waitFor(() => expect(transport).toHaveBeenCalledOnce())
   query.clear()

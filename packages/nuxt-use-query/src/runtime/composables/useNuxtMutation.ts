@@ -101,7 +101,9 @@ export function useNuxtMutation<TArgs = void, TResult = unknown, TContext = unkn
     args: TArgs,
     context: TContext | undefined,
   ): Promise<{ outcome: MutationResult<TResult>, hookError: unknown }> {
-    error.value = outcome._tag === 'err' ? outcome.error : null
+    error.value = outcome._tag === 'err'
+      ? outcome.error
+      : null
     pendingCount = Math.max(0, pendingCount - 1)
     pending.value = pendingCount > 0
     const hookError = outcome._tag === 'ok'
@@ -185,5 +187,11 @@ export function useNuxtMutation<TArgs = void, TResult = unknown, TContext = unkn
     return outcome
   }
 
-  return { mutate, mutateSafe, pending, isPending: pending, error }
+  return {
+    mutate,
+    mutateSafe,
+    pending,
+    isPending: pending,
+    error,
+  }
 }

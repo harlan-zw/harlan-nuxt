@@ -4,7 +4,9 @@ const addWideEventFields = vi.fn()
 const hooks: Record<string, (event: unknown) => void> = {}
 
 vi.mock('@harlan-zw/nuxt-wide-events/server', () => ({ addWideEventFields }))
-vi.mock('@sentry/cloudflare', () => ({ getTraceData: () => ({ 'sentry-trace': 'abc-def-1' }) }))
+vi.mock('@sentry/cloudflare', () => ({
+  getTraceData: () => ({ 'sentry-trace': 'abc-def-1' }),
+}))
 vi.mock('nitropack/runtime', () => ({
   defineNitroPlugin: (plugin: (app: unknown) => void) => plugin,
 }))
@@ -20,7 +22,9 @@ describe('wide events correlation plugin', () => {
     const hook = (name: string, handler: (event: unknown) => void): void => {
       hooks[name] = handler
     }
-    plugin({ hooks: { hook } } as never)
+    plugin({
+      hooks: { hook },
+    } as never)
 
     const event = { path: '/api/thing' }
     hooks.request!(event)

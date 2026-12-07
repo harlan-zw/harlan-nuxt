@@ -48,8 +48,12 @@ interface WranglerJsonConfig {
 
 function parseJsoncQueues(parsed: WranglerJsonConfig): { producers: WranglerQueueProducer[], consumers: WranglerQueueConsumer[] } {
   const queues = parsed.queues ?? {}
-  const producers = Array.isArray(queues.producers) ? queues.producers : []
-  const consumers = Array.isArray(queues.consumers) ? queues.consumers : []
+  const producers = Array.isArray(queues.producers)
+    ? queues.producers
+    : []
+  const consumers = Array.isArray(queues.consumers)
+    ? queues.consumers
+    : []
   return {
     producers: producers
       .filter((p): p is { binding: string, queue: string } => !!p && typeof p === 'object' && typeof (p as { binding?: unknown }).binding === 'string' && typeof (p as { queue?: unknown }).queue === 'string')
@@ -57,7 +61,9 @@ function parseJsoncQueues(parsed: WranglerJsonConfig): { producers: WranglerQueu
     consumers: consumers
       .filter((c): c is Record<string, unknown> => !!c && typeof c === 'object')
       .map((c) => {
-        const out: WranglerQueueConsumer = { queue: String(c.queue ?? '') }
+        const out: WranglerQueueConsumer = {
+          queue: String(c.queue ?? ''),
+        }
         for (const [k, v] of Object.entries(c)) {
           if (k === 'queue') {
             continue
@@ -78,28 +84,44 @@ function parseJsoncCrons(parsed: WranglerJsonConfig): string[] | undefined {
 }
 
 function parseJsoncD1Databases(parsed: WranglerJsonConfig): WranglerD1Database[] {
-  const list = Array.isArray(parsed.d1_databases) ? parsed.d1_databases : []
+  const list = Array.isArray(parsed.d1_databases)
+    ? parsed.d1_databases
+    : []
   return list
     .filter((d): d is Record<string, unknown> => !!d && typeof d === 'object' && typeof (d as { binding?: unknown }).binding === 'string')
     .map(d => ({
       binding: String(d.binding),
-      databaseName: typeof d.database_name === 'string' ? d.database_name : undefined,
-      databaseId: typeof d.database_id === 'string' ? d.database_id : undefined,
+      databaseName: typeof d.database_name === 'string'
+        ? d.database_name
+        : undefined,
+      databaseId: typeof d.database_id === 'string'
+        ? d.database_id
+        : undefined,
     }))
 }
 
 export function parseWranglerConfig(path: string): WranglerConfig {
   const loaded = readWranglerConfigFile(path)
   if (loaded._tag !== 'loaded') {
-    const format = path.endsWith('.json') || path.endsWith('.jsonc') ? 'JSON ' : ''
-    const reason = loaded._tag === 'missing' ? 'file does not exist' : loaded.reason
+    const format = path.endsWith('.json') || path.endsWith('.jsonc')
+      ? 'JSON '
+      : ''
+    const reason = loaded._tag === 'missing'
+      ? 'file does not exist'
+      : loaded.reason
     throw new SyntaxError(`Invalid Wrangler ${format}config "${path}": ${reason}`)
   }
   const json = loaded.config as WranglerConfigInput & WranglerJsonConfig
   const parsed = parseJsoncQueues(json)
   const crons = parseJsoncCrons(json)
   const d1Databases = parseJsoncD1Databases(json)
-  return { path, producers: parsed.producers, consumers: parsed.consumers, crons, d1Databases }
+  return {
+    path,
+    producers: parsed.producers,
+    consumers: parsed.consumers,
+    crons,
+    d1Databases,
+  }
 }
 
 export interface CronCrossCheckResult {
@@ -115,8 +137,12 @@ export interface CronCrossCheckResult {
  * stops scheduled tasks from firing on deploy.
  */
 export function crossCheckCrons(wranglerCrons: readonly string[] | undefined, derived: readonly string[]): CronCrossCheckResult {
-  if (!wranglerCrons)
-    return { missing: [...derived], extra: [] }
+  if (!wranglerCrons) {
+    return {
+      missing: [...derived],
+      extra: [],
+    }
+  }
   const have = new Set(wranglerCrons)
   const need = new Set(derived)
   return {
@@ -185,7 +211,9 @@ export function crossCheckWrangler(
     }
 
     if (exp.hasConsumer !== false) {
-      const effectiveQueueName = producer && !exp.explicitQueueName ? producer.queue : exp.cfQueueName
+      const effectiveQueueName = producer && !exp.explicitQueueName
+        ? producer.queue
+        : exp.cfQueueName
       const consumer = consumersByQueue.get(effectiveQueueName)
       if (!consumer) {
         issues.push({
@@ -235,12 +263,19 @@ export function renderSuggestedWranglerToml(expectations: readonly ModuleQueueEx
 export function buildQueueExpectations(queues: ModuleOptions['queues'] | undefined): ModuleQueueExpectation[] {
   const expectations: ModuleQueueExpectation[] = []
   for (const [logical, config] of Object.entries(queues ?? {})) {
-    const binding = typeof config === 'string' ? config : config?.binding
+    const binding = typeof config === 'string'
+      ? config
+      : config?.binding
     if (!binding)
       continue
     const explicitQueueName = typeof config === 'object' && !!config?.queueName
     const cfQueueName = explicitQueueName ? (config as { queueName: string }).queueName : logical
-    expectations.push({ logical, binding, cfQueueName, explicitQueueName })
+    expectations.push({
+      logical,
+      binding,
+      cfQueueName,
+      explicitQueueName,
+    })
   }
   return expectations
 }
@@ -309,8 +344,12 @@ export function mergeWranglerSources(
     consumers.set(consumerKey(c), c)
   return {
     path: fileWrangler?.path ?? `${fallbackPath} (nitro.cloudflare.deploy.configuration)`,
-    producers: [...producers.values()],
-    consumers: [...consumers.values()],
+    producers: [
+      ...producers.values(),
+    ],
+    consumers: [
+      ...consumers.values(),
+    ],
   }
 }
 
@@ -364,7 +403,9 @@ export function enrichQueuesWithConsumerConfig(
       out[logical] = config
       continue
     }
-    const opts: QueueBindingOptions = typeof config === 'string' ? { binding: config } : { ...config }
+    const opts: QueueBindingOptions = typeof config === 'string'
+      ? { binding: config }
+      : { ...config }
     opts.maxConcurrency ??= consumer.maxConcurrency
     opts.maxBatchSize ??= consumer.maxBatchSize
     out[logical] = opts
@@ -381,5 +422,10 @@ export function reconcileQueues(input: ReconcileQueuesInput): ReconcileQueuesRes
     input.fallbackPath,
   )
   const issues = crossCheckWrangler(merged, expectations)
-  return { expectations, suggestedToml, merged, issues }
+  return {
+    expectations,
+    suggestedToml,
+    merged,
+    issues,
+  }
 }

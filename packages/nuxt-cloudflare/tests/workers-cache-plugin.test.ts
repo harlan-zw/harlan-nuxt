@@ -2,7 +2,14 @@ import type { HeaderEvent } from '../src/runtime/server/plugins/headers'
 import { describe, expect, it, vi } from 'vitest'
 
 function createEvent(req: Request) {
-  return { req, res: { headers: new Headers(), status: 200 }, path: new URL(req.url).pathname }
+  return {
+    req,
+    res: {
+      headers: new Headers(),
+      status: 200,
+    },
+    path: new URL(req.url).pathname,
+  }
 }
 
 type Hook = (event: HeaderEvent, response?: { body: unknown }) => void | Promise<void>
@@ -57,13 +64,15 @@ async function runPlugin(options: {
   }
 }
 
-const skew = [{
-  v: 1,
-  by: 'nuxt-skew-protection',
-  documentTtlCeilingSeconds: 2_592_000,
-  basis: 'retention-days',
-  assetRecovery: true,
-}]
+const skew = [
+  {
+    v: 1,
+    by: 'nuxt-skew-protection',
+    documentTtlCeilingSeconds: 2_592_000,
+    basis: 'retention-days',
+    assetRecovery: true,
+  },
+]
 
 describe('the floor must not overrule the app', () => {
   // The whole point of the change. Cloudflare reads
@@ -137,7 +146,9 @@ describe('responses that are not documents', () => {
     vi.resetModules()
     vi.doMock('nitropack/runtime', () => ({
       defineNitroPlugin: (fn: (app: unknown) => void) => fn,
-      useRuntimeConfig: () => ({ nuxtCloudflare: { htmlCacheMode: 'auto' } }),
+      useRuntimeConfig: () => ({
+        nuxtCloudflare: { htmlCacheMode: 'auto' },
+      }),
     }))
     const plugin = (await import('../src/runtime/server/plugins/workers-cache')).default as unknown as
       (app: { hooks: { hook: (name: string, fn: Hook) => void } }) => void
@@ -164,7 +175,9 @@ describe('responses that are not documents', () => {
     vi.resetModules()
     vi.doMock('nitropack/runtime', () => ({
       defineNitroPlugin: (fn: (app: unknown) => void) => fn,
-      useRuntimeConfig: () => ({ nuxtCloudflare: { htmlCacheMode: 'app' } }),
+      useRuntimeConfig: () => ({
+        nuxtCloudflare: { htmlCacheMode: 'app' },
+      }),
     }))
     const plugin = (await import('../src/runtime/server/plugins/workers-cache')).default as unknown as
       (app: { hooks: { hook: (name: string, fn: Hook) => void } }) => void
@@ -201,7 +214,9 @@ describe('responses that are not documents', () => {
       vi.resetModules()
       vi.doMock('nitropack/runtime', () => ({
         defineNitroPlugin: (fn: (app: unknown) => void) => fn,
-        useRuntimeConfig: () => ({ nuxtCloudflare: { htmlCacheMode: 'app' } }),
+        useRuntimeConfig: () => ({
+          nuxtCloudflare: { htmlCacheMode: 'app' },
+        }),
       }))
       const plugin = (await import('../src/runtime/server/plugins/workers-cache')).default as unknown as
         (app: { hooks: { hook: (name: string, fn: Hook) => void } }) => void
@@ -234,7 +249,9 @@ describe('responses that are not documents', () => {
     vi.resetModules()
     vi.doMock('nitropack/runtime', () => ({
       defineNitroPlugin: (fn: (app: unknown) => void) => fn,
-      useRuntimeConfig: () => ({ nuxtCloudflare: { htmlCacheMode: 'app' } }),
+      useRuntimeConfig: () => ({
+        nuxtCloudflare: { htmlCacheMode: 'app' },
+      }),
     }))
     const plugin = (await import('../src/runtime/server/plugins/workers-cache')).default as unknown as
       (app: { hooks: { hook: (name: string, fn: Hook) => void } }) => void
@@ -266,7 +283,9 @@ describe('responses that are not documents', () => {
       vi.resetModules()
       vi.doMock('nitropack/runtime', () => ({
         defineNitroPlugin: (fn: (app: unknown) => void) => fn,
-        useRuntimeConfig: () => ({ nuxtCloudflare: { htmlCacheMode: 'app' } }),
+        useRuntimeConfig: () => ({
+          nuxtCloudflare: { htmlCacheMode: 'app' },
+        }),
       }))
       const plugin = (await import('../src/runtime/server/plugins/workers-cache')).default as unknown as
         (app: { hooks: { hook: (name: string, fn: Hook) => void } }) => void
@@ -304,7 +323,9 @@ describe('error hook safety', () => {
     vi.resetModules()
     vi.doMock('nitropack/runtime', () => ({
       defineNitroPlugin: (fn: (app: unknown) => void) => fn,
-      useRuntimeConfig: () => ({ nuxtCloudflare: { htmlCacheMode: 'app' } }),
+      useRuntimeConfig: () => ({
+        nuxtCloudflare: { htmlCacheMode: 'app' },
+      }),
     }))
     const plugin = (await import('../src/runtime/server/plugins/workers-cache')).default as unknown as
       (app: { hooks: { hook: (name: string, fn: ErrorHook) => void } }) => void
@@ -335,7 +356,10 @@ describe('error hook safety', () => {
       path: '/pro',
     }
 
-    onError(new Error('Admin access required'), { event, tags: ['request'] })
+    onError(new Error('Admin access required'), {
+      event,
+      tags: ['request'],
+    })
 
     expect(event.res.headers.get('cache-control')).toBe('private, no-store')
     expect(event.res.headers.get('cloudflare-cdn-cache-control')).toBe('no-store')
@@ -347,7 +371,10 @@ describe('error hook safety', () => {
 
   it('ignores non-fatal cache and post-send response error tags', async () => {
     const onError = await loadErrorHook()
-    for (const tags of [['cache'], ['request', 'response']]) {
+    for (const tags of [
+      ['cache'],
+      ['request', 'response'],
+    ]) {
       const headers = new Map<string, string>([
         ['cache-control', 'public, s-maxage=300'],
         ['cloudflare-cdn-cache-control', 'public, max-age=3600'],
@@ -390,7 +417,10 @@ describe('error hook safety', () => {
       },
     }
 
-    expect(() => onError(new Error('late error'), { event, tags: ['request'] })).not.toThrow()
+    expect(() => onError(new Error('late error'), {
+      event,
+      tags: ['request'],
+    })).not.toThrow()
     expect(setHeader).not.toHaveBeenCalled()
   })
 })

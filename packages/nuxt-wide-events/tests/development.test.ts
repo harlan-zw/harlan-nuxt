@@ -185,8 +185,14 @@ describe('writeDevelopmentWideEvent', () => {
   it('colors error output when stderr is a TTY even if stdout is not', () => {
     vi.stubGlobal('process', {
       env: {},
-      stdout: { isTTY: false, write: () => true },
-      stderr: { isTTY: true, write: () => true },
+      stdout: {
+        isTTY: false,
+        write: () => true,
+      },
+      stderr: {
+        isTTY: true,
+        write: () => true,
+      },
     })
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
 
@@ -215,8 +221,14 @@ describe('writeDevelopmentWideEvent', () => {
   it('keeps error output plain when stderr is not a TTY', () => {
     vi.stubGlobal('process', {
       env: {},
-      stdout: { isTTY: false, write: () => true },
-      stderr: { isTTY: false, write: () => true },
+      stdout: {
+        isTTY: false,
+        write: () => true,
+      },
+      stderr: {
+        isTTY: false,
+        write: () => true,
+      },
     })
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
 

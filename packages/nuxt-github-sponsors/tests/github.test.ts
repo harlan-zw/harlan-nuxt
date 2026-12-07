@@ -20,22 +20,37 @@ function sponsorNode(login: string, amount = 25, privacyLevel = 'PUBLIC', websit
 
 function githubResponse(nodes: unknown[], hasNextPage = false, endCursor: string | null = null) {
   return new Response(JSON.stringify({
-    data: { user: { sponsorshipsAsMaintainer: { nodes, pageInfo: { endCursor, hasNextPage } } } },
-  }), { headers: { 'content-type': 'application/json' } })
+    data: {
+      user: {
+        sponsorshipsAsMaintainer: {
+          nodes,
+          pageInfo: { endCursor, hasNextPage },
+        },
+      },
+    },
+  }), {
+    headers: { 'content-type': 'application/json' },
+  })
 }
 
 describe('github sponsors', () => {
   it('fetches typed sponsors and follows pagination', async () => {
     const responses = [
-      githubResponse([sponsorNode('first')], true, 'next-page'),
-      githubResponse([sponsorNode('second', 25, 'PUBLIC', null)]),
+      githubResponse([
+        sponsorNode('first'),
+      ], true, 'next-page'),
+      githubResponse([
+        sponsorNode('second', 25, 'PUBLIC', null),
+      ]),
     ]
     const fetchMock = vi.fn(async () => responses.shift()!) as unknown as typeof fetch
     const result = await fetchGitHubSponsorFeed({
       token: 'secret',
       login: 'harlan-zw',
       fetch: fetchMock,
-      tiers: [{ key: 'supporter', minimumMonthlyDollars: 25 }],
+      tiers: [
+        { key: 'supporter', minimumMonthlyDollars: 25 },
+      ],
     })
     expect(result._tag).toBe('available')
     if (result._tag === 'available') {
@@ -47,9 +62,19 @@ describe('github sponsors', () => {
 
   it('returns tagged HTTP failures', async () => {
     const fetchMock = vi.fn(async () => new Response('rate limited', { status: 429 })) as unknown as typeof fetch
-    await expect(fetchGitHubSponsorFeed({ token: 'secret', login: 'harlan-zw', fetch: fetchMock, tiers: [] }))
+    await expect(fetchGitHubSponsorFeed({
+      token: 'secret',
+      login: 'harlan-zw',
+      fetch: fetchMock,
+      tiers: [],
+    }))
       .resolves
-      .toEqual({ _tag: 'unavailable', reason: 'upstream-error', errorTag: 'HttpError', errorMessage: expect.stringContaining('429') })
+      .toEqual({
+        _tag: 'unavailable',
+        reason: 'upstream-error',
+        errorTag: 'HttpError',
+        errorMessage: expect.stringContaining('429'),
+      })
   })
 
   it('filters private sponsors, projects a minimal DTO, and assigns exact tier thresholds', async () => {
@@ -68,7 +93,9 @@ describe('github sponsors', () => {
         { key: 'partner', minimumMonthlyDollars: 50 },
         { key: 'supporter', minimumMonthlyDollars: 25 },
       ],
-      overrides: { partner: { name: 'Partner Inc.' } },
+      overrides: {
+        partner: { name: 'Partner Inc.' },
+      },
     })
     expect(result._tag).toBe('available')
     if (result._tag !== 'available')
@@ -99,8 +126,15 @@ describe('github sponsors', () => {
     const unsafe = sponsorNode('unsafe')
     unsafe.sponsorEntity.websiteUrl = 'javascript:alert(1)'
     const fetchMock = vi.fn(async () => githubResponse([unsafe])) as unknown as typeof fetch
-    const result = await fetchGitHubSponsorFeed({ token: 'secret', login: 'harlan-zw', fetch: fetchMock, tiers: [] })
-    expect(result._tag === 'available' ? result.collection.sponsors[0]?.websiteUrl : 'unavailable').toBeNull()
+    const result = await fetchGitHubSponsorFeed({
+      token: 'secret',
+      login: 'harlan-zw',
+      fetch: fetchMock,
+      tiers: [],
+    })
+    expect(result._tag === 'available'
+      ? result.collection.sponsors[0]?.websiteUrl
+      : 'unavailable').toBeNull()
   })
 })
 
@@ -109,11 +143,27 @@ describe('upstream error reporting', () => {
     // GitHub answers a permission failure with a well formed envelope that carries
     // `errors`, so the schema passes and the GraphQL branch is what decides.
     const body = JSON.stringify({
-      data: { user: { sponsorshipsAsMaintainer: { nodes: [], pageInfo: { endCursor: null, hasNextPage: false } } } },
-      errors: [{ message: 'Resource not accessible by personal access token' }],
+      data: {
+        user: {
+          sponsorshipsAsMaintainer: {
+            nodes: [],
+            pageInfo: { endCursor: null, hasNextPage: false },
+          },
+        },
+      },
+      errors: [
+        { message: 'Resource not accessible by personal access token' },
+      ],
     })
-    const fetchMock = vi.fn(async () => new Response(body, { headers: { 'content-type': 'application/json' } })) as unknown as typeof fetch
-    const result = await fetchGitHubSponsorFeed({ token: 'secret', login: 'harlan-zw', fetch: fetchMock, tiers: [] })
+    const fetchMock = vi.fn(async () => new Response(body, {
+      headers: { 'content-type': 'application/json' },
+    })) as unknown as typeof fetch
+    const result = await fetchGitHubSponsorFeed({
+      token: 'secret',
+      login: 'harlan-zw',
+      fetch: fetchMock,
+      tiers: [],
+    })
 
     expect(result).toMatchObject({
       errorMessage: 'Resource not accessible by personal access token',

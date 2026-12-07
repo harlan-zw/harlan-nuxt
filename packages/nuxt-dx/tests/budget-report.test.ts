@@ -52,7 +52,9 @@ const verdict: BudgetVerdict = {
     exclusiveBytes: 81_920,
     exclusiveCount: 1,
     totalBytes: 82_944,
-    heaviestDependencies: [{ id: '/app/node_modules/chart/index.mjs', bytes: 81_920 }],
+    heaviestDependencies: [
+      { id: '/app/node_modules/chart/index.mjs', bytes: 81_920 },
+    ],
   },
 }
 
@@ -70,7 +72,9 @@ describe('formatBudgetReport', () => {
   })
 
   it('shows the Nuxt module that registered an entry', () => {
-    const lines = report([{ ...verdict, owner: '@nuxtjs/robots' }])
+    const lines = report([
+      { ...verdict, owner: '@nuxtjs/robots' },
+    ])
     expect(lines).toContain('plugins/analytics.ts  Nuxt module: @nuxtjs/robots')
   })
 
@@ -85,11 +89,15 @@ describe('formatBudgetReport', () => {
   })
 
   it('leads with the plugin name but keeps the file visible', () => {
-    expect(report([{ ...verdict, name: 'analytics' }])).toContain('analytics  plugins/analytics.ts')
+    expect(report([
+      { ...verdict, name: 'analytics' },
+    ])).toContain('analytics  plugins/analytics.ts')
   })
 
   it('suggests an override keyed by name, rounded up past the current size', () => {
-    expect(report([{ ...verdict, name: 'analytics' }])).toContain('nuxtDx.sizeBudget.overridesKb = { \'analytics\': 81 }')
+    expect(report([
+      { ...verdict, name: 'analytics' },
+    ])).toContain('nuxtDx.sizeBudget.overridesKb = { \'analytics\': 81 }')
   })
 
   it('falls back to a path key when the plugin is unnamed', () => {
@@ -97,7 +105,10 @@ describe('formatBudgetReport', () => {
   })
 
   it('lists every offender in one override snippet', () => {
-    expect(report([{ ...verdict, name: 'analytics' }, { ...verdict, name: 'tracker' }]))
+    expect(report([
+      { ...verdict, name: 'analytics' },
+      { ...verdict, name: 'tracker' },
+    ]))
       .toContain('{ \'analytics\': 81, \'tracker\': 81 }')
   })
 

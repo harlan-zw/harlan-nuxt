@@ -215,7 +215,9 @@ export function classifyD1RetryError(error: unknown): D1RetryErrorKind {
       messages.push(current.message)
     else if ('message' in current && typeof current.message === 'string')
       messages.push(current.message)
-    current = 'cause' in current ? current.cause : undefined
+    current = 'cause' in current
+      ? current.cause
+      : undefined
   }
   if (messages.some((message) => {
     const normalized = message.toLowerCase()
@@ -319,8 +321,15 @@ function d1StatementKeyword(sql: string): string | undefined {
       depth = Math.max(0, depth - 1)
       continue
     }
-    if (depth === 0 && ['select', 'insert', 'update', 'delete', 'replace'].includes(token))
+    if (depth === 0 && [
+      'select',
+      'insert',
+      'update',
+      'delete',
+      'replace',
+    ].includes(token)) {
       return token
+    }
   }
 }
 
@@ -333,12 +342,16 @@ type D1StatementResolver = (session: D1SessionLike) => D1StatementLike
 
 function resolveD1Statement(statement: D1StatementLike): D1StatementResolver {
   const resolver = (statement as unknown as Record<symbol, unknown>)[D1_STATEMENT_RESOLVER]
-  return typeof resolver === 'function' ? resolver as D1StatementResolver : () => statement
+  return typeof resolver === 'function'
+    ? resolver as D1StatementResolver
+    : () => statement
 }
 
 function getD1StatementSql(statement: D1StatementLike): string | undefined {
   const sql = (statement as unknown as Record<symbol, unknown>)[D1_STATEMENT_SQL]
-  return typeof sql === 'string' ? sql : undefined
+  return typeof sql === 'string'
+    ? sql
+    : undefined
 }
 
 export function withD1ResetRecovery<Session extends D1SessionLike>(
@@ -402,7 +415,12 @@ export function withD1ResetRecovery<Session extends D1SessionLike>(
 
       if (options.stats)
         recordD1Recovery(options.stats, { _tag: 'retrying' })
-      options.onRecovery?.({ _tag: 'retrying', attempt, failure, sql })
+      options.onRecovery?.({
+        _tag: 'retrying',
+        attempt,
+        failure,
+        sql,
+      })
       await sleep(retryDelay(attempt, random))
     }
   }

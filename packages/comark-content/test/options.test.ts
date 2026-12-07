@@ -6,8 +6,18 @@ import { isMarkdownWatchEvent } from '../src/core/source'
 describe('configuration boundary', () => {
   it('finds unprefixed content component directories in layer priority order', () => {
     expect(contentComponentDirectories([
-      { config: { srcDir: '/site', dir: { app: 'app' } } },
-      { config: { srcDir: '/layer', dir: { app: 'application' } } },
+      {
+        config: {
+          srcDir: '/site',
+          dir: { app: 'app' },
+        },
+      },
+      {
+        config: {
+          srcDir: '/layer',
+          dir: { app: 'application' },
+        },
+      },
     ])).toEqual([
       '/layer/application/components/content',
       '/layer/components/content',
@@ -18,7 +28,12 @@ describe('configuration boundary', () => {
 
   it('selects only components used by the ingested AST', () => {
     const selected = selectContentComponents(
-      new Set(['a', 'card', 'lazy-chart-streaming-comparison', 'span']),
+      new Set([
+        'a',
+        'card',
+        'lazy-chart-streaming-comparison',
+        'span',
+      ]),
       [
         { pascalName: 'ProseA', filePath: '/ui/runtime/components/prose/A.vue' },
         { pascalName: 'Card', filePath: '/ui/runtime/components/Card.vue' },
@@ -70,7 +85,10 @@ describe('configuration boundary', () => {
 
   it('accepts a glob that lists Markdown among its extensions', () => {
     expect(() => defineCollection({ type: 'page', source: '**/*.{md,yml}' })).not.toThrow()
-    expect(() => defineCollection({ type: 'page', source: { include: '3.docs/**/*.{md,yml}' } })).not.toThrow()
+    expect(() => defineCollection({
+      type: 'page',
+      source: { include: '3.docs/**/*.{md,yml}' },
+    })).not.toThrow()
     expect(() => defineCollection({ type: 'page', source: '**/*.md' })).not.toThrow()
     expect(() => defineCollection({ type: 'page', source: '**/*' })).not.toThrow()
     expect(() => defineCollection({ type: 'page', source: '**/*.{json,yml}' })).toThrow('Markdown files are the only supported collection source')
@@ -79,15 +97,35 @@ describe('configuration boundary', () => {
 
   it('reports a collection name that two content configurations define', () => {
     expect(() => mergeCollectionSources([
-      { configPath: '/site/content.config.ts', collections: { docs: defineCollection({ type: 'page' }) } },
-      { configPath: '/layer/content.config.ts', collections: { docs: defineCollection({ type: 'page' }) } },
+      {
+        configPath: '/site/content.config.ts',
+        collections: {
+          docs: defineCollection({ type: 'page' }),
+        },
+      },
+      {
+        configPath: '/layer/content.config.ts',
+        collections: {
+          docs: defineCollection({ type: 'page' }),
+        },
+      },
     ])).toThrow('/layer/content.config.ts:1:1 Collection "docs" is already defined in /site/content.config.ts')
   })
 
   it('keeps every uniquely named collection with its configuration directory', () => {
     expect(mergeCollectionSources([
-      { configPath: '/site/content.config.ts', collections: { docs: defineCollection({ type: 'page' }) } },
-      { configPath: '/layer/content.config.ts', collections: { blog: defineCollection({ type: 'page' }) } },
+      {
+        configPath: '/site/content.config.ts',
+        collections: {
+          docs: defineCollection({ type: 'page' }),
+        },
+      },
+      {
+        configPath: '/layer/content.config.ts',
+        collections: {
+          blog: defineCollection({ type: 'page' }),
+        },
+      },
     ]).map(collection => [collection.name, collection.rootDir])).toEqual([
       ['docs', '/site'],
       ['blog', '/layer'],
@@ -103,17 +141,27 @@ describe('configuration boundary', () => {
   })
 
   it('reports database configuration as unsupported at its source', () => {
-    expect(() => assertSupportedOptions({ database: { type: 'd1' } }, '/site/nuxt.config.ts')).toThrow('/site/nuxt.config.ts:1:1')
+    expect(() => assertSupportedOptions({
+      database: { type: 'd1' },
+    }, '/site/nuxt.config.ts')).toThrow('/site/nuxt.config.ts:1:1')
   })
 
   it('requires nuxt-cloudflare when Content runs on Cloudflare', () => {
     expect(() => assertCloudflareCacheModule({ preset: 'cloudflare-module', moduleInstalled: false }, '/site/nuxt.config.ts')).toThrow(
       '/site/nuxt.config.ts:1:1 Cloudflare deployments require @harlan-zw/nuxt-cloudflare',
     )
-    expect(() => assertCloudflareCacheModule({ preset: 'cloudflare-durable', moduleInstalled: true, workersCache: { enabled: false } }, '/site/nuxt.config.ts')).toThrow(
+    expect(() => assertCloudflareCacheModule({
+      preset: 'cloudflare-durable',
+      moduleInstalled: true,
+      workersCache: { enabled: false },
+    }, '/site/nuxt.config.ts')).toThrow(
       '/site/nuxt.config.ts:1:1 Cloudflare deployments require Workers Caching',
     )
-    expect(() => assertCloudflareCacheModule({ preset: 'cloudflare-durable', moduleInstalled: true, workersCache: { enabled: true } }, '/site/nuxt.config.ts')).not.toThrow()
+    expect(() => assertCloudflareCacheModule({
+      preset: 'cloudflare-durable',
+      moduleInstalled: true,
+      workersCache: { enabled: true },
+    }, '/site/nuxt.config.ts')).not.toThrow()
     expect(() => assertCloudflareCacheModule({ preset: 'node-server', moduleInstalled: false }, '/site/nuxt.config.ts')).not.toThrow()
   })
 })

@@ -19,12 +19,16 @@ function componentProps(node: Exclude<Node, string>, attributes: Record<string, 
   const props: Record<string, unknown> = { __node: node }
   for (const [name, value] of Object.entries(attributes)) {
     if (!name.startsWith(':')) {
-      props[name] = nativeTag ? value : scalarProperty(value)
+      props[name] = nativeTag
+        ? value
+        : scalarProperty(value)
       continue
     }
     const prop = name.slice(1)
     try {
-      props[prop] = typeof value === 'string' ? JSON.parse(value) : value
+      props[prop] = typeof value === 'string'
+        ? JSON.parse(value)
+        : value
     }
     catch (cause) {
       if (nativeTag && typeof value === 'string') {
@@ -55,7 +59,9 @@ function renderNode(node: Node, options: RenderOptions, key: string, parentTag?:
       props['data-allow-mismatch'] = 'style'
     }
   }
-  const resolved = tag === 'code' && parentTag === 'pre' ? tag : options.resolveTag?.(tag) ?? tag
+  const resolved = tag === 'code' && parentTag === 'pre'
+    ? tag
+    : options.resolveTag?.(tag) ?? tag
   if (typeof resolved === 'string') {
     const renderedChildren = children.map((child, index) => renderNode(child, options, `${key}.${index}`, tag))
     return h(resolved, { ...props, key }, renderedChildren)
@@ -71,7 +77,10 @@ function renderNode(node: Node, options: RenderOptions, key: string, parentTag?:
     const name = String(template[1].name)
     slots[name] = () => template.slice(2).map((child, index) => renderNode(child as Node, options, `${key}.${name}.${index}`, tag))
   }
-  return h(resolved, { ...componentProps(node, props, options, htmlTags.has(tag)), key }, slots)
+  return h(resolved, {
+    ...componentProps(node, props, options, htmlTags.has(tag)),
+    key,
+  }, slots)
 }
 
 export function renderNodes(nodes: readonly Node[], options: RenderOptions): VNodeChild[] {
@@ -79,7 +88,9 @@ export function renderNodes(nodes: readonly Node[], options: RenderOptions): VNo
   return nodes.flatMap((node, index) => {
     if (typeof node !== 'string' && node[0] && unwrap.has(node[0]))
       return node.slice(2).map((child, childIndex) => renderNode(child as Node, options, `${index}.${childIndex}`))
-    return [renderNode(node, options, String(index))]
+    return [
+      renderNode(node, options, String(index)),
+    ]
   })
 }
 

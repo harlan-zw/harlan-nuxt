@@ -29,7 +29,13 @@ const LISTENER_KEYS = new Set([
 ])
 const SYNC_KEYS = new Set(['_tag', 'failure'])
 const DEFERRED_KEYS = new Set(['_tag', 'failure'])
-const QUEUED_KEYS = new Set(['_tag', 'queue', 'publication', 'tries', 'backoff'])
+const QUEUED_KEYS = new Set([
+  '_tag',
+  'queue',
+  'publication',
+  'tries',
+  'backoff',
+])
 
 export interface ListenerStaticMeta {
   name: string
@@ -54,7 +60,9 @@ export function extractListenerMeta(source: string, filename: string): ListenerS
   assertKnownKeys(definition, LISTENER_KEYS, `${filename} defineListener`)
 
   const enabledNode = getObjectValue(definition, 'enabled')
-  const enabled = enabledNode === undefined ? true : booleanValue(enabledNode)
+  const enabled = enabledNode === undefined
+    ? true
+    : booleanValue(enabledNode)
   if (enabled === undefined)
     throw new Error(`${filename} listener enabled must be a boolean literal`)
   const name = stringValue(getObjectValue(definition, 'name'))
@@ -67,7 +75,9 @@ export function extractListenerMeta(source: string, filename: string): ListenerS
     throw new Error(`${filename} listener must declare handle`)
 
   const ownerNode = getObjectValue(definition, 'owner')
-  const owner = ownerNode === undefined ? undefined : stringValue(ownerNode)
+  const owner = ownerNode === undefined
+    ? undefined
+    : stringValue(ownerNode)
   if (ownerNode !== undefined && !owner)
     throw new Error(`${filename} listener owner must be a non-empty string literal`)
 
@@ -92,7 +102,16 @@ export function extractListenerMeta(source: string, filename: string): ListenerS
   if (execution._tag !== 'queued' && hasFailed)
     throw new Error(`${filename} only queued listeners may declare failed`)
 
-  return { name, event, enabled, execution, owner, hasInput, hasIdempotency, hasFailed }
+  return {
+    name,
+    event,
+    enabled,
+    execution,
+    owner,
+    hasInput,
+    hasIdempotency,
+    hasFailed,
+  }
 }
 
 function parseExecution(input: unknown, filename: string): ListenerExecution {
@@ -124,15 +143,21 @@ function parseExecution(input: unknown, filename: string): ListenerExecution {
       throw new Error(`${filename} queued execution publication must be "immediate" or "after-commit"`)
     const tries = optionalPositiveInteger(execution, 'tries', filename)
     const backoffNode = getObjectValue(execution, 'backoff')
-    const backoff = backoffNode === undefined ? undefined : numberArrayValue(backoffNode)
+    const backoff = backoffNode === undefined
+      ? undefined
+      : numberArrayValue(backoffNode)
     if (backoffNode !== undefined && (!backoff || backoff.length === 0 || backoff.some(value => !Number.isInteger(value) || value < 0)))
       throw new Error(`${filename} queued execution backoff must be a non-empty literal array of non-negative integers`)
     return {
       _tag: 'queued',
       queue,
       publication,
-      ...(tries === undefined ? {} : { tries }),
-      ...(backoff === undefined ? {} : { backoff }),
+      ...(tries === undefined
+        ? {}
+        : { tries }),
+      ...(backoff === undefined
+        ? {}
+        : { backoff }),
     }
   }
   throw new Error(`${filename} listener execution._tag must be "sync", "deferred", or "queued"`)

@@ -42,7 +42,9 @@ export function createContentStorage(readAsset: ContentAssetReader, options?: Co
     const value = await readAsset(`${path}.json.gz`)
     if (!value)
       throw new TypeError(missingMessage)
-    const decoded = await decodeCollectionAsset<T>(value, path, options?.cache ? { cache: options.cache } : undefined)
+    const decoded = await decodeCollectionAsset<T>(value, path, options?.cache
+      ? { cache: options.cache }
+      : undefined)
     if (immutableCache && Number.isFinite(maxEntries) && maxEntries > 0) {
       immutableCache.delete(path)
       while (immutableCache.size >= maxEntries) {
@@ -81,5 +83,12 @@ export function createContentStorage(readAsset: ContentAssetReader, options?: Co
     return items
   }
   const loadCollectionManifest = () => loadAsset<ContentCollectionManifestEntry[]>('collections', '<request>:1:1 Missing generated collection metadata.')
-  return { loadCollection, loadCollectionIndex, loadCollectionManifest, loadDocumentBody, loadNavigationCollection, loadSearchSections }
+  return {
+    loadCollection,
+    loadCollectionIndex,
+    loadCollectionManifest,
+    loadDocumentBody,
+    loadNavigationCollection,
+    loadSearchSections,
+  }
 }

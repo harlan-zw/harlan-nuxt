@@ -54,7 +54,9 @@ export function noul(instructions: Entry = null, criteria?: NoulQuestion['criter
   return {
     type: 'noul',
     instructions,
-    ...(criteria === undefined ? {} : { criteria }),
+    ...(criteria === undefined
+      ? {}
+      : { criteria }),
   }
 }
 
@@ -149,10 +151,15 @@ export function answerConfidence(answer: AnyAnswer): number | null {
   // Choice and score answers carry a derived confidence. Noul answers do not:
   // the probability IS the signal, so confidence is its distance from the
   // coin-flip (0.5 -> 0.5, 0.97 -> 0.97), matching how bands gate them.
-  if (answer.type === 'noul')
-    return Number.isFinite(answer.noul) ? Math.max(answer.noul, 1 - answer.noul) : null
+  if (answer.type === 'noul') {
+    return Number.isFinite(answer.noul)
+      ? Math.max(answer.noul, 1 - answer.noul)
+      : null
+  }
   const c = (answer as { confidence?: unknown }).confidence
-  return Number.isFinite(c as number) ? c as number : null
+  return Number.isFinite(c as number)
+    ? c as number
+    : null
 }
 
 export function validateAnswers<Q extends Questions>(questions: Q, answers: Record<string, unknown>): string | null {

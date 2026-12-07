@@ -7,7 +7,9 @@ import { dirname, join, resolve } from 'pathe'
 const currentDirectory = dirname(fileURLToPath(import.meta.url))
 const packageRoot = resolve(currentDirectory, '../..')
 const fixtureRoot = resolve(currentDirectory, '../http')
-const outputDirectory = process.argv[2] ? resolve(process.argv[2]) : undefined
+const outputDirectory = process.argv[2]
+  ? resolve(process.argv[2])
+  : undefined
 
 if (!outputDirectory)
   throw new TypeError('Pass an output directory to the CI build harness.')
@@ -30,7 +32,14 @@ async function main() {
   await mkdir(outputDirectory)
   for (const fixture of ['disabled', 'enabled']) {
     const fixtureDirectory = join(fixtureRoot, fixture)
-    await command('pnpm', ['exec', 'nuxi', 'build', fixtureDirectory, '--logLevel', 'silent'])
+    await command('pnpm', [
+      'exec',
+      'nuxi',
+      'build',
+      fixtureDirectory,
+      '--logLevel',
+      'silent',
+    ])
     await cp(
       join(fixtureDirectory, '.output/server'),
       join(outputDirectory, fixture),

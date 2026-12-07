@@ -14,7 +14,9 @@ function queueOptions() {
   const options: CloudflareOptions = {
     dsn: 'https://public@sentry.invalid/1',
     transport: transportOptions => createTransport(transportOptions, async (request) => {
-      envelopes.push(typeof request.body === 'string' ? request.body : new TextDecoder().decode(request.body))
+      envelopes.push(typeof request.body === 'string'
+        ? request.body
+        : new TextDecoder().decode(request.body))
       return {}
     }),
   }
@@ -30,7 +32,10 @@ function executionContext() {
     passThroughOnException: vi.fn(),
     props: {},
   } as unknown as ExecutionContext
-  return { context, settled: () => Promise.all(pending) }
+  return {
+    context,
+    settled: () => Promise.all(pending),
+  }
 }
 
 describe(`runWithQueueSentry on @sentry/cloudflare ${SDK_VERSION}`, () => {

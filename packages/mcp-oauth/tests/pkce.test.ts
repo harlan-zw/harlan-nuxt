@@ -3,7 +3,10 @@ import { requireMcpPkce } from '../src/pkce'
 
 describe('requireMcpPkce', () => {
   it('accepts an S256 challenge', () => {
-    expect(requireMcpPkce({ codeChallenge: 'a'.repeat(43), codeChallengeMethod: 'S256' }))
+    expect(requireMcpPkce({
+      codeChallenge: 'a'.repeat(43),
+      codeChallengeMethod: 'S256',
+    }))
       .toEqual({ _tag: 'Ok' })
   })
 
@@ -19,19 +22,27 @@ describe('requireMcpPkce', () => {
   })
 
   it('refuses plain', () => {
-    expect(requireMcpPkce({ codeChallenge: 'a'.repeat(43), codeChallengeMethod: 'plain' }))
+    expect(requireMcpPkce({
+      codeChallenge: 'a'.repeat(43),
+      codeChallengeMethod: 'plain',
+    }))
       .toEqual({ _tag: 'Err', reason: 'weak_code_challenge_method' })
   })
 
   it('refuses an absent method rather than defaulting it', () => {
     // RFC 7636 defaults an absent method to `plain`. Reading the absence as
     // "probably S256" would accept exactly the flow the rule exists to stop.
-    expect(requireMcpPkce({ codeChallenge: 'a'.repeat(43) }))
+    expect(requireMcpPkce({
+      codeChallenge: 'a'.repeat(43),
+    }))
       .toEqual({ _tag: 'Err', reason: 'weak_code_challenge_method' })
   })
 
   it('refuses an unknown method', () => {
-    expect(requireMcpPkce({ codeChallenge: 'a'.repeat(43), codeChallengeMethod: 'S512' }))
+    expect(requireMcpPkce({
+      codeChallenge: 'a'.repeat(43),
+      codeChallengeMethod: 'S512',
+    }))
       .toEqual({ _tag: 'Err', reason: 'weak_code_challenge_method' })
   })
 })

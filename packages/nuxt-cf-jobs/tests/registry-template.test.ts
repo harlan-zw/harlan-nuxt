@@ -13,7 +13,12 @@ const options = {
   queues: { default: 'JOBS' },
   jobsDir: 'server/jobs',
   jobsPattern: '**/*.ts',
-  jobsIgnore: ['**/_*.ts', '**/*.d.ts', '**/*.test.ts', '**/*.spec.ts'],
+  jobsIgnore: [
+    '**/_*.ts',
+    '**/*.d.ts',
+    '**/*.test.ts',
+    '**/*.spec.ts',
+  ],
   registryAlias: '#cf-jobs/app',
 } as never
 
@@ -26,7 +31,9 @@ describe('generateRegistryTemplate (data-only lazy registry)', () => {
     const contributed = join(root, 'module-runtime/deliver-event-listener.ts')
     writeFileSync(contributed, `export default defineJob({ name: 'events/deliver-listener', queue: 'events', handle() {} })`)
 
-    const plan = await buildRegistryPlan(options, root, join(root, '.nuxt/cf-jobs'), [{ file: contributed }])
+    const plan = await buildRegistryPlan(options, root, join(root, '.nuxt/cf-jobs'), [
+      { file: contributed },
+    ])
 
     expect(plan.entries.map(entry => entry.name)).toEqual(['local', 'events/deliver-listener'])
     expect(plan.entries[1]?.importPath).toContain('module-runtime/deliver-event-listener')
@@ -37,8 +44,14 @@ describe('generateRegistryTemplate (data-only lazy registry)', () => {
       context.sources.push({ file: '/module/job.ts' })
     })
 
-    await expect(collectRegistrySources({ callHook } as never)).resolves.toEqual([{ file: '/module/job.ts' }])
-    expect(callHook).toHaveBeenCalledWith('cf-jobs:registry:sources', { sources: [{ file: '/module/job.ts' }] })
+    await expect(collectRegistrySources({ callHook } as never)).resolves.toEqual([
+      { file: '/module/job.ts' },
+    ])
+    expect(callHook).toHaveBeenCalledWith('cf-jobs:registry:sources', {
+      sources: [
+        { file: '/module/job.ts' },
+      ],
+    })
   })
 
   it('uses a contributed name override for an auto-discovered file', async () => {
@@ -47,7 +60,9 @@ describe('generateRegistryTemplate (data-only lazy registry)', () => {
     mkdirSync(join(root, 'server/jobs'), { recursive: true })
     writeFileSync(file, `export default defineJob({ name: 'local', queue: 'default', handle() {} })`)
 
-    const plan = await buildRegistryPlan(options, root, join(root, '.nuxt/cf-jobs'), [{ file, name: 'module/override' }])
+    const plan = await buildRegistryPlan(options, root, join(root, '.nuxt/cf-jobs'), [
+      { file, name: 'module/override' },
+    ])
 
     expect(plan.entries).toHaveLength(1)
     expect(plan.entries[0]?.name).toBe('module/override')
@@ -55,7 +70,9 @@ describe('generateRegistryTemplate (data-only lazy registry)', () => {
 
   it('remembers a contributed source long enough to invalidate its deletion', async () => {
     const file = '/module/deleted-job.ts'
-    let sources = [{ file }]
+    let sources = [
+      { file },
+    ]
     const callHook = vi.fn(async (_name: string, context: { sources: Array<{ file: string }> }) => {
       context.sources.push(...sources)
     })
@@ -94,7 +111,9 @@ describe('generateRegistryTemplate (data-only lazy registry)', () => {
     // Node's ESM loader reads it. Node needs the extension; an extensionless
     // specifier throws `Cannot find module` and no durable job runs in dev.
     const out = await generateRegistryTemplate(options, rootDir, templateDir)
-    for (const specifier of [...out.matchAll(/load: \(\) => import\("([^"]+)"\)/g)].map(match => match[1]))
+    for (const specifier of [
+      ...out.matchAll(/load: \(\) => import\("([^"]+)"\)/g),
+    ].map(match => match[1]))
       expect(specifier).toMatch(/\.ts$/)
   })
 
@@ -176,7 +195,19 @@ describe('generateRegistryTypesTemplate (#cf-jobs/app augmentation)', () => {
 
   it('exports type aliases derived from the full job def tuple', async () => {
     const out = await generateRegistryTypesTemplate(options, rootDir, templateDir)
-    for (const t of ['JobName', 'JobDefinitionOf', 'QueueName', 'JobPayload', 'JobQueue', 'JobMessage', 'QueueMessage', 'JobBroadcastMessage', 'JobBroadcastEnvelope', 'BroadcastMessage', 'BroadcastEnvelope'])
+    for (const t of [
+      'JobName',
+      'JobDefinitionOf',
+      'QueueName',
+      'JobPayload',
+      'JobQueue',
+      'JobMessage',
+      'QueueMessage',
+      'JobBroadcastMessage',
+      'JobBroadcastEnvelope',
+      'BroadcastMessage',
+      'BroadcastEnvelope',
+    ])
       expect(out).toMatch(new RegExp(`export type ${t}\\b`))
     expect(out).toMatch(/typeof import\(".*"\)\['default'\]/)
   })
@@ -288,7 +319,9 @@ describe('resolveJobDirs (layer discovery)', () => {
         _layers: [
           { cwd: '/app' },
           { cwd: '/repo/layers/gsc' },
-          { config: { rootDir: '/repo/layers/billing' } },
+          {
+            config: { rootDir: '/repo/layers/billing' },
+          },
         ],
       },
     }
@@ -301,7 +334,14 @@ describe('resolveJobDirs (layer discovery)', () => {
   })
 
   it('passes explicit dirs through and disables discovery on false', () => {
-    const nuxt = { options: { rootDir: '/app', _layers: [{ cwd: '/repo/layers/gsc' }] } }
+    const nuxt = {
+      options: {
+        rootDir: '/app',
+        _layers: [
+          { cwd: '/repo/layers/gsc' },
+        ],
+      },
+    }
 
     expect(resolveJobDirs(['server/jobs', '../layers/a/server/jobs'], nuxt as never)).toEqual(['server/jobs', '../layers/a/server/jobs'])
     expect(resolveJobDirs(undefined, nuxt as never)).toEqual(['server/jobs'])
@@ -314,22 +354,31 @@ describe('build warnings for unroutable jobs', () => {
     const root = mkdtempSync(join(tmpdir(), 'cf-jobs-warn-'))
     mkdirSync(join(root, 'server/jobs'), { recursive: true })
     writeFileSync(join(root, 'server/jobs/thing.ts'), source)
-    return await buildRegistryPlan({ ...options, ...extra } as never, root, join(root, '.nuxt/cf-jobs'))
+    return await buildRegistryPlan({
+      ...options,
+      ...extra,
+    } as never, root, join(root, '.nuxt/cf-jobs'))
   }
 
   it('warns when queue is not a readable string literal', async () => {
     const plan = await planFor(`export default defineJob({ name: 'thing', queue: QUEUE, handle() {} })`)
-    expect(plan.warnings).toEqual([expect.stringContaining('sets `queue` to a value this build cannot read')])
+    expect(plan.warnings).toEqual([
+      expect.stringContaining('sets `queue` to a value this build cannot read'),
+    ])
   })
 
   it('warns when the queue name is not a key of cfJobs.queues', async () => {
     const plan = await planFor(`export default defineJob({ name: 'thing', queue: 'defualt', handle() {} })`)
-    expect(plan.warnings).toEqual([expect.stringContaining('targets queue "defualt"')])
+    expect(plan.warnings).toEqual([
+      expect.stringContaining('targets queue "defualt"'),
+    ])
   })
 
   it('warns when a job declares no queue and there is no defaultQueue', async () => {
     const plan = await planFor(`export default defineJob({ name: 'thing', handle() {} })`)
-    expect(plan.warnings).toEqual([expect.stringContaining('declares no `queue`')])
+    expect(plan.warnings).toEqual([
+      expect.stringContaining('declares no `queue`'),
+    ])
     await expect(planFor(`export default defineJob({ name: 'thing', handle() {} })`, { defaultQueue: 'default' }))
       .resolves
       .toMatchObject({ warnings: [] })
@@ -337,7 +386,9 @@ describe('build warnings for unroutable jobs', () => {
 
   it('warns that maxAttempts was removed', async () => {
     const plan = await planFor(`export default defineJob({ name: 'thing', queue: 'default', maxAttempts: 5, handle() {} })`)
-    expect(plan.warnings).toEqual([expect.stringContaining('`maxAttempts` was removed')])
+    expect(plan.warnings).toEqual([
+      expect.stringContaining('`maxAttempts` was removed'),
+    ])
   })
 
   it('stays quiet for a job whose queue is declared', async () => {

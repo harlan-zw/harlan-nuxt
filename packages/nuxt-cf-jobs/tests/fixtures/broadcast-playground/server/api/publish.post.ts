@@ -71,8 +71,13 @@ async function readJsonBody<T>(event: { req?: { text?: () => Promise<string>, js
     return JSON.parse(await event.req.text()) as T
 
   let raw = ''
-  for await (const chunk of event.node?.req ?? [])
-    raw += typeof chunk === 'string' ? chunk : new TextDecoder().decode(chunk)
+  for await (const chunk of event.node?.req ?? []) {
+    raw += typeof chunk === 'string'
+      ? chunk
+      : new TextDecoder().decode(chunk)
+  }
 
-  return (raw ? JSON.parse(raw) : {}) as T
+  return (raw
+    ? JSON.parse(raw)
+    : {}) as T
 }

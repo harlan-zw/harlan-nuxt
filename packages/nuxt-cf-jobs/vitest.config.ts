@@ -30,7 +30,9 @@ export default defineConfig({
           exclude: [
             ...configDefaults.exclude,
             'tests/**/*.nitro.test.ts',
-            ...(process.env.CF_JOBS_E2E === '1' ? [] : ['tests/**/*.e2e.test.ts']),
+            ...(process.env.CF_JOBS_E2E === '1'
+              ? []
+              : ['tests/**/*.e2e.test.ts']),
           ],
         },
       },

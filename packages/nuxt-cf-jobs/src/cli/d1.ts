@@ -78,7 +78,9 @@ function resolveWranglerBin(cwd: string): string {
   if (process.env.CF_JOBS_WRANGLER_BIN)
     return process.env.CF_JOBS_WRANGLER_BIN
   const local = resolve(cwd, 'node_modules/.bin/wrangler')
-  return existsSync(local) ? local : 'wrangler'
+  return existsSync(local)
+    ? local
+    : 'wrangler'
 }
 
 interface WranglerD1Result<T> {
@@ -114,7 +116,9 @@ function extractJson(stdout: string): unknown {
 /** wrangler reports SQL errors as `{ error: { text } }` on stdout, exit 1. */
 function wranglerErrorText(payload: unknown): string | undefined {
   const err = (payload as { error?: { text?: unknown } })?.error
-  return err && typeof err.text === 'string' ? err.text : undefined
+  return err && typeof err.text === 'string'
+    ? err.text
+    : undefined
 }
 
 /**
@@ -127,7 +131,15 @@ function wranglerErrorText(payload: unknown): string | undefined {
  */
 async function runD1<T>(target: D1Target, sql: string): Promise<WranglerD1Result<T>[]> {
   const bin = resolveWranglerBin(target.cwd)
-  const args = ['d1', 'execute', target.database, target.remote ? '--remote' : '--local', '--json', '--command', sql]
+  const args = [
+    'd1',
+    'execute',
+    target.database,
+    target.remote ? '--remote' : '--local',
+    '--json',
+    '--command',
+    sql,
+  ]
   if (target.configPath)
     args.push('--config', target.configPath)
 
@@ -149,7 +161,9 @@ async function runD1<T>(target: D1Target, sql: string): Promise<WranglerD1Result
   const sqlError = wranglerErrorText(parsed)
   if (sqlError)
     throw new Error(`wrangler d1 execute failed:\n${sqlError}`)
-  return (Array.isArray(parsed) ? parsed : [parsed]) as WranglerD1Result<T>[]
+  return (Array.isArray(parsed)
+    ? parsed
+    : [parsed]) as WranglerD1Result<T>[]
 }
 
 /** Execute SQL and return the flattened result rows across all statements. */

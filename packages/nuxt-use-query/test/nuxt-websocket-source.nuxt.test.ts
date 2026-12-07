@@ -7,13 +7,19 @@ import { nuxtWebSocketSource } from '@harlan-zw/nuxt-use-query/websocket'
 import { describe, expect, it, vi } from 'vitest'
 import { ref } from 'vue'
 
-const hoisted = vi.hoisted(() => ({ opts: undefined as any, close: vi.fn() }))
+const hoisted = vi.hoisted(() => ({
+  opts: undefined as any,
+  close: vi.fn(),
+}))
 
 vi.mock('@vueuse/core', async importOriginal => ({
   ...(await importOriginal<typeof import('@vueuse/core')>()),
   useWebSocket: vi.fn((_url: unknown, options: any) => {
     hoisted.opts = options
-    return { status: ref('CONNECTING'), close: hoisted.close }
+    return {
+      status: ref('CONNECTING'),
+      close: hoisted.close,
+    }
   }),
 }))
 

@@ -54,8 +54,14 @@ export function selectContentComponents(tags: ReadonlySet<string>, scannedCompon
   const components = new Map(scannedComponents.map(component => [component.pascalName, component]))
   return [...tags].sort().flatMap((tag) => {
     const component = componentCandidates(tag).map(name => components.get(name)).find(Boolean)
-      ?? [...components.values()].find(value => componentMatchesTag(tag, value.pascalName))
-    return !component || component.filePath.endsWith('.css') ? [] : [{ tag, component }]
+      ?? [
+        ...components.values(),
+      ].find(value => componentMatchesTag(tag, value.pascalName))
+    return !component || component.filePath.endsWith('.css')
+      ? []
+      : [
+          { tag, component },
+        ]
   })
 }
 
@@ -68,7 +74,14 @@ export function addUnprefixedContentAliases<T extends ScannedComponent & { kebab
     if (!pascalName || names.has(pascalName))
       return [component]
     names.add(pascalName)
-    return [component, { ...component, pascalName, kebabName: kebabCase(pascalName) } as T]
+    return [
+      component,
+      {
+        ...component,
+        pascalName,
+        kebabName: kebabCase(pascalName),
+      } as T,
+    ]
   })
 }
 

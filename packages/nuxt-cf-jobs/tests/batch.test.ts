@@ -55,17 +55,28 @@ function createSqliteD1(): D1DatabaseLike & { _db: DatabaseSync } {
           // D1 returns RETURNING rows from `run()` and from `batch()`.
           if (stmt.columns().length > 0) {
             const rows = stmt.all(...(bound as never[])) as T[]
-            return { success: true, meta: { changes: rows.length }, results: rows }
+            return {
+              success: true,
+              meta: { changes: rows.length },
+              results: rows,
+            }
           }
           const r = stmt.run(...(bound as never[]))
-          return { success: true, meta: { changes: Number(r.changes) } }
+          return {
+            success: true,
+            meta: {
+              changes: Number(r.changes),
+            },
+          }
         },
         async first<Result = T>() {
           const row = stmt.get(...(bound as never[]))
           return (row ?? null) as Result | null
         },
         async all<Result = T>() {
-          return { results: stmt.all(...(bound as never[])) as Result[] }
+          return {
+            results: stmt.all(...(bound as never[])) as Result[],
+          }
         },
       }
       return api
@@ -87,7 +98,11 @@ function createRecordingPublisher() {
 }
 
 async function prepareJob(name: string, payload: Record<string, unknown>, queue = 'default') {
-  return prepareDurableJob({ name, payload, route: { queue, jobType: name } })
+  return prepareDurableJob({
+    name,
+    payload,
+    route: { queue, jobType: name },
+  })
 }
 
 async function setupBatchEnv() {
@@ -119,7 +134,10 @@ describe('createJobBatch', () => {
       jobs,
       name: 'onboarding:s1',
       siteId: 's1',
-      onFinish: { name: 'assess/site', payload: { siteId: 's1' } },
+      onFinish: {
+        name: 'assess/site',
+        payload: { siteId: 's1' },
+      },
     })
 
     expect(result.batchId).toBeTruthy()
@@ -134,7 +152,9 @@ describe('createJobBatch', () => {
 
     // every member row carries the batch id
     const memberBatchIds = db._db.prepare('SELECT DISTINCT batch_id FROM jobs').all() as Array<{ batch_id: string }>
-    expect(memberBatchIds).toEqual([{ batch_id: result.batchId }])
+    expect(memberBatchIds).toEqual([
+      { batch_id: result.batchId },
+    ])
 
     // dispatched once per queue (all share 'default')
     expect(sent).toHaveLength(1)
@@ -147,7 +167,10 @@ describe('createJobBatch', () => {
       store,
       publisher,
       jobs: [],
-      onFinish: { name: 'assess/site', payload: { siteId: 's1' } },
+      onFinish: {
+        name: 'assess/site',
+        payload: { siteId: 's1' },
+      },
     })
     expect(result).toEqual({ batchId: '', jobIds: [], dispatched: [] })
     expect(countRows(db, 'job_batches')).toBe(0)
@@ -158,8 +181,18 @@ describe('createJobBatch', () => {
     const { db, store, publisher, sent } = await setupBatchEnv()
     const definition = { unique: true }
     const jobs = await Promise.all([
-      prepareDurableJob({ name: 'scan/unique', payload: { siteId: 's1' }, route: { queue: 'default', jobType: 'scan/unique' }, definition }),
-      prepareDurableJob({ name: 'scan/unique', payload: { siteId: 's1' }, route: { queue: 'default', jobType: 'scan/unique' }, definition }),
+      prepareDurableJob({
+        name: 'scan/unique',
+        payload: { siteId: 's1' },
+        route: { queue: 'default', jobType: 'scan/unique' },
+        definition,
+      }),
+      prepareDurableJob({
+        name: 'scan/unique',
+        payload: { siteId: 's1' },
+        route: { queue: 'default', jobType: 'scan/unique' },
+        definition,
+      }),
     ])
 
     await expect(createJobBatch({
@@ -187,7 +220,10 @@ describe('settleBatchMember', () => {
       store,
       publisher,
       jobs,
-      onFinish: { name: 'assess/site', payload: { siteId: 's1' } },
+      onFinish: {
+        name: 'assess/site',
+        payload: { siteId: 's1' },
+      },
     })
 
     const fired: Array<{ name: string, payload: unknown }> = []
@@ -249,7 +285,10 @@ describe('settleBatchMember', () => {
       store,
       publisher,
       jobs,
-      onFinish: { name: 'assess/site', payload: { siteId: 's1' } },
+      onFinish: {
+        name: 'assess/site',
+        payload: { siteId: 's1' },
+      },
     })
 
     let fired = 0
@@ -259,7 +298,12 @@ describe('settleBatchMember', () => {
 
     // first member completes, second member permanently fails
     await settleBatchMember({ store, jobId: jobIds[0], dispatchOnFinish })
-    const final = await settleBatchMember({ store, jobId: jobIds[1], failed: true, dispatchOnFinish })
+    const final = await settleBatchMember({
+      store,
+      jobId: jobIds[1],
+      failed: true,
+      dispatchOnFinish,
+    })
 
     expect(final.batchComplete).toBe(true)
     expect(final.progress!.failed).toBe(1)
@@ -272,24 +316,38 @@ describe('settleBatchMember', () => {
 
   it('resolves the batch from a member that has moved to failed_jobs', async () => {
     const { repo, store, publisher } = await setupBatchEnv()
-    const jobs = await Promise.all([prepareJob('scan/crawl', { siteId: 's1' })])
-    const { jobIds } = await createJobBatch({ store, publisher, jobs, onFinish: { name: 'done', payload: {} } })
+    const jobs = await Promise.all([
+      prepareJob('scan/crawl', { siteId: 's1' }),
+    ])
+    const { jobIds } = await createJobBatch({
+      store,
+      publisher,
+      jobs,
+      onFinish: { name: 'done', payload: {} },
+    })
 
     // simulate the consumer moving the job to failed_jobs before settling
     const claimed = await repo.claimJob(jobIds[0]!)
     await repo.failJob(claimed!, 'boom')
 
     let fired = 0
-    const res = await settleBatchMember({ store, jobId: jobIds[0], failed: true, dispatchOnFinish: async () => {
-      fired++
-    } })
+    const res = await settleBatchMember({
+      store,
+      jobId: jobIds[0],
+      failed: true,
+      dispatchOnFinish: async () => {
+        fired++
+      },
+    })
     expect(res.batchComplete).toBe(true)
     expect(fired).toBe(1)
   })
 
   it('does not settle an already finished batch again when a member is retried', async () => {
     const { db, store, publisher } = await setupBatchEnv()
-    const jobs = await Promise.all([prepareJob('scan/crawl', { siteId: 's1' })])
+    const jobs = await Promise.all([
+      prepareJob('scan/crawl', { siteId: 's1' }),
+    ])
     const { batchId, jobIds } = await createJobBatch({ store, publisher, jobs })
 
     const first = await settleBatchMember({ store, jobId: jobIds[0], failed: true })
@@ -314,8 +372,16 @@ describe('settleBatchMember', () => {
       prepareJob('scan/terminal', {}),
       prepareJob('scan/active', {}),
     ])
-    const terminal = await createJobBatch({ store, publisher, jobs: [terminalJob] })
-    const active = await createJobBatch({ store, publisher, jobs: [activeJob] })
+    const terminal = await createJobBatch({
+      store,
+      publisher,
+      jobs: [terminalJob],
+    })
+    const active = await createJobBatch({
+      store,
+      publisher,
+      jobs: [activeJob],
+    })
     const old = 1000
     const now = old + 8 * 86400
 
@@ -345,7 +411,12 @@ describe('settleBatchMember', () => {
     db._db.prepare('DELETE FROM jobs WHERE id = ?').run(jobIds[1])
 
     await expect(store.finishOrphanedBatches!({ before: now - 7 * 86400, now, limit: 10 })).resolves.toBe(0)
-    await expect(recoverOrphanedBatches({ store, before: now - 7 * 86400, now, limit: 10 })).resolves.toMatchObject({
+    await expect(recoverOrphanedBatches({
+      store,
+      before: now - 7 * 86400,
+      now,
+      limit: 10,
+    })).resolves.toMatchObject({
       scanned: 0,
       recovered: 0,
       unrecoverable: 1,
@@ -365,7 +436,10 @@ describe('settleBatchMember', () => {
       store,
       publisher,
       jobs,
-      onFinish: { name: 'assess/site', payload: { siteId: 's1' } },
+      onFinish: {
+        name: 'assess/site',
+        payload: { siteId: 's1' },
+      },
     })
     const old = 1000
     const now = old + 8 * 86400
@@ -394,7 +468,10 @@ describe('settleBatchMember', () => {
       skipped: 0,
     })
     expect(fired).toEqual([
-      { name: 'assess/site', payload: { siteId: 's1', batchId } },
+      {
+        name: 'assess/site',
+        payload: { siteId: 's1', batchId },
+      },
     ])
 
     const row = db._db.prepare('SELECT pending_jobs, finished_at FROM job_batches WHERE id = ?').get(batchId) as { pending_jobs: number, finished_at: number | null }
@@ -417,11 +494,28 @@ describe('parent batches', () => {
       onFinish: { name: 'parent/done', payload: {} },
     })
 
-    const childAJobs = await Promise.all([prepareJob('a', { n: 1 }), prepareJob('a', { n: 2 })])
-    const childBJobs = await Promise.all([prepareJob('b', { n: 1 })])
+    const childAJobs = await Promise.all([
+      prepareJob('a', { n: 1 }),
+      prepareJob('a', { n: 2 }),
+    ])
+    const childBJobs = await Promise.all([
+      prepareJob('b', { n: 1 }),
+    ])
 
-    const childA = await createJobBatch({ store, publisher, jobs: childAJobs, parentBatchId: parentId, onFinish: { name: 'childA/done', payload: {} } })
-    const childB = await createJobBatch({ store, publisher, jobs: childBJobs, parentBatchId: parentId, onFinish: { name: 'childB/done', payload: {} } })
+    const childA = await createJobBatch({
+      store,
+      publisher,
+      jobs: childAJobs,
+      parentBatchId: parentId,
+      onFinish: { name: 'childA/done', payload: {} },
+    })
+    const childB = await createJobBatch({
+      store,
+      publisher,
+      jobs: childBJobs,
+      parentBatchId: parentId,
+      onFinish: { name: 'childB/done', payload: {} },
+    })
 
     // drain child A
     await settleBatchMember({ store, jobId: childA.jobIds[0], dispatchOnFinish })
@@ -447,10 +541,24 @@ describe('parent batches', () => {
       name: 'parent',
       onFinish: { name: 'parent/done', payload: {} },
     })
-    const childAJobs = await Promise.all([prepareJob('a', {})])
-    const childBJobs = await Promise.all([prepareJob('b', {})])
-    const childA = await createJobBatch({ store, publisher, jobs: childAJobs, parentBatchId: parentId })
-    const childB = await createJobBatch({ store, publisher, jobs: childBJobs, parentBatchId: parentId })
+    const childAJobs = await Promise.all([
+      prepareJob('a', {}),
+    ])
+    const childBJobs = await Promise.all([
+      prepareJob('b', {}),
+    ])
+    const childA = await createJobBatch({
+      store,
+      publisher,
+      jobs: childAJobs,
+      parentBatchId: parentId,
+    })
+    const childB = await createJobBatch({
+      store,
+      publisher,
+      jobs: childBJobs,
+      parentBatchId: parentId,
+    })
 
     db._db.prepare('UPDATE job_batches SET created_at = ? WHERE id IN (?, ?, ?)').run(old, parentId, childA.batchId, childB.batchId)
     db._db.prepare('UPDATE job_batches SET pending_jobs = 0, finished_at = ? WHERE id IN (?, ?)').run(old, childA.batchId, childB.batchId)

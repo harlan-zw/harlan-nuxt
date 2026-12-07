@@ -48,7 +48,9 @@ describe('cloudflare binding type cache', () => {
         buildDir: join(firstRoot, '.nuxt'),
         rootDir: firstRoot,
         wrangler: {
-          kv_namespaces: [{ binding: 'CACHE', id: 'shared-id' }],
+          kv_namespaces: [
+            { binding: 'CACHE', id: 'shared-id' },
+          ],
           vars: { ZEBRA: 'last', ALPHA: 'first' },
         },
       })
@@ -58,7 +60,9 @@ describe('cloudflare binding type cache', () => {
         rootDir: secondRoot,
         wrangler: {
           vars: { ALPHA: 'first', ZEBRA: 'last' },
-          kv_namespaces: [{ binding: 'CACHE', id: 'shared-id' }],
+          kv_namespaces: [
+            { binding: 'CACHE', id: 'shared-id' },
+          ],
         },
       })
 
@@ -68,7 +72,9 @@ describe('cloudflare binding type cache', () => {
       expect(second.content).not.toContain(secondRoot)
       expect(await readFile(join(secondRoot, '.nuxt/types/cloudflare-bindings.d.ts'), 'utf8')).toBe(second.content)
       expect(JSON.parse(await readFile(join(secondRoot, '.nuxt/nuxt-cloudflare/wrangler.json'), 'utf8'))).toMatchObject({
-        kv_namespaces: [{ binding: 'CACHE', id: 'shared-id' }],
+        kv_namespaces: [
+          { binding: 'CACHE', id: 'shared-id' },
+        ],
       })
       expect(await readdir(cacheDir)).toHaveLength(1)
     }

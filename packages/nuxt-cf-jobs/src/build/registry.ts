@@ -66,7 +66,10 @@ export function installRegistryTemplates(options: ModuleOptions, nuxt: Nuxt, tem
   // `jobsDir: true` auto-discovers `server/jobs` across the app + every extended
   // layer. Resolve it once, here, so discovery, name derivation and watch
   // invalidation all read the same concrete dir list.
-  const resolved: ModuleOptions = { ...options, jobsDir: resolveJobDirs(options.jobsDir, nuxt) }
+  const resolved: ModuleOptions = {
+    ...options,
+    jobsDir: resolveJobDirs(options.jobsDir, nuxt),
+  }
   const legacyRegistryTemplate = resolve(nuxt.options.buildDir, 'cf-jobs/registry.ts')
   if (existsSync(legacyRegistryTemplate))
     unlinkSync(legacyRegistryTemplate)
@@ -128,7 +131,10 @@ export function createRegistrySourceTracker(nuxt: Pick<Nuxt, 'callHook'>): Regis
 export async function buildRegistryPlan(options: ModuleOptions, rootDir: string, templateDir: string, sources: readonly RegistrySource[] = []): Promise<RegistryBuildPlan> {
   const files = await resolveJobFiles(options, rootDir)
   const discovered = files.map(file => ({ file }))
-  const uniqueSources = dedupeRegistrySources([...discovered, ...sources])
+  const uniqueSources = dedupeRegistrySources([
+    ...discovered,
+    ...sources,
+  ])
   const entries = await Promise.all(uniqueSources.map(async (source): Promise<RegistryBuildPlanEntry> => {
     const file = resolve(source.file)
     const meta = extractJobMeta(await readFile(file, 'utf8'), file)
@@ -143,7 +149,11 @@ export async function buildRegistryPlan(options: ModuleOptions, rootDir: string,
   }))
   assertUniqueGeneratedJobNames(entries)
 
-  return { entries, defaultQueue: options.defaultQueue, warnings: collectRegistryWarnings(entries, options, rootDir) }
+  return {
+    entries,
+    defaultQueue: options.defaultQueue,
+    warnings: collectRegistryWarnings(entries, options, rootDir),
+  }
 }
 
 /**
@@ -197,10 +207,14 @@ function dedupeRegistrySources(sources: RegistrySource[]): RegistrySource[] {
       ...previous,
       ...source,
       file,
-      ...(source.name === undefined && previous?.name !== undefined ? { name: previous.name } : {}),
+      ...(source.name === undefined && previous?.name !== undefined
+        ? { name: previous.name }
+        : {}),
     })
   }
-  return [...byFile.values()]
+  return [
+    ...byFile.values(),
+  ]
 }
 
 function renderRegistryTemplate(plan: RegistryBuildPlan): string {
@@ -250,7 +264,9 @@ function renderRegistryTemplate(plan: RegistryBuildPlan): string {
     ']',
     `/** @type {import('@harlan-zw/nuxt-cf-jobs/server').CfJobsApp<${jobsType}>} */`,
     'export const app = createGeneratedCfJobsApp(jobs, {',
-    `  defaultQueue: ${plan.defaultQueue ? JSON.stringify(plan.defaultQueue) : 'undefined'},`,
+    `  defaultQueue: ${plan.defaultQueue
+      ? JSON.stringify(plan.defaultQueue)
+      : 'undefined'},`,
     '  useRuntimeConfig: event => useJobRuntimeConfig(event),',
     '})',
     '',
@@ -267,9 +283,13 @@ function renderRegistryTypesTemplate(plan: RegistryBuildPlan, registryAlias: str
   const jobTypeLines = plan.entries.map((entry) => {
     return `    typeof import(${JSON.stringify(entry.importPath)})['default'],`
   })
-  const aliases = [...new Set(['#cf-jobs/app', registryAlias])]
+  const aliases = [
+    ...new Set(['#cf-jobs/app', registryAlias]),
+  ]
   const moduleBlocks = aliases.flatMap((alias, index) => [
-    `declare module ${index === 0 ? quoteModuleSpecifier(alias) : JSON.stringify(alias)} {`,
+    `declare module ${index === 0
+      ? quoteModuleSpecifier(alias)
+      : JSON.stringify(alias)} {`,
     `  export type { CfJobsDurableRuntimeOptions, QueueConsumerOptions } from '@harlan-zw/nuxt-cf-jobs/server'`,
     '  type Jobs = readonly [',
     ...jobTypeLines,
@@ -279,7 +299,9 @@ function renderRegistryTypesTemplate(plan: RegistryBuildPlan, registryAlias: str
     '  type JobsByName = { readonly [Job in Jobs[number] as Job[\'name\']]: Job }',
     '  export const jobs: Jobs',
     '  export const app: App',
-    ...cfJobsAppExportNames.map(name => `  export const ${name}: ${name === 'getQueue' ? 'GeneratedApp' : 'App'}[${JSON.stringify(name)}]`),
+    ...cfJobsAppExportNames.map(name => `  export const ${name}: ${name === 'getQueue'
+      ? 'GeneratedApp'
+      : 'App'}[${JSON.stringify(name)}]`),
     '  export type JobName = keyof JobsByName & JobNameOf<Jobs>',
     '  export type JobDefinitionOf<Name extends JobName> = JobsByName[Name]',
     '  export type QueueName = QueueNameOf<Jobs>',
@@ -326,7 +348,9 @@ async function resolveJobFiles(options: ModuleOptions, rootDir: string): Promise
       return []
     return resolveFiles(resolvedDir, pattern, { ignore })
   }))
-  return [...new Set(files.flat())]
+  return [
+    ...new Set(files.flat()),
+  ]
 }
 
 function assertUniqueGeneratedJobNames(entries: RegistryBuildPlanEntry[]): void {
@@ -347,8 +371,11 @@ function assertUniqueGeneratedJobNames(entries: RegistryBuildPlanEntry[]): void 
 function toJobDirs(jobsDir: ModuleOptions['jobsDir']): string[] {
   if (jobsDir === undefined)
     return [DEFAULT_JOBS_DIR]
-  if (typeof jobsDir === 'boolean')
-    return jobsDir ? [DEFAULT_JOBS_DIR] : []
+  if (typeof jobsDir === 'boolean') {
+    return jobsDir
+      ? [DEFAULT_JOBS_DIR]
+      : []
+  }
   return toArray(jobsDir)
 }
 
@@ -364,12 +391,16 @@ function isWatchedRegistrySource(path: string, sources: readonly RegistrySource[
 }
 
 function toArray<T>(value: T | T[]): T[] {
-  return Array.isArray(value) ? value : [value]
+  return Array.isArray(value)
+    ? value
+    : [value]
 }
 
 function toImportPath(fromDir: string, file: string): string {
   const path = relative(fromDir, file).replace(/\\/g, '/')
-  return path.startsWith('.') ? path : `./${path}`
+  return path.startsWith('.')
+    ? path
+    : `./${path}`
 }
 
 function toJobName(file: string, options: ModuleOptions, rootDir: string): string {

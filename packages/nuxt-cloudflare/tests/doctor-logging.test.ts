@@ -6,7 +6,10 @@ import { join } from 'node:path'
 import { setupCloudflareModule } from '@harlan-zw/nuxt-cloudflare'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-const logs = vi.hoisted(() => ({ info: vi.fn(), warn: vi.fn() }))
+const logs = vi.hoisted(() => ({
+  info: vi.fn(),
+  warn: vi.fn(),
+}))
 vi.mock('@nuxt/kit', async original => ({
   ...await original<typeof import('@nuxt/kit')>(),
   useLogger: () => logs,
@@ -27,7 +30,11 @@ async function audit(doctor: Parameters<typeof setupCloudflareModule>[0]['doctor
     compatibility_flags: ['nodejs_compat'],
     workers_dev: false,
     upload_source_maps: uploadSourceMaps,
-    observability: { enabled: true, logs: { enabled: true, head_sampling_rate: 1 }, traces: { enabled: true, head_sampling_rate: 0.01 } },
+    observability: {
+      enabled: true,
+      logs: { enabled: true, head_sampling_rate: 1 },
+      traces: { enabled: true, head_sampling_rate: 0.01 },
+    },
     cache: { enabled: false },
     version_metadata: { binding: 'CF_VERSION_METADATA' },
   }))
@@ -38,19 +45,37 @@ async function audit(doctor: Parameters<typeof setupCloudflareModule>[0]['doctor
       if (name === 'nitro:init')
         initialize = callback as typeof initialize
     },
-    options: { dev: false, rootDir, buildDir: rootDir, nitro: {}, runtimeConfig: {}, sourcemap: { server: true } },
+    options: {
+      dev: false,
+      rootDir,
+      buildDir: rootDir,
+      nitro: {},
+      runtimeConfig: {},
+      sourcemap: { server: true },
+    },
   } as unknown as Nuxt
   setupCloudflareModule({ bindingTypes: false, doctor, enabled: true }, nuxt)
   initialize!({
-    options: { preset: 'cloudflare-module', output: { serverDir: rootDir, publicDir: join(rootDir, 'public') } },
-    hooks: { hook(_name: string, callback: () => Promise<void>) { compiled = callback } },
+    options: {
+      preset: 'cloudflare-module',
+      output: {
+        serverDir: rootDir,
+        publicDir: join(rootDir, 'public'),
+      },
+    },
+    hooks: {
+      hook(_name: string, callback: () => Promise<void>) { compiled = callback },
+    },
   } as unknown as Nitro)
   await compiled!()
 }
 
 describe('wrangler build diagnostic logging', () => {
   it('keeps accepted strict warnings visible as information', async () => {
-    await audit({ _tag: 'strict', allowedWarnings: ['observability-log-sampling-high'] })
+    await audit({
+      _tag: 'strict',
+      allowedWarnings: ['observability-log-sampling-high'],
+    })
 
     expect(logs.warn).not.toHaveBeenCalled()
     expect(logs.info).toHaveBeenCalledWith(expect.stringContaining('INFO observability-log-sampling-high'))
@@ -63,7 +88,10 @@ describe('wrangler build diagnostic logging', () => {
   })
 
   it('still blocks strict warnings which the policy does not accept', async () => {
-    await expect(audit({ _tag: 'strict', allowedWarnings: ['observability-log-sampling-high'] }, false))
+    await expect(audit({
+      _tag: 'strict',
+      allowedWarnings: ['observability-log-sampling-high'],
+    }, false))
       .rejects
       .toThrow('source-maps-disabled')
     expect(logs.info).toHaveBeenCalledWith(expect.stringContaining('INFO observability-log-sampling-high'))
@@ -107,7 +135,9 @@ describe('static404Fallback build-time configuration warnings', () => {
     }, nuxt)
 
     onNitroConfig!({
-      prerender: options.prerenderRoutes ? { routes: options.prerenderRoutes } : undefined,
+      prerender: options.prerenderRoutes
+        ? { routes: options.prerenderRoutes }
+        : undefined,
     })
   }
 

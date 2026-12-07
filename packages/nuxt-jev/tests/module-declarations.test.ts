@@ -4,7 +4,9 @@ import { expect, it } from 'vitest'
 
 it('emits portable declarations for the Nuxt module entry point', () => {
   const program = ts.createProgram({
-    rootNames: [fileURLToPath(new URL('../src/module.ts', import.meta.url))],
+    rootNames: [
+      fileURLToPath(new URL('../src/module.ts', import.meta.url)),
+    ],
     options: {
       target: ts.ScriptTarget.ESNext,
       module: ts.ModuleKind.ESNext,

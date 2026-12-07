@@ -8,7 +8,9 @@ const isDevelopment = process.env.NODE_ENV === 'development'
 const storage = createContentStorage(
   path => useStorage('assets:comark-content').getItemRaw(path),
   {
-    cache: isDevelopment ? { _tag: 'Disabled' } : { _tag: 'Bounded' },
+    cache: isDevelopment
+      ? { _tag: 'Disabled' }
+      : { _tag: 'Bounded' },
     immutableAssets: !isDevelopment,
   },
 )

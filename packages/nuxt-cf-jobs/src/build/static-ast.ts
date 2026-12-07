@@ -41,9 +41,13 @@ function isStaticAstNode(value: unknown): value is StaticAstNode {
 }
 
 function firstObjectArg(call: StaticAstNode | undefined): StaticAstNode | undefined {
-  const args = Array.isArray(call?.arguments) ? call.arguments : []
+  const args = Array.isArray(call?.arguments)
+    ? call.arguments
+    : []
   const arg = args[0]
-  return isObjectExpression(arg) ? arg : undefined
+  return isObjectExpression(arg)
+    ? arg
+    : undefined
 }
 
 function getObjectProperty(obj: StaticAstNode | undefined, name: string): StaticAstNode | undefined {
@@ -59,7 +63,9 @@ function getObjectProperty(obj: StaticAstNode | undefined, name: string): Static
 
 export function getStaticObjectValue(obj: StaticAstNode | undefined, name: string): StaticAstNode | undefined {
   const value = getObjectProperty(obj, name)?.value
-  return isStaticAstNode(value) ? value : undefined
+  return isStaticAstNode(value)
+    ? value
+    : undefined
 }
 
 export function hasStaticObjectProperty(obj: StaticAstNode | undefined, name: string): boolean {
@@ -72,7 +78,9 @@ export function stringLiteralValue(node: unknown): string | undefined {
   if (node.type === 'Literal' && typeof node.value === 'string')
     return node.value
   if (node.type === 'TemplateLiteral' && Array.isArray(node.expressions) && node.expressions.length === 0) {
-    const quasi = Array.isArray(node.quasis) ? node.quasis[0] : undefined
+    const quasi = Array.isArray(node.quasis)
+      ? node.quasis[0]
+      : undefined
     return templateElementCooked(quasi)
   }
 }
@@ -94,7 +102,9 @@ export function stringArrayValue(node: unknown): string[] {
     return []
   return node.elements.flatMap((element) => {
     const value = stringLiteralValue(element)
-    return value === undefined ? [] : [value]
+    return value === undefined
+      ? []
+      : [value]
   })
 }
 
@@ -133,5 +143,7 @@ function templateElementCooked(node: unknown): string | undefined {
   if (!value || typeof value !== 'object')
     return undefined
   const cooked = (value as { cooked?: unknown }).cooked
-  return typeof cooked === 'string' ? cooked : undefined
+  return typeof cooked === 'string'
+    ? cooked
+    : undefined
 }

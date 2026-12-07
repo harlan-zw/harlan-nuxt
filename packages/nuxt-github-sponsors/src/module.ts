@@ -53,7 +53,10 @@ export default defineNuxtModule<ModuleOptions>({
     const tokenEnv = options.tokenEnv?.trim() || DEFAULT_TOKEN_ENV
     const mode = options.mode ?? 'prerender'
     const resolver = createResolver(import.meta.url)
-    const serverRuntime = resolveServerVariant({ nitro2: resolver.resolve('./runtime/server/nitro2'), nitro3: resolver.resolve('./runtime/server/nitro3') })!
+    const serverRuntime = resolveServerVariant({
+      nitro2: resolver.resolve('./runtime/server/nitro2'),
+      nitro3: resolver.resolve('./runtime/server/nitro3'),
+    })!
     nuxt.options.alias['#nuxt-github-sponsors/nitro'] = serverRuntime
     ;(nuxt.options.nitro.alias ??= {})['#nuxt-github-sponsors/nitro'] = serverRuntime
 
@@ -117,8 +120,14 @@ export default defineNuxtModule<ModuleOptions>({
     const existingPublic = publicConfig.githubSponsors as Record<string, unknown> | undefined
     publicConfig.githubSponsors = { route, mode, ...existingPublic }
 
-    addServerHandler({ route, handler: resolver.resolve('./runtime/server/api/sponsors.get') })
-    addImports({ name: 'useGitHubSponsors', from: resolver.resolve('./runtime/app/composables/useGitHubSponsors') })
+    addServerHandler({
+      route,
+      handler: resolver.resolve('./runtime/server/api/sponsors.get'),
+    })
+    addImports({
+      name: 'useGitHubSponsors',
+      from: resolver.resolve('./runtime/app/composables/useGitHubSponsors'),
+    })
     addTypeTemplate({
       filename: 'types/github-sponsors.d.ts',
       getContents: () => renderSponsorTierAugmentation(tiers),

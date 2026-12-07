@@ -7,7 +7,10 @@ function mod(id: string, bytes: number, importedIds: string[] = []): GraphModule
 }
 
 function target(id: string): CostTarget {
-  return { key: id, ids: [id] }
+  return {
+    key: id,
+    ids: [id],
+  }
 }
 
 // entry -> plugins.mjs -> { analytics, tracker }
@@ -24,10 +27,17 @@ const MODULES = [
   mod('/node_modules/vue/index.mjs', 90_000, []),
 ]
 
-const TARGETS = [target('/app/plugins/analytics.ts'), target('/app/plugins/tracker.ts')]
+const TARGETS = [
+  target('/app/plugins/analytics.ts'),
+  target('/app/plugins/tracker.ts'),
+]
 
 function measure(modules = MODULES, targets = TARGETS) {
-  return measureCost({ modules, targets, entryIds: ['/app/entry.js'] })
+  return measureCost({
+    modules,
+    targets,
+    entryIds: ['/app/entry.js'],
+  })
 }
 
 describe('measureCost', () => {
@@ -52,9 +62,15 @@ describe('measureCost', () => {
   })
 
   it('splits a dependency shared between two plugins away from both', () => {
-    const modules = [...MODULES, mod('/app/plugins/extra.ts', 10, ['/node_modules/chart/index.mjs'])]
+    const modules = [
+      ...MODULES,
+      mod('/app/plugins/extra.ts', 10, ['/node_modules/chart/index.mjs']),
+    ]
     modules[1] = mod('/build/plugins.mjs', 50, ['/app/plugins/analytics.ts', '/app/plugins/tracker.ts', '/app/plugins/extra.ts'])
-    const [analytics] = measure(modules, [...TARGETS, target('/app/plugins/extra.ts')])
+    const [analytics] = measure(modules, [
+      ...TARGETS,
+      target('/app/plugins/extra.ts'),
+    ])
     expect(analytics.exclusiveBytes).toBe(0)
     expect(analytics.totalBytes).toBe(1000)
   })
@@ -65,7 +81,10 @@ describe('measureCost', () => {
   })
 
   it('skips targets that were tree-shaken out of the bundle', () => {
-    expect(measure(MODULES, [...TARGETS, target('/app/plugins/gone.ts')])).toHaveLength(2)
+    expect(measure(MODULES, [
+      ...TARGETS,
+      target('/app/plugins/gone.ts'),
+    ])).toHaveLength(2)
   })
 
   it('ignores imports that never landed in the bundle', () => {
@@ -74,9 +93,13 @@ describe('measureCost', () => {
       mod('/app/plugins/a.ts', 10, ['node:crypto', '/node_modules/x/index.mjs']),
       mod('/node_modules/x/index.mjs', 30, ['external-package']),
     ]
-    const [a] = measure(modules, [target('/app/plugins/a.ts')])
+    const [a] = measure(modules, [
+      target('/app/plugins/a.ts'),
+    ])
     expect(a.totalBytes).toBe(40)
-    expect(a.heaviestDependencies).toEqual([{ id: '/node_modules/x/index.mjs', bytes: 30 }])
+    expect(a.heaviestDependencies).toEqual([
+      { id: '/node_modules/x/index.mjs', bytes: 30 },
+    ])
   })
 
   it('survives a dependency cycle', () => {
@@ -86,7 +109,9 @@ describe('measureCost', () => {
       mod('/node_modules/x/index.mjs', 30, ['/node_modules/y/index.mjs']),
       mod('/node_modules/y/index.mjs', 40, ['/node_modules/x/index.mjs']),
     ]
-    const [a] = measure(modules, [target('/app/plugins/a.ts')])
+    const [a] = measure(modules, [
+      target('/app/plugins/a.ts'),
+    ])
     expect(a.totalBytes).toBe(80)
   })
 })
@@ -103,26 +128,44 @@ const PACKAGES = [
 ]
 
 const PACKAGE_TARGETS: CostTarget[] = [
-  { key: 'robots', ids: ['/node_modules/robots/dist/plugin.mjs', '/node_modules/robots/dist/util.mjs'] },
-  { key: 'sitemap', ids: ['/node_modules/sitemap/dist/plugin.mjs'] },
+  {
+    key: 'robots',
+    ids: ['/node_modules/robots/dist/plugin.mjs', '/node_modules/robots/dist/util.mjs'],
+  },
+  {
+    key: 'sitemap',
+    ids: ['/node_modules/sitemap/dist/plugin.mjs'],
+  },
 ]
 
 describe('measureCost with grouped targets', () => {
   it('charges a package for every file it ships', () => {
-    const [robots] = measureCost({ modules: PACKAGES, targets: PACKAGE_TARGETS, entryIds: ['/app/entry.js'] })
+    const [robots] = measureCost({
+      modules: PACKAGES,
+      targets: PACKAGE_TARGETS,
+      entryIds: ['/app/entry.js'],
+    })
     expect(robots.ownBytes).toBe(1000)
     expect(robots.totalBytes).toBe(51_000)
   })
 
   it('charges neither package for a dependency both reach', () => {
-    const measured = measureCost({ modules: PACKAGES, targets: PACKAGE_TARGETS, entryIds: ['/app/entry.js'] })
+    const measured = measureCost({
+      modules: PACKAGES,
+      targets: PACKAGE_TARGETS,
+      entryIds: ['/app/entry.js'],
+    })
     const charged = measured.flatMap(entry => entry.heaviestDependencies.map(dep => dep.id))
     expect(charged).not.toContain('/node_modules/ufo/index.mjs')
     expect(measured[1]!.totalBytes).toBe(300)
   })
 
   it('does not charge a package for the files of a sibling target', () => {
-    const [robots] = measureCost({ modules: PACKAGES, targets: PACKAGE_TARGETS, entryIds: ['/app/entry.js'] })
+    const [robots] = measureCost({
+      modules: PACKAGES,
+      targets: PACKAGE_TARGETS,
+      entryIds: ['/app/entry.js'],
+    })
     expect(robots.heaviestDependencies.map(dep => dep.id)).toEqual(['/node_modules/parser/index.mjs'])
   })
 })

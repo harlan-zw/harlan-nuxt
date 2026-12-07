@@ -60,7 +60,11 @@ function readNodeToken(raw: string): string | undefined {
     return VNODE_SYMBOLS[token]
   // Vue appends a hint such as `(text)` after the node it stringified.
   const objectTag = /^\[object (\w+)\] ?(.*)$/.exec(token)
-  return objectTag ? `${objectTag[1]}${objectTag[2] ? ` ${objectTag[2]}` : ''}` : token
+  return objectTag
+    ? `${objectTag[1]}${objectTag[2]
+      ? ` ${objectTag[2]}`
+      : ''}`
+    : token
 }
 
 function readSegment(message: string, marker: string, stopAt: readonly string[]): string | undefined {
@@ -73,7 +77,9 @@ function readSegment(message: string, marker: string, stopAt: readonly string[])
     .filter(index => index >= 0)
     .sort((a, b) => a - b)[0]
   // Vue writes `: ` before the value, so one leading space is punctuation rather than content.
-  const value = (stop === undefined ? rest : rest.slice(0, stop)).replace(/^ /, '').replace(/\s+$/, '')
+  const value = (stop === undefined
+    ? rest
+    : rest.slice(0, stop)).replace(/^ /, '').replace(/\s+$/, '')
   return value || undefined
 }
 
@@ -90,10 +96,18 @@ export function parseHydrationWarning(message: string): HydrationMismatch | unde
 
   return {
     kind,
-    element: isNode ? undefined : readNodeToken(/mismatch (?:on|in)(.*)$/.exec(head)?.[1] ?? ''),
-    server: isNode ? readNodeToken(server ?? '') : server,
-    client: isNode ? readNodeToken(client ?? '') : client,
-    detail: server || client ? undefined : tail.join('\n').trim() || undefined,
+    element: isNode
+      ? undefined
+      : readNodeToken(/mismatch (?:on|in)(.*)$/.exec(head)?.[1] ?? ''),
+    server: isNode
+      ? readNodeToken(server ?? '')
+      : server,
+    client: isNode
+      ? readNodeToken(client ?? '')
+      : client,
+    detail: server || client
+      ? undefined
+      : tail.join('\n').trim() || undefined,
   }
 }
 

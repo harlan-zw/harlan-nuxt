@@ -16,8 +16,23 @@ it('keeps errors and warnings when payload tracking is unavailable', () => {
 
 it('combines hydration and payload diagnostics without duplicate warnings', () => {
   const report = createInspectionReport('http://localhost/', [
-    { kind: 'hydration', mismatch: { kind: 'text', server: 'a', client: 'b' } },
-  ], { status: 'complete', entries: [{ key: 'product', status: 'tracked', read: ['title'], unread: [{ key: 'details', bytes: 42 }] }] })
+    {
+      kind: 'hydration',
+      mismatch: { kind: 'text', server: 'a', client: 'b' },
+    },
+  ], {
+    status: 'complete',
+    entries: [
+      {
+        key: 'product',
+        status: 'tracked',
+        read: ['title'],
+        unread: [
+          { key: 'details', bytes: 42 },
+        ],
+      },
+    ],
+  })
   const repeated = createInspectionReport(report.url, report.diagnostics, report.payload)
   expect(repeated.diagnostics).toEqual(report.diagnostics)
   expect(formatInspectionReport(report)).toContain('HYDRATION Text mismatch')

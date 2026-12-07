@@ -28,7 +28,12 @@ function createSqliteD1(): D1DatabaseLike & { _db: DatabaseSync, executed: numbe
         },
         async run() {
           d1.executed++
-          return { success: true, meta: { changes: Number(stmt.run(...(bound as never[])).changes) } }
+          return {
+            success: true,
+            meta: {
+              changes: Number(stmt.run(...(bound as never[])).changes),
+            },
+          }
         },
         async first<Result = T>() {
           d1.executed++
@@ -36,7 +41,9 @@ function createSqliteD1(): D1DatabaseLike & { _db: DatabaseSync, executed: numbe
         },
         async all<Result = T>() {
           d1.executed++
-          return { results: stmt.all(...(bound as never[])) as Result[] }
+          return {
+            results: stmt.all(...(bound as never[])) as Result[],
+          }
         },
       }
       return api
@@ -51,14 +58,24 @@ async function setup() {
   const d1 = createSqliteD1()
   const repo = createD1DurableJobRepository(d1, { reclaimAfterSeconds: LEASE })
   await repo.migrate()
-  const rec = await prepareDurableJob({ name: 'x', payload: {}, route: { queue: 'q', jobType: 'x' } })
+  const rec = await prepareDurableJob({
+    name: 'x',
+    payload: {},
+    route: { queue: 'q', jobType: 'x' },
+  })
   await repo.insertJob(rec)
   const evidence = () => parseDurableJobFailureEvidence(
     (d1._db.prepare('SELECT retry_reasons FROM jobs WHERE id = ?').get(rec.id) as { retry_reasons: string | null }).retry_reasons,
   )
   // Age the current reservation past the lease, as a dead attempt leaves it.
   const expire = (reservedAt: number) => d1._db.prepare('UPDATE jobs SET reserved_at = ? WHERE id = ?').run(reservedAt, rec.id)
-  return { d1, repo, id: rec.id, evidence, expire }
+  return {
+    d1,
+    repo,
+    id: rec.id,
+    evidence,
+    expire,
+  }
 }
 
 const now = () => Math.floor(Date.now() / 1000)
@@ -144,7 +161,9 @@ describe('claimJob reclaim evidence', () => {
     await repo.releaseJob(job!, { error: 'boom' })
 
     expect(await repo.claimJob(id)).not.toBeNull()
-    expect(evidence()).toEqual([expect.objectContaining({ _tag: 'release', error: 'boom' })])
+    expect(evidence()).toEqual([
+      expect.objectContaining({ _tag: 'release', error: 'boom' }),
+    ])
   })
 
   it('names the settle the lost attempt reached when the delivery carries its marker', async () => {
@@ -152,9 +171,13 @@ describe('claimJob reclaim evidence', () => {
     await repo.claimJob(id)
     expire(now() - LEASE - 1)
 
-    await repo.claimJob(id, { pendingSettlement: { status: 'completed', attempts: 1 } })
+    await repo.claimJob(id, {
+      pendingSettlement: { status: 'completed', attempts: 1 },
+    })
 
-    expect(evidence()).toEqual([expect.objectContaining({ _tag: 'reclaimed', attempt: 2, previousSettlement: 'completed' })])
+    expect(evidence()).toEqual([
+      expect.objectContaining({ _tag: 'reclaimed', attempt: 2, previousSettlement: 'completed' }),
+    ])
   })
 
   it('ignores a marker for a different attempt', async () => {
@@ -162,7 +185,9 @@ describe('claimJob reclaim evidence', () => {
     await repo.claimJob(id)
     expire(now() - LEASE - 1)
 
-    await repo.claimJob(id, { pendingSettlement: { status: 'completed', attempts: 7 } })
+    await repo.claimJob(id, {
+      pendingSettlement: { status: 'completed', attempts: 7 },
+    })
 
     expect(evidence()[0]).not.toHaveProperty('previousSettlement')
   })
@@ -183,6 +208,9 @@ describe('parseDurableJobFailureEvidence', () => {
     expect(parseDurableJobFailureEvidence(null)).toEqual([])
     expect(parseDurableJobFailureEvidence('not json')).toEqual([])
     expect(parseDurableJobFailureEvidence('{"_tag":"release"}')).toEqual([])
-    expect(parseDurableJobFailureEvidence(JSON.stringify([{ _tag: 'unknown', at: 1, description: 'x' }, 'text']))).toEqual([])
+    expect(parseDurableJobFailureEvidence(JSON.stringify([
+      { _tag: 'unknown', at: 1, description: 'x' },
+      'text',
+    ]))).toEqual([])
   })
 })

@@ -47,7 +47,9 @@ function dataDescriptors(value: object): PropertyDescriptorMap | undefined {
 function jsonSafe(value: unknown, budget: { nodes: number, bytes: number }, seen = new Set<object>(), depth = 0): boolean {
   if (--budget.nodes < 0 || depth > 64)
     return false
-  budget.bytes -= typeof value === 'string' ? value.length * 6 + 2 : 32
+  budget.bytes -= typeof value === 'string'
+    ? value.length * 6 + 2
+    : 32
   if (budget.bytes < 0)
     return false
   if (value === null || ['string', 'boolean', 'number'].includes(typeof value))
@@ -119,7 +121,9 @@ function nestedRoots(roots: PropertyDescriptorMap): Set<object> | undefined {
       return
     const prototype = Object.getPrototypeOf(value)
     if (prototype === Map.prototype || prototype === Set.prototype) {
-      const entries = prototype === Map.prototype ? Map.prototype.entries.call(value) : Set.prototype.entries.call(value)
+      const entries = prototype === Map.prototype
+        ? Map.prototype.entries.call(value)
+        : Set.prototype.entries.call(value)
       for (const [key, entry] of entries) {
         if (--remaining < 0)
           return
@@ -165,19 +169,26 @@ export function trackPayloadUsage(data: Record<string, unknown>) {
   }
   for (const key of Object.keys(data)) {
     const root = roots[key]!
-    const value: unknown = 'value' in root ? root.value : undefined
+    const value: unknown = 'value' in root
+      ? root.value
+      : undefined
     if (!nested || (typeof value === 'object' && value !== null && nested.has(value))) {
       skipped.push({ key, status: 'skipped', reason: 'Nested root references or an incomplete reference scan prevent tracking.' })
       continue
     }
-    const descriptors = plain(value) ? dataDescriptors(value) : undefined
+    const descriptors = plain(value)
+      ? dataDescriptors(value)
+      : undefined
     if (!descriptors || !plain(value) || unwrapped.has(value) || !Object.isExtensible(value)
       || Object.values(descriptors).some(descriptor => !descriptor.configurable || !descriptor.writable)) {
       skipped.push({ key, status: 'skipped', reason: 'Only writable roots containing extensible, configurable plain data objects are tracked.' })
       continue
     }
     const fields = Object.keys(value)
-    const sizes = new Map(fields.map(field => [field, estimateBytes(field, value[field])]))
+    const sizes = new Map(fields.map(field => [
+      field,
+      estimateBytes(field, value[field]),
+    ]))
     const existing = aliases.get(value)
     const read = existing?.read ?? new Set<string>()
     const mark = (field: PropertyKey) => {
@@ -235,6 +246,8 @@ export function trackPayloadUsage(data: Record<string, unknown>) {
 }
 
 export function formatPayloadUsage(entry: Extract<PayloadUsageEntry, { status: 'tracked' }>): string {
-  const fields = entry.unread.map(field => `${field.key} (${field.bytes === null ? 'size unavailable' : `~${field.bytes} JSON bytes`})`)
+  const fields = entry.unread.map(field => `${field.key} (${field.bytes === null
+    ? 'size unavailable'
+    : `~${field.bytes} JSON bytes`})`)
   return `Payload ${JSON.stringify(entry.key)}: not read during hydration: ${fields.join(', ')}.\nReview pick or deferred fetching. Later interactions may need these fields.`
 }

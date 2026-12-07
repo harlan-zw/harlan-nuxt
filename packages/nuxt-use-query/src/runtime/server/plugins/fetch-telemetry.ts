@@ -107,12 +107,16 @@ export default defineNitroPlugin((nitroApp) => {
     wrapped[ORIGINAL_KEY] = original
     globalThis.fetch = wrapped
   }
-  const original = nitroApp._tag === 'Nitro3' ? undefined : globalThis.$fetch as FetchLike | undefined
+  const original = nitroApp._tag === 'Nitro3'
+    ? undefined
+    : globalThis.$fetch as FetchLike | undefined
   const originalGlobalFetch = original?.[ORIGINAL_KEY] ?? original
   if (originalGlobalFetch) {
     globalThis.$fetch = wrapFetch(originalGlobalFetch, () => {
       const event = safeEvent()
-      return event ? getEventState(event, getInternalStackToken()) : undefined
+      return event
+        ? getEventState(event, getInternalStackToken())
+        : undefined
     }, true) as typeof globalThis.$fetch
   }
 
@@ -199,7 +203,9 @@ export default defineNitroPlugin((nitroApp) => {
   ): Promise<T> {
     const resolved = resolveFetchOptions(opts, applyDefaultTimeout)
     const state = resolveState()
-    const internalFetch = state ? trackInternalFetch(request, resolved.opts, state) : undefined
+    const internalFetch = state
+      ? trackInternalFetch(request, resolved.opts, state)
+      : undefined
     const withStack = internalFetch
       ? withInternalFetchStackHeader(resolved.opts, internalFetch.stack, getInternalStackToken())
       : resolved.opts
@@ -232,7 +238,9 @@ export default defineNitroPlugin((nitroApp) => {
   function effectiveLargePayloadThreshold(request: unknown, opts: Record<string, unknown> | undefined): number | null {
     const override = readFetchThreshold(opts?.largePayloadThreshold)
     const resolved = override ?? resolveLargePayloadThreshold(options.largePayloadThreshold, requestHost(request))
-    return typeof resolved === 'number' && resolved > 0 ? resolved : null
+    return typeof resolved === 'number' && resolved > 0
+      ? resolved
+      : null
   }
 
   function reportFetch(
@@ -258,7 +266,9 @@ export default defineNitroPlugin((nitroApp) => {
       : displayUrl
     const event: FetchTelemetryEvent = {
       durationMs,
-      ...(error !== undefined ? { error } : {}),
+      ...(error !== undefined
+        ? { error }
+        : {}),
       method,
       ok,
       request: state?.request,
@@ -326,7 +336,9 @@ export default defineNitroPlugin((nitroApp) => {
 
     const stack = state.internalFetchStack.length > 0
       ? state.internalFetchStack
-      : state.request ? [state.request] : []
+      : state.request
+        ? [state.request]
+        : []
     const nextStack = [...stack, target.key]
     const depth = nextStack.length
 
@@ -390,7 +402,9 @@ export default defineNitroPlugin((nitroApp) => {
     if (explicitTimeout != null) {
       return {
         opts,
-        timeoutMs: explicitTimeout === false ? undefined : explicitTimeout,
+        timeoutMs: explicitTimeout === false
+          ? undefined
+          : explicitTimeout,
       }
     }
     if (!applyDefaultTimeout || options.timeout === false)
@@ -412,16 +426,25 @@ export default defineNitroPlugin((nitroApp) => {
       const current = defaults as Record<string, unknown>
       if (readFetchTimeout(current.timeout) != null)
         return args
-      return [{ ...current, timeout: options.timeout }, ...rest]
+      return [
+        { ...current, timeout: options.timeout },
+        ...rest,
+      ]
     }
-    return [{ timeout: options.timeout }, ...args]
+    return [
+      { timeout: options.timeout },
+      ...args,
+    ]
   }
 })
 
 function nativeRequest(request: Request, opts: Record<string, unknown> | undefined): Request {
   const timeout = readFetchTimeout(opts?.timeout)
   const signal = typeof timeout === 'number' && timeout > 0
-    ? AbortSignal.any([request.signal, AbortSignal.timeout(timeout)])
+    ? AbortSignal.any([
+        request.signal,
+        AbortSignal.timeout(timeout),
+      ])
     : request.signal
   const next = new Request(request, { headers: opts?.headers as HeadersInit | undefined, signal })
   const platform = request as ServerRequest
@@ -460,8 +483,11 @@ function getEventState(event: any, internalStackToken: string): FetchTelemetrySt
   const state = (ctx[STATE_KEY] ??= createFetchTelemetryState()) as FetchTelemetryState
   state.request ??= describeEvent(event)
   state.origin ??= describeEventOrigin(event)
-  if (state.internalFetchStack.length === 0)
-    state.internalFetchStack = readIncomingFetchStack(event, internalStackToken) ?? [describeEventFetchKey(event)]
+  if (state.internalFetchStack.length === 0) {
+    state.internalFetchStack = readIncomingFetchStack(event, internalStackToken) ?? [
+      describeEventFetchKey(event),
+    ]
+  }
   return state
 }
 
@@ -538,8 +564,12 @@ function resolveInternalFetchTarget(
   return {
     key: `${method} ${normalizedPath}`,
     method,
-    path: queryIndex === -1 ? normalizedPath : normalizedPath.slice(0, queryIndex),
-    query: queryIndex === -1 ? '' : normalizedPath.slice(queryIndex),
+    path: queryIndex === -1
+      ? normalizedPath
+      : normalizedPath.slice(0, queryIndex),
+    query: queryIndex === -1
+      ? ''
+      : normalizedPath.slice(queryIndex),
     url: shortUrl(normalizedPath),
   }
 }
@@ -580,7 +610,9 @@ function resolveInternalPath(rawUrl: string, origin: string | undefined): string
     return undefined
   try {
     const url = new URL(rawUrl)
-    return url.origin === origin ? `${url.pathname}${url.search}` : undefined
+    return url.origin === origin
+      ? `${url.pathname}${url.search}`
+      : undefined
   }
   catch {
     return undefined
@@ -611,7 +643,9 @@ function redactSensitiveQueryValues(path: string): string {
       for (const _value of values)
         url.searchParams.append(key, '[redacted]')
     }
-    return redacted ? `${url.pathname}${url.search}` : path
+    return redacted
+      ? `${url.pathname}${url.search}`
+      : path
   }
   catch {
     return path
@@ -653,7 +687,9 @@ function withPayloadCapture(opts: Record<string, unknown> | undefined, capture: 
     ...(opts ?? {}),
     onResponse: chainOnResponse(opts?.onResponse, (ctx) => {
       const headers = (ctx as { response?: { headers?: { get?: (name: string) => string | null } } } | undefined)?.response?.headers
-      const raw = typeof headers?.get === 'function' ? headers.get('content-length') : undefined
+      const raw = typeof headers?.get === 'function'
+        ? headers.get('content-length')
+        : undefined
       const length = Number(raw)
       if (Number.isFinite(length) && length > 0)
         capture.bytes = length
@@ -664,7 +700,9 @@ function withPayloadCapture(opts: Record<string, unknown> | undefined, capture: 
 function chainOnResponse(existing: unknown, added: (ctx: unknown) => void): unknown {
   if (existing == null)
     return added
-  const list = Array.isArray(existing) ? existing : [existing]
+  const list = Array.isArray(existing)
+    ? existing
+    : [existing]
   return async (ctx: unknown) => {
     for (const hook of list) {
       if (typeof hook === 'function')
@@ -681,10 +719,18 @@ function withHeaders(headers: unknown, values: Record<string, string>): unknown 
       next.set(name, value)
     return next
   }
-  if (Array.isArray(headers))
-    return [...headers, ...Object.entries(values)]
-  if (headers && typeof headers === 'object')
-    return { ...(headers as Record<string, unknown>), ...values }
+  if (Array.isArray(headers)) {
+    return [
+      ...headers,
+      ...Object.entries(values),
+    ]
+  }
+  if (headers && typeof headers === 'object') {
+    return {
+      ...(headers as Record<string, unknown>),
+      ...values,
+    }
+  }
   return values
 }
 
@@ -698,7 +744,9 @@ function readIncomingFetchStack(event: any, token: string): string[] | undefined
     .split(',')
     .map(part => safeDecodeURIComponent(part))
     .filter(Boolean)
-  return stack.length > 0 ? stack : undefined
+  return stack.length > 0
+    ? stack
+    : undefined
 }
 
 function serializeFetchStack(stack: string[]): string {
@@ -728,7 +776,9 @@ function headerValue(headers: unknown, name: string): string | undefined {
     ?? (headers as Record<string, string | string[] | undefined>)[name.toLowerCase()]
   if (Array.isArray(value))
     return value[0]
-  return typeof value === 'string' ? value : undefined
+  return typeof value === 'string'
+    ? value
+    : undefined
 }
 
 function readFetchTimeout(value: unknown): number | false | undefined {
@@ -737,7 +787,9 @@ function readFetchTimeout(value: unknown): number | false | undefined {
   if (value === false || value === 'false' || value === 0 || value === '0')
     return false
   const timeout = Number(value)
-  return Number.isFinite(timeout) && timeout > 0 ? timeout : undefined
+  return Number.isFinite(timeout) && timeout > 0
+    ? timeout
+    : undefined
 }
 
 // Per-call telemetry threshold override. `false`/`0` mutes detection for one
@@ -748,7 +800,9 @@ function readFetchThreshold(value: unknown): number | false | undefined {
   if (value === false || value === 'false' || value === 0 || value === '0')
     return false
   const threshold = Number(value)
-  return Number.isFinite(threshold) && threshold > 0 ? Math.floor(threshold) : undefined
+  return Number.isFinite(threshold) && threshold > 0
+    ? Math.floor(threshold)
+    : undefined
 }
 
 // Hostname for per-host threshold lookup. Relative/internal fetches have no

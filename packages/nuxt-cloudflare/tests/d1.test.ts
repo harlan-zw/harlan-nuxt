@@ -77,7 +77,9 @@ describe('d1 parameter budget', () => {
 describe('getRequestD1Session', () => {
   it('creates one first-primary session per request and binding', () => {
     const session = { marker: 'session' }
-    const database = { withSession: vi.fn(() => session) }
+    const database = {
+      withSession: vi.fn(() => session),
+    }
     const context = {}
 
     expect(getRequestD1Session(context, 'DB', database)).toBe(session)
@@ -207,12 +209,20 @@ describe('withD1ResetRecovery', () => {
   })
 
   it('replays a bound read on a fresh session carrying the bookmark', async () => {
-    const d1 = createFakeD1([new Error('D1_ERROR: {"D1_RESET_DO":true}')])
-    const session = withD1ResetRecovery(d1.database, { sleep: async () => {} })
+    const d1 = createFakeD1([
+      new Error('D1_ERROR: {"D1_RESET_DO":true}'),
+    ])
+    const session = withD1ResetRecovery(d1.database, {
+      sleep: async () => {},
+    })
 
     await expect(session.prepare('select * from teams where id = ?').bind('t1').all())
       .resolves
-      .toEqual({ parameters: ['t1'], session: 2, sql: 'select * from teams where id = ?' })
+      .toEqual({
+        parameters: ['t1'],
+        session: 2,
+        sql: 'select * from teams where id = ?',
+      })
     expect(d1.constraints).toEqual(['first-primary', 'bookmark-1'])
     expect(d1.calls.map(call => call.session)).toEqual([1, 2])
   })
@@ -220,7 +230,9 @@ describe('withD1ResetRecovery', () => {
   it('does not replay a write but renews the session for the next statement', async () => {
     const reset = new Error('D1_ERROR: {"D1_RESET_DO":true}')
     const d1 = createFakeD1([reset])
-    const session = withD1ResetRecovery(d1.database, { sleep: async () => {} })
+    const session = withD1ResetRecovery(d1.database, {
+      sleep: async () => {},
+    })
 
     await expect(session.prepare('insert into teams (id) values (?)').bind('t1').run())
       .rejects
@@ -230,8 +242,12 @@ describe('withD1ResetRecovery', () => {
   })
 
   it('retries a replica disconnect on the same session', async () => {
-    const d1 = createFakeD1([new Error('Replica disconnected from primary.')])
-    const session = withD1ResetRecovery(d1.database, { sleep: async () => {} })
+    const d1 = createFakeD1([
+      new Error('Replica disconnected from primary.'),
+    ])
+    const session = withD1ResetRecovery(d1.database, {
+      sleep: async () => {},
+    })
 
     await expect(session.prepare('select 1').all()).resolves.toMatchObject({ session: 1 })
     expect(d1.sessionCount()).toBe(1)
@@ -239,8 +255,12 @@ describe('withD1ResetRecovery', () => {
   })
 
   it('rebuilds an all-read batch on the replacement session', async () => {
-    const d1 = createFakeD1([new Error('D1_ERROR: {"D1_RESET_DO":true}')])
-    const session = withD1ResetRecovery(d1.database, { sleep: async () => {} })
+    const d1 = createFakeD1([
+      new Error('D1_ERROR: {"D1_RESET_DO":true}'),
+    ])
+    const session = withD1ResetRecovery(d1.database, {
+      sleep: async () => {},
+    })
 
     await expect(session.batch([
       session.prepare('select 1'),
@@ -255,7 +275,9 @@ describe('withD1ResetRecovery', () => {
   it('does not replay a batch containing a write', async () => {
     const reset = new Error('D1_ERROR: {"D1_RESET_DO":true}')
     const d1 = createFakeD1([reset])
-    const session = withD1ResetRecovery(d1.database, { sleep: async () => {} })
+    const session = withD1ResetRecovery(d1.database, {
+      sleep: async () => {},
+    })
 
     await expect(session.batch([
       session.prepare('select 1'),
@@ -274,13 +296,15 @@ describe('withD1ResetRecovery', () => {
     })
 
     await expect(session.prepare('delete from teams').run()).rejects.toBe(reset)
-    expect(events).toEqual([{
-      _tag: 'stopped',
-      attempt: 0,
-      failure: { _tag: 'session-reset' },
-      reason: 'unsafe-statement',
-      sql: 'delete from teams',
-    }])
+    expect(events).toEqual([
+      {
+        _tag: 'stopped',
+        attempt: 0,
+        failure: { _tag: 'session-reset' },
+        reason: 'unsafe-statement',
+        sql: 'delete from teams',
+      },
+    ])
   })
 
   it('stops at the attempt budget and keeps the next session healthy', async () => {
@@ -351,7 +375,10 @@ describe('retryIdempotentD1Write', () => {
     const error = new Error('D1_ERROR: UNIQUE constraint failed')
     const run = vi.fn().mockRejectedValue(error)
 
-    await expect(retryIdempotentD1Write({ safety: { _tag: 'replay-safe' }, run })).rejects.toBe(error)
+    await expect(retryIdempotentD1Write({
+      safety: { _tag: 'replay-safe' },
+      run,
+    })).rejects.toBe(error)
     expect(run).toHaveBeenCalledOnce()
     expect(isTransientD1Error(error)).toBe(false)
   })
@@ -365,7 +392,10 @@ describe('retryIdempotentD1Write', () => {
     const error = new Error(`D1_ERROR: ${message}`)
     const run = vi.fn().mockRejectedValue(error)
 
-    await expect(retryIdempotentD1Write({ safety: { _tag: 'replay-safe' }, run })).rejects.toBe(error)
+    await expect(retryIdempotentD1Write({
+      safety: { _tag: 'replay-safe' },
+      run,
+    })).rejects.toBe(error)
     expect(run).toHaveBeenCalledOnce()
     expect(isTransientD1Error(error)).toBe(false)
   })
@@ -406,8 +436,12 @@ describe('request-scoped D1 stats', () => {
     const { createD1Stats, recordD1Meta, recordD1Recovery } = await import('../src/d1')
     const stats = createD1Stats()
 
-    recordD1Meta(stats, { meta: { served_by_primary: true, served_by_region: 'OC', duration: 1.5 } })
-    recordD1Meta(stats, { meta: { served_by_primary: false, served_by_region: 'OC', duration: 0.5 } })
+    recordD1Meta(stats, {
+      meta: { served_by_primary: true, served_by_region: 'OC', duration: 1.5 },
+    })
+    recordD1Meta(stats, {
+      meta: { served_by_primary: false, served_by_region: 'OC', duration: 0.5 },
+    })
     // Local D1 and `wrangler dev` send no `meta` at all; still a query.
     recordD1Meta(stats, {})
     recordD1Recovery(stats, { _tag: 'retrying' })

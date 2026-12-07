@@ -10,13 +10,27 @@ describe('resolveWideEventFields', () => {
   })
 
   it.each([
-    ['duplicates', ['user.id', 'user.id'], 'DuplicateField'],
-    ['reserved fields', ['status'], 'ReservedField'],
-    ['invalid paths', ['User ID'], 'InvalidField'],
+    [
+      'duplicates',
+      ['user.id', 'user.id'],
+      'DuplicateField',
+    ],
+    [
+      'reserved fields',
+      ['status'],
+      'ReservedField',
+    ],
+    [
+      'invalid paths',
+      ['User ID'],
+      'InvalidField',
+    ],
   ])('rejects %s', (_label, input, tag) => {
     expect(resolveWideEventFields(input)).toEqual({
       _tag: 'Err',
-      issues: [expect.objectContaining({ _tag: tag })],
+      issues: [
+        expect.objectContaining({ _tag: tag }),
+      ],
     })
   })
 })

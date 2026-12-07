@@ -24,9 +24,15 @@ export default defineComponent({
     const attributes = useAttrs()
     return () => {
       const value = props.value as PageCollectionItemBase | MarkdownDocument
-      const body = 'body' in value ? value.body : value
-      const source = 'body' in value ? value._source : '<Comark document>'
-      const unwrap = typeof props.unwrap === 'string' ? [props.unwrap] : props.unwrap
+      const body = 'body' in value
+        ? value.body
+        : value
+      const source = 'body' in value
+        ? value._source
+        : '<Comark document>'
+      const unwrap = typeof props.unwrap === 'string'
+        ? [props.unwrap]
+        : props.unwrap
       const nodes = renderNodes(body.nodes, { source, unwrap, resolveTag })
       return renderContentRoot(nodes, attributes)
     }

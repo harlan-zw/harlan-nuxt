@@ -62,7 +62,9 @@ export function isCiBuild(ci: string | undefined): boolean {
  */
 export function resolveRelease(env: BuildEnv, releaseName?: string): string {
   // Keep the explicit name verbatim to match the Sentry build plugin.
-  return isReleaseName(releaseName) ? releaseName : env.sentryRelease?.trim() || env.githubSha?.trim() || env.vercelGitCommitSha?.trim() || ''
+  return isReleaseName(releaseName)
+    ? releaseName
+    : env.sentryRelease?.trim() || env.githubSha?.trim() || env.vercelGitCommitSha?.trim() || ''
 }
 
 export function isReleaseName(name: unknown): name is string {
@@ -101,7 +103,10 @@ export function resolveSampleRatePolicy(rate: number | Record<string, number>): 
     if (!Number.isFinite(value) || value < 0 || value > 1)
       throw new TypeError(`nuxtSentry.tracesSampleRate.${name} must be between 0 and 1`)
   }
-  return { fallback: rate.production ?? 0, byEnvironment: { ...rate } }
+  return {
+    fallback: rate.production ?? 0,
+    byEnvironment: { ...rate },
+  }
 }
 
 /**
@@ -135,6 +140,8 @@ export function resolveReportTarget(input: TargetInput): ReportTarget {
     tracesSampleRate: resolveSampleRatePolicy(input.tracesSampleRate),
     app: input.app?.trim() || null,
     logs: input.logs,
-    workerVersionBinding: input.workerVersionBinding === false ? null : input.workerVersionBinding,
+    workerVersionBinding: input.workerVersionBinding === false
+      ? null
+      : input.workerVersionBinding,
   }
 }

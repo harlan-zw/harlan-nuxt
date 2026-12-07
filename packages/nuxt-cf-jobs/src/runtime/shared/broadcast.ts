@@ -82,8 +82,12 @@ export function cfJobsBroadcastTopic(channel: string): string {
 }
 
 export function normalizeCfJobsBroadcastChannels(input: unknown): string[] {
-  const values = Array.isArray(input) ? input : [input]
-  return [...new Set(values.filter(isCfJobsBroadcastChannel))]
+  const values = Array.isArray(input)
+    ? input
+    : [input]
+  return [
+    ...new Set(values.filter(isCfJobsBroadcastChannel)),
+  ]
 }
 
 export function parseCfJobsBroadcastCommand(input: unknown): CfJobsBroadcastClientCommand | null {

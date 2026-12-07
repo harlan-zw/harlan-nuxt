@@ -25,8 +25,15 @@ export function runtimeTargets(entries: readonly RuntimeEntry[], moduleIds: read
     const { path } = entry
     const id = matchTargetId(path, moduleIds)
     // One file can be registered twice. The first registration owns it so totals stay disjoint.
-    if (id && !byId.has(id))
-      byId.set(id, { key: `${entry.scope}:${id}`, ...entry, ids: [id] })
+    if (id && !byId.has(id)) {
+      byId.set(id, {
+        key: `${entry.scope}:${id}`,
+        ...entry,
+        ids: [id],
+      })
+    }
   }
-  return [...byId.values()]
+  return [
+    ...byId.values(),
+  ]
 }

@@ -87,7 +87,9 @@ function isExcluded(event: WideEventLike): boolean {
     return cached
   const path = event.path ?? ''
   const query = path.indexOf('?')
-  const excluded = config.exclude?.test(query === -1 ? path : path.slice(0, query)) ?? false
+  const excluded = config.exclude?.test(query === -1
+    ? path
+    : path.slice(0, query)) ?? false
   context[EXCLUDED_KEY] = excluded
   return excluded
 }
@@ -99,14 +101,18 @@ function routeTemplate(event: WideEventLike): string | undefined {
   const input = route as Record<string, unknown>
   if (typeof input.path === 'string')
     return input.path
-  return typeof input.route === 'string' ? input.route : undefined
+  return typeof input.route === 'string'
+    ? input.route
+    : undefined
 }
 
 function safePath(path: string | undefined): string {
   if (path === undefined)
     return '/'
   const queryIndex = path.indexOf('?')
-  return queryIndex === -1 ? path : path.slice(0, queryIndex)
+  return queryIndex === -1
+    ? path
+    : path.slice(0, queryIndex)
 }
 
 function responseStatus(event: ServerEvent, response?: ServerResponse): number {
@@ -118,7 +124,9 @@ function responseStatus(event: ServerEvent, response?: ServerResponse): number {
     return event.response.status
   if (typeof event.node?.res?.statusCode === 'number')
     return event.node.res.statusCode
-  return typeof event.context.status === 'number' ? event.context.status : 200
+  return typeof event.context.status === 'number'
+    ? event.context.status
+    : 200
 }
 
 function errorStatus(error: unknown): number {

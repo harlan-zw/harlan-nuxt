@@ -15,9 +15,18 @@ const concurrencies = process.env.BENCH_CONCURRENCIES
   ? process.env.BENCH_CONCURRENCIES.split(',').map(Number)
   : reportConcurrencies
 const targets = {
-  disabled: { fixture: join(here, 'disabled'), port: 43101 },
-  enabled: { fixture: join(here, 'enabled'), port: 43102 },
-  evlog: { fixture: join(here, 'evlog'), port: 43103 },
+  disabled: {
+    fixture: join(here, 'disabled'),
+    port: 43101,
+  },
+  enabled: {
+    fixture: join(here, 'enabled'),
+    port: 43102,
+  },
+  evlog: {
+    fixture: join(here, 'evlog'),
+    port: 43103,
+  },
 }
 
 function command(program, args, options = {}) {
@@ -43,13 +52,22 @@ function command(program, args, options = {}) {
 }
 
 async function build(target) {
-  await command('pnpm', ['exec', 'nuxi', 'build', target.fixture, '--logLevel', 'silent'], {
+  await command('pnpm', [
+    'exec',
+    'nuxi',
+    'build',
+    target.fixture,
+    '--logLevel',
+    'silent',
+  ], {
     env: { ...process.env, NUXT_TELEMETRY_DISABLED: '1' },
   })
 }
 
 function start(target) {
-  return spawn(process.execPath, [join(target.fixture, '.output/server/index.mjs')], {
+  return spawn(process.execPath, [
+    join(target.fixture, '.output/server/index.mjs'),
+  ], {
     cwd: target.fixture,
     env: {
       ...process.env,
@@ -91,7 +109,9 @@ async function runLoad(target, connections, seconds, json) {
     args.push('--json')
   args.push(url)
   const result = await command('npx', args)
-  return json ? JSON.parse(result.stdout) : undefined
+  return json
+    ? JSON.parse(result.stdout)
+    : undefined
 }
 
 function median(values) {
@@ -104,8 +124,11 @@ function fixed(value, digits = 1) {
 }
 
 function percentDelta(current, baseline) {
-  if (baseline === 0)
-    return current === 0 ? '0.0%' : 'unbounded'
+  if (baseline === 0) {
+    return current === 0
+      ? '0.0%'
+      : 'unbounded'
+  }
   return `${fixed((current / baseline - 1) * 100)}%`
 }
 
@@ -198,12 +221,20 @@ async function main() {
       for (let repetition = 0; repetition < repetitions; repetition++) {
         const modes = Object.keys(targets)
         const offset = repetition % modes.length
-        const order = [...modes.slice(offset), ...modes.slice(0, offset)]
+        const order = [
+          ...modes.slice(offset),
+          ...modes.slice(0, offset),
+        ]
         for (const mode of order) {
           const target = targets[mode]
           await runLoad(target, connections, 3, false)
           const result = await runLoad(target, connections, durationSeconds, true)
-          samples.push({ mode, connections, repetition, result })
+          samples.push({
+            mode,
+            connections,
+            repetition,
+            result,
+          })
           process.stdout.write(`${mode} c=${connections} run=${repetition + 1}: ${fixed(result.requests.average, 0)} requests/s\n`)
         }
       }
@@ -233,7 +264,13 @@ async function main() {
       commit: commit.trim(),
       dirty: true,
       autocannonVersion: autocannonVersion.trim().split('\n')[0],
-      settings: { durationSeconds, repetitions, concurrencies: reportConcurrencies, pipelining: 1, warmupSeconds: 3 },
+      settings: {
+        durationSeconds,
+        repetitions,
+        concurrencies: reportConcurrencies,
+        pipelining: 1,
+        warmupSeconds: 3,
+      },
       system: {
         cpu: cpus()[0]?.model ?? 'unknown',
         logicalCpus: cpus().length,

@@ -9,7 +9,11 @@ import installFetchTelemetry from '../src/runtime/server/plugins/fetch-telemetry
 vi.mock('#nuxt-use-query/nitro', () => ({
   defineNitroPlugin: (setup: (app: RuntimeApp) => void) => setup,
   useEvent: () => ({ context: {}, method: 'GET', path: '/outer' }),
-  useRuntimeConfig: () => ({ nuxtUseQuery: { telemetry: { console: false } } }),
+  useRuntimeConfig: () => ({
+    nuxtUseQuery: {
+      telemetry: { console: false },
+    },
+  }),
 }))
 
 it('keeps client IP and background work on an instrumented native request', async () => {

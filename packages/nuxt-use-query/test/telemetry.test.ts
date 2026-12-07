@@ -408,7 +408,10 @@ describe('fetch telemetry option warnings', () => {
 
   it('stays silent when every threshold sits below the timeout', () => {
     const warnings = collectFetchTelemetryOptionWarnings(normalizeFetchTelemetryOptions({
-      slowFetchThreshold: { default: 3_000, hosts: { 'gscdump.com': 15_000 } },
+      slowFetchThreshold: {
+        default: 3_000,
+        hosts: { 'gscdump.com': 15_000 },
+      },
       timeout: 20_000,
     }))
 

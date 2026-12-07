@@ -72,7 +72,12 @@ export type JobMetricsEvent
 
 export type JobMetricStatus = JobMetricsEvent['status']
 
-const STAT_KEYS = ['rowsFetched', 'rowsInserted', 'd1RowsRead', 'd1RowsWritten'] as const
+const STAT_KEYS = [
+  'rowsFetched',
+  'rowsInserted',
+  'd1RowsRead',
+  'd1RowsWritten',
+] as const
 
 /** Pull the numeric {@link JobRunStats} fields out of a completeJob result. */
 function readStats(result: unknown): JobRunStats {
@@ -127,7 +132,9 @@ export function metricsSinkToRepoHooks(
         status: 'completed',
         durationMs: durationMs ?? null,
         stats: readStats(result),
-        ...(result !== undefined ? { result } : {}),
+        ...(result !== undefined
+          ? { result }
+          : {}),
       })
     },
     onJobFailed({ job, error, cause }) {
@@ -136,7 +143,9 @@ export function metricsSinkToRepoHooks(
         status: 'failed',
         durationMs: job.duration_ms ?? null,
         error,
-        ...(cause !== undefined ? { cause } : {}),
+        ...(cause !== undefined
+          ? { cause }
+          : {}),
       })
     },
     onJobReleased({ job, opts }) {
@@ -144,7 +153,9 @@ export function metricsSinkToRepoHooks(
         ...baseOf(job),
         status: 'released',
         durationMs: null,
-        ...(opts?.error !== undefined ? { error: opts.error } : {}),
+        ...(opts?.error !== undefined
+          ? { error: opts.error }
+          : {}),
       })
     },
   }
@@ -158,7 +169,9 @@ export function combineMetricsSinks(...sinks: JobMetricsSink[]): JobMetricsSink 
   return {
     async record(event) {
       const outcomes = await Promise.allSettled(sinks.map(sink => Promise.resolve().then(() => sink.record(event))))
-      const failures = outcomes.flatMap(outcome => outcome.status === 'rejected' ? [outcome.reason] : [])
+      const failures = outcomes.flatMap(outcome => outcome.status === 'rejected'
+        ? [outcome.reason]
+        : [])
       if (failures.length === 1)
         throw failures[0]
       if (failures.length > 1)
@@ -179,4 +192,6 @@ export function createConsoleMetricsSink(
 }
 
 /** A sink that records nothing — the safe default when metrics are unconfigured. */
-export const noopMetricsSink: JobMetricsSink = { record() {} }
+export const noopMetricsSink: JobMetricsSink = {
+  record() {},
+}

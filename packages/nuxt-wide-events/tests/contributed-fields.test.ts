@@ -41,7 +41,9 @@ describe('module-contributed fields', () => {
     reserved.registry.add('module/a', ['status'])
     expect(resolveWideEventFields([...reserved.fields])).toEqual({
       _tag: 'Err',
-      issues: [{ _tag: 'ReservedField', field: 'status' }],
+      issues: [
+        { _tag: 'ReservedField', field: 'status' },
+      ],
     })
 
     // And a malformed name from a module fails the same way it would from an app.
@@ -49,7 +51,9 @@ describe('module-contributed fields', () => {
     malformed.registry.add('module/a', ['CF.Colo'])
     expect(resolveWideEventFields([...malformed.fields])).toEqual({
       _tag: 'Err',
-      issues: [{ _tag: 'InvalidField', field: 'CF.Colo' }],
+      issues: [
+        { _tag: 'InvalidField', field: 'CF.Colo' },
+      ],
     })
   })
 
@@ -61,7 +65,9 @@ describe('module-contributed fields', () => {
     // should delete its copy, and silence would leave two owners for one field.
     expect(resolveWideEventFields(['cf.colo', ...collected.fields])).toEqual({
       _tag: 'Err',
-      issues: [{ _tag: 'DuplicateField', field: 'cf.colo' }],
+      issues: [
+        { _tag: 'DuplicateField', field: 'cf.colo' },
+      ],
     })
   })
 })

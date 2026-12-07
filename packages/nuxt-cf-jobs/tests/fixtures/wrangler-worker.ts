@@ -76,7 +76,9 @@ export default {
       env,
     }, {
       registry,
-      queues: { default: { binding: 'JOBS', queueName: 'nuxt-cf-jobs-e2e' } },
+      queues: {
+        default: { binding: 'JOBS', queueName: 'nuxt-cf-jobs-e2e' },
+      },
       createContext: ({ control, job, message }) => ({
         env,
         db: null,
@@ -99,7 +101,9 @@ export default {
         },
       }),
       onDispatchError({ error }) {
-        state.failures.push(error instanceof Error ? error.message : String(error))
+        state.failures.push(error instanceof Error
+          ? error.message
+          : String(error))
       },
     })
   },

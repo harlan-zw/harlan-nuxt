@@ -71,27 +71,40 @@ describe('resolveReportTarget', () => {
   })
 
   it('disables a development build', () => {
-    expect(resolveReportTarget(input({ env: { nodeEnv: 'development' } })))
+    expect(resolveReportTarget(input({
+      env: { nodeEnv: 'development' },
+    })))
       .toEqual({ _tag: 'disabled', reason: 'not-production' })
   })
 
   it('disables a production build with no release under the release gate', () => {
-    expect(resolveReportTarget(input({ env: { nodeEnv: 'production' } })))
+    expect(resolveReportTarget(input({
+      env: { nodeEnv: 'production' },
+    })))
       .toEqual({ _tag: 'disabled', reason: 'no-release' })
   })
 
   it('enables a production build with no release under the always gate', () => {
-    expect(resolveReportTarget(input({ gate: 'always', env: { nodeEnv: 'production' } })))
+    expect(resolveReportTarget(input({
+      gate: 'always',
+      env: { nodeEnv: 'production' },
+    })))
       .toMatchObject({ _tag: 'enabled', release: '' })
   })
 
   it('disables a local production build under the ci gate', () => {
-    expect(resolveReportTarget(input({ gate: 'ci', env: { nodeEnv: 'production', sentryRelease: 'abc' } })))
+    expect(resolveReportTarget(input({
+      gate: 'ci',
+      env: { nodeEnv: 'production', sentryRelease: 'abc' },
+    })))
       .toEqual({ _tag: 'disabled', reason: 'not-ci' })
   })
 
   it('enables a CI production build under the ci gate', () => {
-    expect(resolveReportTarget(input({ gate: 'ci', env: { nodeEnv: 'production', sentryRelease: 'abc', ci: 'true' } })))
+    expect(resolveReportTarget(input({
+      gate: 'ci',
+      env: { nodeEnv: 'production', sentryRelease: 'abc', ci: 'true' },
+    })))
       .toMatchObject({ _tag: 'enabled' })
   })
 

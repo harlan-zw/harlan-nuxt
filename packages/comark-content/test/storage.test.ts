@@ -10,24 +10,72 @@ import { createContentStorage } from '../src/runtime/server/storage-core'
 
 const body: PageCollectionItemBase['body'] = {
   frontmatter: {},
-  meta: { toc: { links: [] } },
+  meta: {
+    toc: { links: [] },
+  },
   toc: { links: [] },
-  nodes: [['h1', { id: 'home' }, 'Home']],
+  nodes: [
+    [
+      'h1',
+      { id: 'home' },
+      'Home',
+    ],
+  ],
 }
 
 const pages: PageCollectionItemBase[] = [
-  { id: 'pages/index.md', path: '/', stem: 'index', extension: 'md', title: 'Home', description: 'Start', status: 'published', body, _source: '/content/index.md' },
-  { id: 'pages/draft.md', path: '/draft', stem: 'draft', extension: 'md', title: 'Draft', description: '', status: 'draft', body: { ...body, nodes: [['h1', { id: 'draft' }, 'Draft']] }, _source: '/content/draft.md' },
+  {
+    id: 'pages/index.md',
+    path: '/',
+    stem: 'index',
+    extension: 'md',
+    title: 'Home',
+    description: 'Start',
+    status: 'published',
+    body,
+    _source: '/content/index.md',
+  },
+  {
+    id: 'pages/draft.md',
+    path: '/draft',
+    stem: 'draft',
+    extension: 'md',
+    title: 'Draft',
+    description: '',
+    status: 'draft',
+    body: {
+      ...body,
+      nodes: [
+        [
+          'h1',
+          { id: 'draft' },
+          'Draft',
+        ],
+      ],
+    },
+    _source: '/content/draft.md',
+  },
 ]
 
 describe('generated collection storage', () => {
   it('round trips collection items through the deployment asset codec', async () => {
-    const collection = [{
-      id: 'pages/index.md',
-      path: '/',
-      title: 'Home',
-      body: { type: 'minimark', nodes: [['h1', { id: 'home' }, 'Home']] },
-    }]
+    const collection = [
+      {
+        id: 'pages/index.md',
+        path: '/',
+        title: 'Home',
+        body: {
+          type: 'minimark',
+          nodes: [
+            [
+              'h1',
+              { id: 'home' },
+              'Home',
+            ],
+          ],
+        },
+      },
+    ]
 
     await expect(decodeCollectionAsset(encodeCollectionAsset(collection), 'pages')).resolves.toEqual(collection)
   })
@@ -37,22 +85,51 @@ describe('generated collection storage', () => {
   })
 
   it('projects metadata, navigation, search, and one body asset per document', async () => {
-    const plan = createContentAssetPlan({ collections: { pages }, sitemapCollections: ['pages'] })
+    const plan = createContentAssetPlan({
+      collections: { pages },
+      sitemapCollections: ['pages'],
+    })
     const assets = new Map(plan.assets.map(asset => [asset.path, asset.data]))
     const index = await decodeCollectionAsset<Array<{ metadata: Record<string, unknown>, bodyAsset: string }>>(assets.get('pages/index.json.gz')!, 'pages/index')
     const navigation = await decodeCollectionAsset<Array<Record<string, unknown>>>(assets.get('pages/navigation.json.gz')!, 'pages/navigation')
     const search = await decodeCollectionAsset<Array<Record<string, unknown>>>(assets.get('pages/search.json.gz')!, 'pages/search')
 
-    expect(plan.manifest).toEqual([{ name: 'pages', sitemap: true }])
+    expect(plan.manifest).toEqual([
+      { name: 'pages', sitemap: true },
+    ])
     expect(index.map(item => item.metadata)).toEqual(pages.map(({ body: _body, ...metadata }) => metadata))
     expect(index.every(item => assets.has(`pages/body/${item.bodyAsset}`))).toBe(true)
     expect(navigation).toEqual([
-      { path: '/', stem: 'index', title: 'Home', description: 'Start', status: 'published' },
-      { path: '/draft', stem: 'draft', title: 'Draft', description: '', status: 'draft' },
+      {
+        path: '/',
+        stem: 'index',
+        title: 'Home',
+        description: 'Start',
+        status: 'published',
+      },
+      {
+        path: '/draft',
+        stem: 'draft',
+        title: 'Draft',
+        description: '',
+        status: 'draft',
+      },
     ])
     expect(search).toEqual([
-      { id: '/#home', title: 'Home', titles: [], content: '', level: 1 },
-      { id: '/draft#draft', title: 'Draft', titles: [], content: '', level: 1 },
+      {
+        id: '/#home',
+        title: 'Home',
+        titles: [],
+        content: '',
+        level: 1,
+      },
+      {
+        id: '/draft#draft',
+        title: 'Draft',
+        titles: [],
+        content: '',
+        level: 1,
+      },
     ])
   })
 
@@ -60,19 +137,32 @@ describe('generated collection storage', () => {
     const original = { pages }
     const changed = {
       pages: pages.map(page => page.path === '/draft'
-        ? { ...page, body: { ...page.body, nodes: [['p', {}, 'Changed body.']] as PageCollectionItemBase['body']['nodes'] } }
+        ? {
+            ...page,
+            body: {
+              ...page.body,
+              nodes: [
+                ['p', {}, 'Changed body.'],
+              ] as PageCollectionItemBase['body']['nodes'],
+            },
+          }
         : page),
     }
 
     expect(createContentRevision(original)).toMatch(/^[a-f0-9]{64}$/)
     expect(createContentRevision({ pages })).toBe(createContentRevision(original))
     expect(createContentRevision({ empty: [], pages })).toBe(createContentRevision({ pages, empty: [] }))
-    expect(createContentRevision({ pages: pages.map(page => ({ ...page, _source: `/other${page._source}` })) })).toBe(createContentRevision(original))
+    expect(createContentRevision({
+      pages: pages.map(page => ({ ...page, _source: `/other${page._source}` })),
+    })).toBe(createContentRevision(original))
     expect(createContentRevision(changed)).not.toBe(createContentRevision(original))
   })
 
   it('keeps an opted out collection out of the sitemap manifest', async () => {
-    const plan = createContentAssetPlan({ collections: { pages, snippets: [] }, sitemapCollections: ['pages'] })
+    const plan = createContentAssetPlan({
+      collections: { pages, snippets: [] },
+      sitemapCollections: ['pages'],
+    })
     const assets = new Map(plan.assets.map(asset => [asset.path, asset.data]))
     const storage = createContentStorage(async path => assets.get(path) ?? null)
 
@@ -83,7 +173,10 @@ describe('generated collection storage', () => {
   })
 
   it('filters metadata before loading only matched document bodies', async () => {
-    const plan = createContentAssetPlan({ collections: { pages }, sitemapCollections: ['pages'] })
+    const plan = createContentAssetPlan({
+      collections: { pages },
+      sitemapCollections: ['pages'],
+    })
     const assets = new Map(plan.assets.map(asset => [asset.path, asset.data]))
     const storage = createContentStorage(async path => assets.get(path) ?? null)
     const index = await storage.loadCollectionIndex('pages')
@@ -99,7 +192,10 @@ describe('generated collection storage', () => {
   })
 
   it('returns selected metadata without loading a document body', async () => {
-    const plan = createContentAssetPlan({ collections: { pages }, sitemapCollections: ['pages'] })
+    const plan = createContentAssetPlan({
+      collections: { pages },
+      sitemapCollections: ['pages'],
+    })
     const assets = new Map(plan.assets.map(asset => [asset.path, asset.data]))
     const storage = createContentStorage(async path => assets.get(path) ?? null)
     const index = await storage.loadCollectionIndex('pages')
@@ -114,7 +210,10 @@ describe('generated collection storage', () => {
   })
 
   it('decompresses matched document bodies one at a time', async () => {
-    const plan = createContentAssetPlan({ collections: { pages }, sitemapCollections: ['pages'] })
+    const plan = createContentAssetPlan({
+      collections: { pages },
+      sitemapCollections: ['pages'],
+    })
     const assets = new Map(plan.assets.map(asset => [asset.path, asset.data]))
     const storage = createContentStorage(async path => assets.get(path) ?? null)
     const index = await storage.loadCollectionIndex('pages')
@@ -134,7 +233,10 @@ describe('generated collection storage', () => {
   })
 
   it('loads compact navigation and precomputed search without document bodies', async () => {
-    const plan = createContentAssetPlan({ collections: { pages }, sitemapCollections: ['pages'] })
+    const plan = createContentAssetPlan({
+      collections: { pages },
+      sitemapCollections: ['pages'],
+    })
     const assets = new Map(plan.assets.map(asset => [asset.path, asset.data]))
     const reads: string[] = []
     const storage = createContentStorage(async (path) => {
@@ -161,14 +263,27 @@ describe('generated asset synchronisation', () => {
     await Promise.all(temporaryRoots.splice(0).map(root => rm(root, { recursive: true, force: true })))
   })
 
-  const planFor = (items: PageCollectionItemBase[]) => () => createContentAssetPlan({ collections: { pages: items }, sitemapCollections: ['pages'] })
+  const planFor = (items: PageCollectionItemBase[]) => () => createContentAssetPlan({
+    collections: { pages: items },
+    sitemapCollections: ['pages'],
+  })
 
   it('writes every asset when the generated directory holds another revision', async () => {
     const outputDir = await temporaryOutputDir()
     const createPlan = vi.fn(planFor(pages))
 
-    const first = await syncContentAssets({ outputDir, revision: 'one', reuseUnchanged: true, createPlan })
-    const second = await syncContentAssets({ outputDir, revision: 'two', reuseUnchanged: true, createPlan })
+    const first = await syncContentAssets({
+      outputDir,
+      revision: 'one',
+      reuseUnchanged: true,
+      createPlan,
+    })
+    const second = await syncContentAssets({
+      outputDir,
+      revision: 'two',
+      reuseUnchanged: true,
+      createPlan,
+    })
 
     expect(first).toEqual({ _tag: 'Written', assets: 6 })
     expect(second).toEqual({ _tag: 'Written', assets: 6 })
@@ -180,8 +295,18 @@ describe('generated asset synchronisation', () => {
     const outputDir = await temporaryOutputDir()
     const createPlan = vi.fn(planFor(pages))
 
-    await syncContentAssets({ outputDir, revision: 'one', reuseUnchanged: true, createPlan })
-    const reused = await syncContentAssets({ outputDir, revision: 'one', reuseUnchanged: true, createPlan })
+    await syncContentAssets({
+      outputDir,
+      revision: 'one',
+      reuseUnchanged: true,
+      createPlan,
+    })
+    const reused = await syncContentAssets({
+      outputDir,
+      revision: 'one',
+      reuseUnchanged: true,
+      createPlan,
+    })
 
     expect(reused).toEqual({ _tag: 'Reused' })
     expect(createPlan).toHaveBeenCalledTimes(1)
@@ -191,9 +316,19 @@ describe('generated asset synchronisation', () => {
     const outputDir = await temporaryOutputDir()
     const createPlan = vi.fn(planFor(pages))
 
-    await syncContentAssets({ outputDir, revision: 'one', reuseUnchanged: true, createPlan })
+    await syncContentAssets({
+      outputDir,
+      revision: 'one',
+      reuseUnchanged: true,
+      createPlan,
+    })
     await rm(outputDir, { recursive: true, force: true })
-    const rebuilt = await syncContentAssets({ outputDir, revision: 'one', reuseUnchanged: true, createPlan })
+    const rebuilt = await syncContentAssets({
+      outputDir,
+      revision: 'one',
+      reuseUnchanged: true,
+      createPlan,
+    })
 
     expect(rebuilt).toEqual({ _tag: 'Written', assets: 6 })
     await expect(readdir(outputDir)).resolves.toContain('collections.json.gz')
@@ -203,8 +338,18 @@ describe('generated asset synchronisation', () => {
     const outputDir = await temporaryOutputDir()
     const createPlan = vi.fn(planFor(pages))
 
-    await syncContentAssets({ outputDir, revision: 'one', reuseUnchanged: true, createPlan })
-    const rewritten = await syncContentAssets({ outputDir, revision: 'one', reuseUnchanged: false, createPlan })
+    await syncContentAssets({
+      outputDir,
+      revision: 'one',
+      reuseUnchanged: true,
+      createPlan,
+    })
+    const rewritten = await syncContentAssets({
+      outputDir,
+      revision: 'one',
+      reuseUnchanged: false,
+      createPlan,
+    })
 
     expect(rewritten).toEqual({ _tag: 'Written', assets: 6 })
     expect(createPlan).toHaveBeenCalledTimes(2)
@@ -213,7 +358,12 @@ describe('generated asset synchronisation', () => {
   it('leaves no stamp behind when the write fails part way', async () => {
     const outputDir = await temporaryOutputDir()
 
-    await syncContentAssets({ outputDir, revision: 'one', reuseUnchanged: true, createPlan: planFor(pages) })
+    await syncContentAssets({
+      outputDir,
+      revision: 'one',
+      reuseUnchanged: true,
+      createPlan: planFor(pages),
+    })
     await expect(syncContentAssets({
       outputDir,
       revision: 'two',
@@ -231,9 +381,17 @@ describe('generated asset synchronisation', () => {
       outputDir,
       revision: 'one',
       reuseUnchanged: true,
-      createPlan: () => createContentAssetPlan({ collections: { pages, notes: pages }, sitemapCollections: ['pages'] }),
+      createPlan: () => createContentAssetPlan({
+        collections: { pages, notes: pages },
+        sitemapCollections: ['pages'],
+      }),
     })
-    await syncContentAssets({ outputDir, revision: 'two', reuseUnchanged: true, createPlan: planFor(pages) })
+    await syncContentAssets({
+      outputDir,
+      revision: 'two',
+      reuseUnchanged: true,
+      createPlan: planFor(pages),
+    })
 
     await expect(readdir(outputDir)).resolves.toEqual(['collections.json.gz', 'pages'])
   })
@@ -281,8 +439,12 @@ describe('collection asset decode cache', () => {
       return new NativeDecompressionStream(format)
     } as unknown as typeof DecompressionStream)
 
-    const firstBytes = encodeCollectionAsset([{ title: 'V1' }])
-    const secondBytes = encodeCollectionAsset([{ title: 'V2' }])
+    const firstBytes = encodeCollectionAsset([
+      { title: 'V1' },
+    ])
+    const secondBytes = encodeCollectionAsset([
+      { title: 'V2' },
+    ])
 
     const v1 = await decodeCollectionAsset<Array<{ title: string }>>(firstBytes, 'pages/index', {
       cache: { _tag: 'Bounded', revision: 'rev-1' },
@@ -300,7 +462,9 @@ describe('collection asset decode cache', () => {
     expect(decompressions).toBe(3)
     expect(v1Again).toBe(v1)
     expect(v1NewRev).not.toBe(v1)
-    expect(v2).toEqual([{ title: 'V2' }])
+    expect(v2).toEqual([
+      { title: 'V2' },
+    ])
   })
 
   it('never serves cached content in development mode or when caching is disabled', async () => {
@@ -312,7 +476,9 @@ describe('collection asset decode cache', () => {
       return new NativeDecompressionStream(format)
     } as unknown as typeof DecompressionStream)
 
-    const encoded = encodeCollectionAsset([{ title: 'Dev' }])
+    const encoded = encodeCollectionAsset([
+      { title: 'Dev' },
+    ])
     const first = await decodeCollectionAsset(encoded, 'pages/index')
     const second = await decodeCollectionAsset(encoded, 'pages/index')
 
@@ -320,8 +486,12 @@ describe('collection asset decode cache', () => {
     expect(second).not.toBe(first)
 
     vi.stubEnv('NODE_ENV', 'production')
-    await decodeCollectionAsset(encoded, 'pages/index', { cache: { _tag: 'Disabled' } })
-    await decodeCollectionAsset(encoded, 'pages/index', { cache: { _tag: 'Disabled' } })
+    await decodeCollectionAsset(encoded, 'pages/index', {
+      cache: { _tag: 'Disabled' },
+    })
+    await decodeCollectionAsset(encoded, 'pages/index', {
+      cache: { _tag: 'Disabled' },
+    })
     expect(decompressions).toBe(4)
   })
 
@@ -338,23 +508,40 @@ describe('collection asset decode cache', () => {
     const b = encodeCollectionAsset({ id: 'b' })
     const c = encodeCollectionAsset({ id: 'c' })
 
-    await expect(decodeCollectionAsset(new Uint8Array([1, 2, 3]), 'a', { cache: { _tag: 'Bounded', maxEntries: 2 } })).rejects.toThrow('a.json.gz:1:1')
+    await expect(decodeCollectionAsset(new Uint8Array([1, 2, 3]), 'a', {
+      cache: { _tag: 'Bounded', maxEntries: 2 },
+    })).rejects.toThrow('a.json.gz:1:1')
 
-    await decodeCollectionAsset(a, 'a', { cache: { _tag: 'Bounded', maxEntries: 2 } })
-    await decodeCollectionAsset(b, 'b', { cache: { _tag: 'Bounded', maxEntries: 2 } })
+    await decodeCollectionAsset(a, 'a', {
+      cache: { _tag: 'Bounded', maxEntries: 2 },
+    })
+    await decodeCollectionAsset(b, 'b', {
+      cache: { _tag: 'Bounded', maxEntries: 2 },
+    })
     // Touch 'a' so 'b' becomes the oldest entry.
-    await decodeCollectionAsset(a, 'a', { cache: { _tag: 'Bounded', maxEntries: 2 } })
-    await decodeCollectionAsset(c, 'c', { cache: { _tag: 'Bounded', maxEntries: 2 } })
+    await decodeCollectionAsset(a, 'a', {
+      cache: { _tag: 'Bounded', maxEntries: 2 },
+    })
+    await decodeCollectionAsset(c, 'c', {
+      cache: { _tag: 'Bounded', maxEntries: 2 },
+    })
     // 'a' stays cached, 'b' was evicted and decodes again.
-    await decodeCollectionAsset(a, 'a', { cache: { _tag: 'Bounded', maxEntries: 2 } })
-    await decodeCollectionAsset(b, 'b', { cache: { _tag: 'Bounded', maxEntries: 2 } })
+    await decodeCollectionAsset(a, 'a', {
+      cache: { _tag: 'Bounded', maxEntries: 2 },
+    })
+    await decodeCollectionAsset(b, 'b', {
+      cache: { _tag: 'Bounded', maxEntries: 2 },
+    })
 
     // 1 failed + a + b + c + b(re-decoded) = 5
     expect(decompressions).toBe(5)
   })
 
   it('skips repeated raw asset reads in immutable production storage', async () => {
-    const plan = createContentAssetPlan({ collections: { pages }, sitemapCollections: ['pages'] })
+    const plan = createContentAssetPlan({
+      collections: { pages },
+      sitemapCollections: ['pages'],
+    })
     const assets = new Map(plan.assets.map(asset => [asset.path, asset.data]))
     const reads: string[] = []
     const storage = createContentStorage(async (path) => {
@@ -373,7 +560,10 @@ describe('collection asset decode cache', () => {
   })
 
   it('memoizes immutable storage reads when cache option is omitted and respects non-finite maxEntries', async () => {
-    const plan = createContentAssetPlan({ collections: { pages }, sitemapCollections: ['pages'] })
+    const plan = createContentAssetPlan({
+      collections: { pages },
+      sitemapCollections: ['pages'],
+    })
     const assets = new Map(plan.assets.map(asset => [asset.path, asset.data]))
 
     const defaultReads: string[] = []

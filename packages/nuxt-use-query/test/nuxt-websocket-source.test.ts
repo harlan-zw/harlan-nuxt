@@ -48,7 +48,9 @@ describe('nuxtWebSocketSource', () => {
 
   it('honours a custom deserialize', () => {
     const ctx = fakeCtx()
-    nuxtWebSocketSource('wss://x/ws', { deserialize: () => ({ forced: true }) })(ctx)
+    nuxtWebSocketSource('wss://x/ws', {
+      deserialize: () => ({ forced: true }),
+    })(ctx)
 
     hoisted.lastOptions.onMessage(null, { data: 'anything' })
     expect(ctx.push).toHaveBeenCalledWith({ forced: true })

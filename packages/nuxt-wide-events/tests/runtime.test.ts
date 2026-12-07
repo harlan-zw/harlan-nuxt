@@ -196,7 +196,10 @@ describe('wide Event runtime', () => {
   })
 
   it('does not copy a custom HTTP method into a production record', () => {
-    const request = { ...event(), method: 'SECRET_METHOD_TOKEN' }
+    const request = {
+      ...event(),
+      method: 'SECRET_METHOD_TOKEN',
+    }
     startWideEvent(request, 'req_1', 10)
 
     const record = emitWideEvent(request, 200, undefined, undefined, 12, 'now')
@@ -273,7 +276,9 @@ describe('wide Event runtime', () => {
     const rawContext: Record<string, unknown> = { custom: 'kept' }
     const first = {
       method: 'GET',
-      context: new Proxy(rawContext, { get: (target, key) => Reflect.get(target, key, target) }),
+      context: new Proxy(rawContext, {
+        get: (target, key) => Reflect.get(target, key, target),
+      }),
     }
     startWideEvent(first, 'req_upgrade', 10)
     addWideEventFields(first, { 'user.id': 'u_1' } as never)
@@ -290,7 +295,9 @@ describe('wide Event runtime', () => {
     const nextRawContext: Record<string, unknown> = { ...rawContext }
     const second = {
       method: 'GET',
-      context: new Proxy(nextRawContext, { get: (target, key) => Reflect.get(target, key, target) }),
+      context: new Proxy(nextRawContext, {
+        get: (target, key) => Reflect.get(target, key, target),
+      }),
     }
     expect(nextRawContext.custom).toBe('kept')
     expect(getActiveWideEventRequestId(second)).toBeUndefined()
@@ -312,7 +319,10 @@ describe('wide Event runtime', () => {
     startWideEvent(parent, 'req_parent', 10)
     addWideEventFields(parent, { 'user.id': 'u_parent' } as never)
 
-    const child = { method: 'GET', context: { ...rawContext } }
+    const child = {
+      method: 'GET',
+      context: { ...rawContext },
+    }
     startWideEvent(child, 'req_child', 15)
     addWideEventFields(child, { 'user.id': 'u_child' } as never)
     captureWideEventError(child, new Error('child failed'))

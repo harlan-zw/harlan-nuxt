@@ -30,7 +30,10 @@ export function parseDevServer(value: unknown): DevServer {
     || typeof value.url !== 'string' || !/^https?:\/\//.test(value.url)) {
     throw new Error('Invalid Nuxt DX server metadata. Restart Nuxt dev.')
   }
-  return { pid: value.pid, url: resolveInspectionTarget(value.url) }
+  return {
+    pid: value.pid,
+    url: resolveInspectionTarget(value.url),
+  }
 }
 
 export async function discoverDevServer(cwd: string): Promise<string | undefined> {
@@ -64,7 +67,11 @@ export async function recordDevServer(root: string, address: string, baseURL: st
   if (url.hostname === '0.0.0.0' || url.hostname === '[::]')
     url.hostname = 'localhost'
   const file = resolve(root, SERVER_FILE)
-  const source = JSON.stringify({ token: randomUUID(), pid: process.pid, url: new URL(baseURL, url).href })
+  const source = JSON.stringify({
+    token: randomUUID(),
+    pid: process.pid,
+    url: new URL(baseURL, url).href,
+  })
   await mkdir(dirname(file), { recursive: true })
   const temporary = `${file}.${randomUUID()}`
   await writeFile(temporary, source)

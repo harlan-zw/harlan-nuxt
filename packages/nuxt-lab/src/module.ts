@@ -63,7 +63,9 @@ function normalizePrefix(prefix: string): string {
   const trimmed = prefix.trim().replace(/\/+$/, '')
   if (!trimmed || trimmed === '/')
     return '/_lab'
-  return trimmed.startsWith('/') ? trimmed : `/${trimmed}`
+  return trimmed.startsWith('/')
+    ? trimmed
+    : `/${trimmed}`
 }
 
 export default defineNuxtModule<ModuleOptions>({
@@ -157,11 +159,26 @@ export default defineNuxtModule<ModuleOptions>({
     })
 
     addImports([
-      { name: 'defineLab', from: resolver.resolve('./runtime/app/composables/lab') },
-      { name: 'defineLabVariant', from: resolver.resolve('./runtime/app/composables/lab') },
-      { name: 'useLabRegistry', from: resolver.resolve('./runtime/app/composables/lab') },
-      { name: 'useLabState', from: resolver.resolve('./runtime/app/composables/lab') },
-      { name: 'useLabColorMode', from: resolver.resolve('./runtime/app/composables/lab') },
+      {
+        name: 'defineLab',
+        from: resolver.resolve('./runtime/app/composables/lab'),
+      },
+      {
+        name: 'defineLabVariant',
+        from: resolver.resolve('./runtime/app/composables/lab'),
+      },
+      {
+        name: 'useLabRegistry',
+        from: resolver.resolve('./runtime/app/composables/lab'),
+      },
+      {
+        name: 'useLabState',
+        from: resolver.resolve('./runtime/app/composables/lab'),
+      },
+      {
+        name: 'useLabColorMode',
+        from: resolver.resolve('./runtime/app/composables/lab'),
+      },
     ])
 
     const pageLayout = options.layout ?? 'nuxt-lab'
@@ -201,7 +218,10 @@ export default defineNuxtModule<ModuleOptions>({
     })
 
     const initial = scanLabDirectory(labDir, nuxt.options.rootDir)
-    if (initial.length > 0)
-      logger.info(`Lab ready at ${routePrefix} (${initial.length} experiment${initial.length === 1 ? '' : 's'})`)
+    if (initial.length > 0) {
+      logger.info(`Lab ready at ${routePrefix} (${initial.length} experiment${initial.length === 1
+        ? ''
+        : 's'})`)
+    }
   },
 })

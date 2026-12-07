@@ -261,12 +261,16 @@ for (const scenario of FIELD_SCENARIOS) {
       }).run(BENCH_OPTIONS)
     })
     it('evlog 2.26.0, redaction disabled', async ({ bench }) => {
-      await bench('evlog 2.26.0, redaction disabled', { beforeAll: () => initEvlog(false) }, () => {
+      await bench('evlog 2.26.0, redaction disabled', {
+        beforeAll: () => initEvlog(false),
+      }, () => {
         sink = JSON.stringify(buildEvlogEvent(scenario.fields))
       }).run(BENCH_OPTIONS)
     })
     it('evlog 2.26.0, runtime redaction enabled', async ({ bench }) => {
-      await bench('evlog 2.26.0, runtime redaction enabled', { beforeAll: () => initEvlog(true) }, () => {
+      await bench('evlog 2.26.0, runtime redaction enabled', {
+        beforeAll: () => initEvlog(true),
+      }, () => {
         sink = JSON.stringify(buildEvlogEvent(scenario.fields))
       }).run(BENCH_OPTIONS)
     })
@@ -290,7 +294,9 @@ describe('production lifecycle, runtime clocks and request ID', () => {
     }).run(BENCH_OPTIONS)
   })
   it('evlog 2.26.0, redaction disabled', async ({ bench }) => {
-    await bench('evlog 2.26.0, redaction disabled', { beforeAll: () => initEvlog(false) }, () => {
+    await bench('evlog 2.26.0, redaction disabled', {
+      beforeAll: () => initEvlog(false),
+    }, () => {
       sink = JSON.stringify(buildRuntimeEvlogEvent())
     }).run(BENCH_OPTIONS)
   })
@@ -311,12 +317,16 @@ describe('production error lifecycle, five fields, JSON serialization', () => {
     }).run(BENCH_OPTIONS)
   })
   it('evlog 2.26.0, redaction disabled', async ({ bench }) => {
-    await bench('evlog 2.26.0, redaction disabled', { beforeAll: () => initEvlog(false) }, () => {
+    await bench('evlog 2.26.0, redaction disabled', {
+      beforeAll: () => initEvlog(false),
+    }, () => {
       sink = JSON.stringify(buildEvlogErrorEvent())
     }).run(BENCH_OPTIONS)
   })
   it('evlog 2.26.0, runtime redaction enabled', async ({ bench }) => {
-    await bench('evlog 2.26.0, runtime redaction enabled', { beforeAll: () => initEvlog(true) }, () => {
+    await bench('evlog 2.26.0, runtime redaction enabled', {
+      beforeAll: () => initEvlog(true),
+    }, () => {
       sink = JSON.stringify(buildEvlogErrorEvent())
     }).run(BENCH_OPTIONS)
   })
@@ -337,12 +347,16 @@ describe('production lifecycle, five fields, no serialization', () => {
     }).run(BENCH_OPTIONS)
   })
   it('evlog 2.26.0, redaction disabled', async ({ bench }) => {
-    await bench('evlog 2.26.0, redaction disabled', { beforeAll: () => initEvlog(false) }, () => {
+    await bench('evlog 2.26.0, redaction disabled', {
+      beforeAll: () => initEvlog(false),
+    }, () => {
       sink = buildEvlogEvent(fields5)
     }).run(BENCH_OPTIONS)
   })
   it('evlog 2.26.0, runtime redaction enabled', async ({ bench }) => {
-    await bench('evlog 2.26.0, runtime redaction enabled', { beforeAll: () => initEvlog(true) }, () => {
+    await bench('evlog 2.26.0, runtime redaction enabled', {
+      beforeAll: () => initEvlog(true),
+    }, () => {
       sink = buildEvlogEvent(fields5)
     }).run(BENCH_OPTIONS)
   })
@@ -364,7 +378,9 @@ describe('field collection, five fields, no emit', () => {
   })
 
   it('evlog 2.26.0, redaction disabled', async ({ bench }) => {
-    await bench('evlog 2.26.0, redaction disabled', { beforeAll: () => initEvlog(false) }, () => {
+    await bench('evlog 2.26.0, redaction disabled', {
+      beforeAll: () => initEvlog(false),
+    }, () => {
       const log = createLogger({ requestId: REQUEST_ID })
       log.set(fields5)
       sink = log
@@ -383,7 +399,9 @@ describe('production burst, 100 serialized events', () => {
   })
 
   it('evlog 2.26.0, redaction disabled', async ({ bench }) => {
-    await bench('evlog 2.26.0, redaction disabled', { beforeAll: () => initEvlog(false) }, () => {
+    await bench('evlog 2.26.0, redaction disabled', {
+      beforeAll: () => initEvlog(false),
+    }, () => {
       let result = ''
       for (let index = 0; index < 100; index++)
         result = JSON.stringify(buildEvlogEvent(fields5))
@@ -392,7 +410,9 @@ describe('production burst, 100 serialized events', () => {
   })
 
   it('evlog 2.26.0, runtime redaction enabled', async ({ bench }) => {
-    await bench('evlog 2.26.0, runtime redaction enabled', { beforeAll: () => initEvlog(true) }, () => {
+    await bench('evlog 2.26.0, runtime redaction enabled', {
+      beforeAll: () => initEvlog(true),
+    }, () => {
       let result = ''
       for (let index = 0; index < 100; index++)
         result = JSON.stringify(buildEvlogEvent(fields5))

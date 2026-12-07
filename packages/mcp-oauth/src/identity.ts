@@ -44,7 +44,9 @@ export function resolveMcpOAuthIdentity(
   endpoints: McpOAuthEndpoints,
   configuredOrigin?: string,
 ): McpOAuthIdentity {
-  const url = typeof requestUrl === 'string' ? new URL(requestUrl) : requestUrl
+  const url = typeof requestUrl === 'string'
+    ? new URL(requestUrl)
+    : requestUrl
   const origin = normalizeOrigin(configuredOrigin) ?? url.origin
   return {
     resource: `${origin}${endpoints.resource}`,

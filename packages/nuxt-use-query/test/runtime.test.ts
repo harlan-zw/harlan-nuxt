@@ -114,8 +114,18 @@ describe('nuxt-use-query · e2e', () => {
       status: 'idle',
     })
     expect(probe.deferredQueries).toEqual(expect.arrayContaining([
-      { deadline: 20, key: 'async-deadline', reason: 'ssr-deadline', status: 'deferred' },
-      { deadline: 20, key: 'deadline-delay', reason: 'ssr-deadline', status: 'deferred' },
+      {
+        deadline: 20,
+        key: 'async-deadline',
+        reason: 'ssr-deadline',
+        status: 'deferred',
+      },
+      {
+        deadline: 20,
+        key: 'deadline-delay',
+        reason: 'ssr-deadline',
+        status: 'deferred',
+      },
     ]))
   })
 
@@ -127,7 +137,12 @@ describe('nuxt-use-query · e2e', () => {
       status: 'idle',
     })
     expect(probe.deferredQueries).toContainEqual(
-      { deadline: 20, key: 'shared-deadline', reason: 'ssr-deadline', status: 'deferred' },
+      {
+        deadline: 20,
+        key: 'shared-deadline',
+        reason: 'ssr-deadline',
+        status: 'deferred',
+      },
     )
   })
 
@@ -162,7 +177,9 @@ describe('nuxt-use-query · e2e', () => {
   })
 
   it('registers fetch telemetry through the module option and Nitro plugin', async () => {
-    await $fetch('/api/telemetry', { query: { reset: '1' } })
+    await $fetch('/api/telemetry', {
+      query: { reset: '1' },
+    })
 
     await readProbe()
 
@@ -180,7 +197,9 @@ describe('nuxt-use-query · e2e', () => {
   })
 
   it('applies the configured default server fetch timeout and emits a hook', async () => {
-    await $fetch('/api/telemetry', { query: { reset: '1' } })
+    await $fetch('/api/telemetry', {
+      query: { reset: '1' },
+    })
 
     const result = await $fetch<{ timedOut: boolean }>('/api/telemetry-timeout')
     expect(result.timedOut).toBe(true)
@@ -193,7 +212,9 @@ describe('nuxt-use-query · e2e', () => {
   })
 
   it('emits internal duplicate and nested-depth fetch hooks', async () => {
-    await $fetch('/api/telemetry', { query: { reset: '1' } })
+    await $fetch('/api/telemetry', {
+      query: { reset: '1' },
+    })
 
     await $fetch('/api/telemetry-duplicates')
     await $fetch('/api/telemetry-depth')
@@ -210,7 +231,9 @@ describe('nuxt-use-query · e2e', () => {
       && event.threshold === 3,
     )).toBe(true)
 
-    await $fetch('/api/telemetry', { query: { reset: '1' } })
+    await $fetch('/api/telemetry', {
+      query: { reset: '1' },
+    })
     await $fetch('/api/telemetry-recursive')
 
     const recursiveTelemetry = await $fetch<TelemetryStore>('/api/telemetry')
@@ -222,7 +245,9 @@ describe('nuxt-use-query · e2e', () => {
   })
 
   it('redacts and authenticates propagated internal fetch stack headers', async () => {
-    await $fetch('/api/telemetry', { query: { reset: '1' } })
+    await $fetch('/api/telemetry', {
+      query: { reset: '1' },
+    })
 
     const stackProbe = await $fetch<{ stack: string, token: string }>('/api/telemetry-stack-parent')
     const decodedStack = decodeURIComponent(stackProbe.stack)
@@ -232,7 +257,9 @@ describe('nuxt-use-query · e2e', () => {
     expect(decodedStack).toContain('redacted')
     expect(decodedStack).not.toContain('fixture-secret-token')
 
-    await $fetch('/api/telemetry', { query: { reset: '1' } })
+    await $fetch('/api/telemetry', {
+      query: { reset: '1' },
+    })
     await $fetch('/api/telemetry-depth', {
       headers: {
         'x-nuxt-use-query-fetch-stack': encodeURIComponent('GET /fake-parent'),

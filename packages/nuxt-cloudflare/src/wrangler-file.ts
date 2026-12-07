@@ -9,7 +9,9 @@ export type WranglerConfigFileResult
     | { _tag: 'invalid', path: string, reason: string }
 
 function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
+  return error instanceof Error
+    ? error.message
+    : String(error)
 }
 
 function parseWranglerConfigSource(path: string, source: string): WranglerConfigInput {
@@ -32,7 +34,11 @@ export function readWranglerConfigFile(path: string): WranglerConfigFileResult {
     }
   }
   catch (error) {
-    return { _tag: 'invalid', path, reason: errorMessage(error) }
+    return {
+      _tag: 'invalid',
+      path,
+      reason: errorMessage(error),
+    }
   }
 }
 
@@ -65,7 +71,9 @@ export type AuthoredWranglerConfigResult
  * a value the consumer wrote here stays the value that deploys.
  */
 export function readAuthoredWranglerConfig(rootDir: string | undefined): AuthoredWranglerConfigResult {
-  const path = rootDir === undefined ? undefined : findProjectWranglerConfig(rootDir)
+  const path = rootDir === undefined
+    ? undefined
+    : findProjectWranglerConfig(rootDir)
   if (!path)
     return { _tag: 'absent' }
   const loaded = readWranglerConfigFile(path)

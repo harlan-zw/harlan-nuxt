@@ -75,7 +75,9 @@ export function applyQueryLifecycle<TQuery extends LifecycleQuery>(
     return {
       get() {
         track()
-        return isQuerySsrDeferredPayload(rawData.value) ? undefined : rawData.value
+        return isQuerySsrDeferredPayload(rawData.value)
+          ? undefined
+          : rawData.value
       },
       set(value) {
         rawData.value = value
@@ -171,7 +173,13 @@ export function applyQueryLifecycle<TQuery extends LifecycleQuery>(
     }, { immediate: true })
   }
 
-  return Object.assign(query, { data, displayData, isPlaceholderData, isPending, isFetching })
+  return Object.assign(query, {
+    data,
+    displayData,
+    isPlaceholderData,
+    isPending,
+    isFetching,
+  })
 }
 
 function normalizeRefetchInterval(value: number | false | null | undefined): number {

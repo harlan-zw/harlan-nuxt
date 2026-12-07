@@ -47,7 +47,9 @@ export function validateWideEventSource(
   allowedFields: ReadonlySet<string>,
 ): ValidateWideEventSourceResult {
   const analysis = analyzeWideEventSource(source, file, allowedFields)
-  return analysis.issues.length > 0 ? { _tag: 'Err', issues: analysis.issues } : { _tag: 'Ok' }
+  return analysis.issues.length > 0
+    ? { _tag: 'Err', issues: analysis.issues }
+    : { _tag: 'Ok' }
 }
 
 export function transformWideEventSource(
@@ -134,7 +136,14 @@ interface Scope {
 }
 
 function createScope(parent: Scope | undefined): Scope {
-  return parent ? { bindings: new Map(), parent } : { bindings: new Map() }
+  return parent
+    ? {
+        bindings: new Map(),
+        parent,
+      }
+    : {
+        bindings: new Map(),
+      }
 }
 
 function collectStatementBindings(statements: readonly AstNode[], scope: Scope): void {
@@ -185,13 +194,21 @@ function collectImportBindings(node: AstNode, scope: Scope): void {
 }
 
 function importedApiBinding(source: unknown, imported: unknown): ApiBinding | undefined {
-  if (source === PACKAGE_STANDALONE_EXPORT)
-    return imported === CREATE_API_NAME ? 'CreateApi' : undefined
-  if (source === PACKAGE_SERVER_EXPORT)
-    return imported === ADD_FIELDS_API_NAME ? 'AddFieldsApi' : undefined
+  if (source === PACKAGE_STANDALONE_EXPORT) {
+    return imported === CREATE_API_NAME
+      ? 'CreateApi'
+      : undefined
+  }
+  if (source === PACKAGE_SERVER_EXPORT) {
+    return imported === ADD_FIELDS_API_NAME
+      ? 'AddFieldsApi'
+      : undefined
+  }
   if (typeof source === 'string' && NUXT_SERVER_IMPORTS.has(source)) {
     const binding = apiBinding(imported)
-    return isApiBinding(binding) ? binding : undefined
+    return isApiBinding(binding)
+      ? binding
+      : undefined
   }
 }
 
@@ -224,8 +241,11 @@ function collectPatternBindings(node: AstNode | undefined, scope: Scope): void {
     return
   }
   if (pattern.type === 'ObjectPattern') {
-    for (const property of pattern.properties ?? [])
-      collectPatternBindings(property.type === 'RestElement' ? property.argument : property.value, scope)
+    for (const property of pattern.properties ?? []) {
+      collectPatternBindings(property.type === 'RestElement'
+        ? property.argument
+        : property.value, scope)
+    }
     return
   }
   if (pattern.type === 'ArrayPattern') {
@@ -263,7 +283,11 @@ function visitNode(
     return
   if (node.type === 'ExportAllDeclaration' || node.type === 'ExportNamedDeclaration') {
     if (isProtectedPackage(node.source?.value) && isValueExport(node)) {
-      issues.push({ _tag: 'InvalidApiReference', file, line: lineAt(source, node.start) })
+      issues.push({
+        _tag: 'InvalidApiReference',
+        file,
+        line: lineAt(source, node.start),
+      })
       return
     }
     visitNode(node.declaration, scope, source, file, allowedFields, issues, ownedCallEnds)
@@ -275,7 +299,11 @@ function visitNode(
   }
   if (node.type === 'ImportExpression') {
     if (isProtectedPackage(node.source?.value)) {
-      issues.push({ _tag: 'InvalidApiReference', file, line: lineAt(source, node.start) })
+      issues.push({
+        _tag: 'InvalidApiReference',
+        file,
+        line: lineAt(source, node.start),
+      })
       return
     }
   }
@@ -308,8 +336,13 @@ function visitNode(
   }
   if (node.type === 'Identifier') {
     const binding = resolveApiBinding(node.name, scope)
-    if (isApiBinding(binding) || isNamespaceBinding(binding))
-      issues.push({ _tag: 'InvalidApiReference', file, line: lineAt(source, node.start) })
+    if (isApiBinding(binding) || isNamespaceBinding(binding)) {
+      issues.push({
+        _tag: 'InvalidApiReference',
+        file,
+        line: lineAt(source, node.start),
+      })
+    }
     return
   }
   if (node.type === 'MemberExpression' || node.type === 'OptionalMemberExpression') {
@@ -336,7 +369,11 @@ function visitNode(
   if (node.type === 'CallExpression') {
     const callee = unwrap(node.callee)
     if (callee?.type === 'Identifier' && callee.name === 'require' && isProtectedPackage(node.arguments?.[0]?.value)) {
-      issues.push({ _tag: 'InvalidApiReference', file, line: lineAt(source, node.start) })
+      issues.push({
+        _tag: 'InvalidApiReference',
+        file,
+        line: lineAt(source, node.start),
+      })
       return
     }
     if (callee?.type === 'Identifier') {
@@ -376,7 +413,11 @@ function markCompilerOwnedCall(
   if (arguments_.length === 3 && arguments_[2]?.type === 'Literal' && arguments_[2].value === true)
     return
   if (arguments_.length !== 2) {
-    issues.push({ _tag: 'InvalidApiReference', file, line: lineAt(source, node.start) })
+    issues.push({
+      _tag: 'InvalidApiReference',
+      file,
+      line: lineAt(source, node.start),
+    })
     return
   }
   const fieldsEnd = arguments_[1]?.end
@@ -398,9 +439,16 @@ function visitMemberExpression(
   if (object?.type === 'Identifier') {
     const binding = resolveBinding(scope, object.name)
     if (isNamespaceBinding(binding)) {
-      const property = node.computed ? undefined : propertyName(node.property)
-      if (node.computed || namespaceExposesApi(binding, property))
-        issues.push({ _tag: 'InvalidApiReference', file, line: lineAt(source, node.start) })
+      const property = node.computed
+        ? undefined
+        : propertyName(node.property)
+      if (node.computed || namespaceExposesApi(binding, property)) {
+        issues.push({
+          _tag: 'InvalidApiReference',
+          file,
+          line: lineAt(source, node.start),
+        })
+      }
       if (node.computed)
         visitNode(node.property, scope, source, file, allowedFields, issues, ownedCallEnds)
       return
@@ -535,7 +583,11 @@ function validateFieldsArgument(
 ): void {
   const node = unwrap(input)
   if (node?.type !== 'ObjectExpression') {
-    issues.push({ _tag: 'DynamicFields', file, line: lineAt(source, node?.start) })
+    issues.push({
+      _tag: 'DynamicFields',
+      file,
+      line: lineAt(source, node?.start),
+    })
     return
   }
 
@@ -561,12 +613,23 @@ function validateFieldsArgument(
       continue
     }
     if (seen.has(field)) {
-      issues.push({ _tag: 'DuplicateField', field, file, line })
+      issues.push({
+        _tag: 'DuplicateField',
+        field,
+        file,
+        line,
+      })
       continue
     }
     seen.add(field)
-    if (!allowedFields.has(field))
-      issues.push({ _tag: 'UnknownField', field, file, line })
+    if (!allowedFields.has(field)) {
+      issues.push({
+        _tag: 'UnknownField',
+        field,
+        file,
+        line,
+      })
+    }
   }
 }
 

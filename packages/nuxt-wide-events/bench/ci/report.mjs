@@ -29,15 +29,25 @@ function formatValue(bench) {
 }
 
 function formatPercent(percent) {
-  return `${percent > 0 ? '+' : '-'}${Math.abs(percent).toFixed(1)}%`
+  return `${percent > 0
+    ? '+'
+    : '-'}${Math.abs(percent).toFixed(1)}%`
 }
 
 function classify(bench, base) {
-  if (!base)
-    return { base, bench, deltaPercent: 0, status: 'new' }
+  if (!base) {
+    return {
+      base,
+      bench,
+      deltaPercent: 0,
+      status: 'new',
+    }
+  }
 
   const delta = bench.value - base.value
-  const deltaPercent = base.value === 0 ? 0 : delta / Math.abs(base.value) * 100
+  const deltaPercent = base.value === 0
+    ? 0
+    : delta / Math.abs(base.value) * 100
   let significant = false
   if (bench.kind === 'time') {
     const noiseGate = bench.comparisonRme === undefined
@@ -53,9 +63,22 @@ function classify(bench, base) {
     significant = Math.abs(delta) >= SIZE_FLOOR_BYTES
   }
 
-  if (!significant)
-    return { base, bench, deltaPercent, status: 'noise' }
-  return { base, bench, deltaPercent, status: delta > 0 ? 'regression' : 'improvement' }
+  if (!significant) {
+    return {
+      base,
+      bench,
+      deltaPercent,
+      status: 'noise',
+    }
+  }
+  return {
+    base,
+    bench,
+    deltaPercent,
+    status: delta > 0
+      ? 'regression'
+      : 'improvement',
+  }
 }
 
 function deltaCell(row) {
@@ -66,11 +89,15 @@ function deltaCell(row) {
   if (row.bench.informational)
     return `ℹ️ ${formatPercent(row.deltaPercent)}`
 
-  const marker = row.status === 'regression' ? '🔴' : '🟢'
+  const marker = row.status === 'regression'
+    ? '🔴'
+    : '🟢'
   if (row.bench.kind === 'time')
     return `${marker} ${formatPercent(row.deltaPercent)}`
   const delta = row.bench.value - row.base.value
-  return `${marker} ${delta > 0 ? '+' : '-'}${formatBytes(Math.abs(delta))} (${formatPercent(row.deltaPercent)})`
+  return `${marker} ${delta > 0
+    ? '+'
+    : '-'}${formatBytes(Math.abs(delta))} (${formatPercent(row.deltaPercent)})`
 }
 
 export function renderPerformanceReport(baseRun, pullRequestRun, baseLabel) {
@@ -87,14 +114,22 @@ export function renderPerformanceReport(baseRun, pullRequestRun, baseLabel) {
 
   if (regressions.length || improvements.length) {
     const verdict = []
-    if (regressions.length)
-      verdict.push(`${regressions.length} regression${regressions.length === 1 ? '' : 's'}`)
-    if (improvements.length)
-      verdict.push(`${improvements.length} improvement${improvements.length === 1 ? '' : 's'}`)
+    if (regressions.length) {
+      verdict.push(`${regressions.length} regression${regressions.length === 1
+        ? ''
+        : 's'}`)
+    }
+    if (improvements.length) {
+      verdict.push(`${improvements.length} improvement${improvements.length === 1
+        ? ''
+        : 's'}`)
+    }
     output.push(`${regressions.length ? '🔴' : '🟢'} **${verdict.join(' · ')}**`)
   }
   else if (newMeasurements.length) {
-    output.push(`🆕 **${newMeasurements.length} new baseline measurement${newMeasurements.length === 1 ? '' : 's'}**`)
+    output.push(`🆕 **${newMeasurements.length} new baseline measurement${newMeasurements.length === 1
+      ? ''
+      : 's'}**`)
   }
   else {
     output.push('✅ **No significant change** _(within CI noise)_')
@@ -115,7 +150,9 @@ export function renderPerformanceReport(baseRun, pullRequestRun, baseLabel) {
   )
   for (const row of rows) {
     const rme = row.bench.comparisonRme === undefined
-      ? row.bench.rme === undefined ? '—' : `±${row.bench.rme.toFixed(1)}%`
+      ? row.bench.rme === undefined
+        ? '—'
+        : `±${row.bench.rme.toFixed(1)}%`
       : `±${row.bench.comparisonRme.toFixed(1)}% paired`
     output.push(`| ${row.bench.name} | ${formatValue(row.bench)} | ${deltaCell(row)} | ${rme} |`)
   }
@@ -201,9 +238,19 @@ async function main() {
     readPerformanceComparisons(process.env.PERF_COMPARISON),
   ])
   const base = baseBundle.length || performance.base.length
-    ? { benches: [...baseBundle, ...performance.base] }
+    ? {
+        benches: [
+          ...baseBundle,
+          ...performance.base,
+        ],
+      }
     : null
-  const pullRequest = { benches: [...pullRequestBundle, ...performance.pullRequest] }
+  const pullRequest = {
+    benches: [
+      ...pullRequestBundle,
+      ...performance.pullRequest,
+    ],
+  }
   if (!pullRequest.benches.length)
     throw new Error('The pull request produced no performance measurements.')
   process.stdout.write(renderPerformanceReport(base, pullRequest, process.env.BASE_LABEL))

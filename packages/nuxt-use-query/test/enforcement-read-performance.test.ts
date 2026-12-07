@@ -49,7 +49,9 @@ describe('contract source reader performance', () => {
   })
 
   it('reads discovered source files concurrently', async () => {
-    const options = resolveContractQueryEnforcementOptions({ scanDirs: ['app'] })
+    const options = resolveContractQueryEnforcementOptions({
+      scanDirs: ['app'],
+    })
     const files = await readSourceFilesFromDisk('/project', options)
 
     expect(files).toHaveLength(64)

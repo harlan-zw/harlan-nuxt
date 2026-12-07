@@ -19,7 +19,15 @@ describe('exceedsMcpBodyLimit', () => {
     expect(exceedsMcpBodyLimit('   ')).toBe(false)
   })
 
-  it.each(['Infinity', '1e999', '2000000abc', '1_000_000', '-5', '+5', 'abc'])(
+  it.each([
+    'Infinity',
+    '1e999',
+    '2000000abc',
+    '1_000_000',
+    '-5',
+    '+5',
+    'abc',
+  ])(
     'refuses an unparseable declaration of %j rather than reading it as small',
     (value) => {
       // `Infinity` and `1e999` overflow, the rest are NaN, and every one

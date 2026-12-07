@@ -290,7 +290,13 @@ export type DurableJobFailureEvidence
 
 export type DurableJobFailureEvidenceTag = DurableJobFailureEvidence['_tag']
 
-const FAILURE_EVIDENCE_TAGS: ReadonlySet<string> = new Set<DurableJobFailureEvidenceTag>(['release', 'stale-release', 'dlq-arrival', 'orphan-redispatch', 'reclaimed'])
+const FAILURE_EVIDENCE_TAGS: ReadonlySet<string> = new Set<DurableJobFailureEvidenceTag>([
+  'release',
+  'stale-release',
+  'dlq-arrival',
+  'orphan-redispatch',
+  'reclaimed',
+])
 
 /**
  * Parse a `retry_reasons` column value. Entries without a known `_tag`, a
@@ -326,13 +332,17 @@ function boundedFailureText(value: string): string {
 }
 
 function releaseEvidence(at: number, opts: ReleaseDurableJobOptions | undefined): DurableJobFailureEvidence {
-  const error = opts?.error ? boundedFailureText(opts.error) : undefined
+  const error = opts?.error
+    ? boundedFailureText(opts.error)
+    : undefined
   return {
     _tag: 'release',
     at,
     description: `release@${at}: ${error ?? 'controlled release'}`,
     delaySeconds: opts?.delaySeconds ?? 0,
-    ...(error ? { error } : {}),
+    ...(error
+      ? { error }
+      : {}),
   }
 }
 
@@ -425,7 +435,9 @@ export function createD1DurableJobRepository<Queue extends string = string>(
   const failedJobsTable = opts.failedJobsTable ?? 'failed_jobs'
   // Keep intent in the existing row. No queue publication or schema migration
   // is needed to discover it on ordinary redelivery.
-  const leaseSeconds = Number.isFinite(opts.reclaimAfterSeconds) ? Math.max(900, opts.reclaimAfterSeconds!) : 900
+  const leaseSeconds = Number.isFinite(opts.reclaimAfterSeconds)
+    ? Math.max(900, opts.reclaimAfterSeconds!)
+    : 900
   const settlementState = (job: D1DurableJobRecord<Queue>, status: DurableJobSettlementStatus) => JSON.stringify({
     status,
     attempts: job.attempts,
@@ -443,7 +455,9 @@ export function createD1DurableJobRepository<Queue extends string = string>(
     token: string,
     finish?: DurableJobSettlementFinish,
   ): Promise<DurableJobSettlementFinished> => {
-    const table = pending.status === 'completed' ? jobsTable : failedJobsTable
+    const table = pending.status === 'completed'
+      ? jobsTable
+      : failedJobsTable
     const owned = `
       json_extract(payload, '$._cfJobsSettlement.token') = ?
       AND json_extract(payload, '$._cfJobsSettlement.done') = 0`
@@ -520,13 +534,24 @@ export function createD1DurableJobRepository<Queue extends string = string>(
     `).bind(id, pending.attempts, token)
     if (!db.batch)
       throw new Error('D1 batch is required for atomic settlement')
-    const results = await db.batch([decrementFinal, saveFinal, decrementIntermediate, saveIntermediate, read])
+    const results = await db.batch([
+      decrementFinal,
+      saveFinal,
+      decrementIntermediate,
+      saveIntermediate,
+      read,
+    ])
     const state = (results[4]?.results as Array<{ state: string }> | undefined)?.[0]?.state
     if (!state)
       throw new DurableJobOwnershipError(id)
     const saved = JSON.parse(state) as { batches?: Record<string, unknown>[] }
     const row = saved.batches?.find(batch => batch.id === finish.batchId)
-    return { batch: row ? parseDurableBatchRow(row) : null, onFinishDispatched: row?.onFinishDispatched === true }
+    return {
+      batch: row
+        ? parseDurableBatchRow(row)
+        : null,
+      onFinishDispatched: row?.onFinishDispatched === true,
+    }
   }
 
   // The legacy immediate insert asserts publication (`published_at`), so it must
@@ -563,10 +588,14 @@ export function createD1DurableJobRepository<Queue extends string = string>(
       record.payload,
       record.attempts,
       record.maxAttempts,
-      record.backoff ? JSON.stringify(record.backoff) : null,
+      record.backoff
+        ? JSON.stringify(record.backoff)
+        : null,
       record.availableAt,
       record.createdAt,
-      ...(sql === insertJobSql ? [record.createdAt, record.createdAt] : []),
+      ...(sql === insertJobSql
+        ? [record.createdAt, record.createdAt]
+        : []),
     )
   }
 
@@ -585,7 +614,9 @@ export function createD1DurableJobRepository<Queue extends string = string>(
     // Reported durationMs wins; else derive from the reservation (Laravel-style
     // wall-clock) so duration is populated even when the handler reports none.
     const reportedDuration = stats('durationMs')
-    const durationMs = reportedDuration ?? (job.reserved_at != null ? (currentUnixSeconds() - job.reserved_at) * 1000 : null)
+    const durationMs = reportedDuration ?? (job.reserved_at != null
+      ? (currentUnixSeconds() - job.reserved_at) * 1000
+      : null)
     // Standalone jobs with no completion continuations have no durable follow-up
     // work to recover, so skip rewriting `payload` with `$._cfJobsSettlement`.
     const needsSettlement = job.batch_id != null || hasCompletionContinuations(job.payload)
@@ -699,7 +730,11 @@ export function createD1DurableJobRepository<Queue extends string = string>(
             ? await db.batch(stmts)
             : await Promise.all(stmts.map(s => s.run()))
           const changes = results.reduce((sum, r) => sum + (r.meta?.changes ?? (r.success ? 1 : 0)), 0)
-          chunks.push({ ok: true, ids: slice.map(r => r.id), changes })
+          chunks.push({
+            ok: true,
+            ids: slice.map(r => r.id),
+            changes,
+          })
           // Best-effort: when batch is atomic we trust `changes`; per-row attribution isn't possible
           // with INSERT OR IGNORE so we report all slice records as inserted only when `changes === slice.length`.
           if (changes === slice.length) {
@@ -714,7 +749,12 @@ export function createD1DurableJobRepository<Queue extends string = string>(
           }
         }
         catch (error) {
-          chunks.push({ ok: false, ids: slice.map(r => r.id), changes: 0, error })
+          chunks.push({
+            ok: false,
+            ids: slice.map(r => r.id),
+            changes: 0,
+            error,
+          })
         }
       }
 
@@ -741,7 +781,10 @@ export function createD1DurableJobRepository<Queue extends string = string>(
           const exact = results.length === records.length && results.every(result => result.meta?.changes === 1 || (result.meta?.changes === undefined && result.success === true))
           return exact
             ? { status: 'staged', records }
-            : { status: 'failed', cause: new Error(`Durable stage affected ${results.reduce((sum, result) => sum + (result.meta?.changes ?? 0), 0)} of ${records.length} rows`) }
+            : {
+                status: 'failed',
+                cause: new Error(`Durable stage affected ${results.reduce((sum, result) => sum + (result.meta?.changes ?? 0), 0)} of ${records.length} rows`),
+              }
         })
         .catch((cause: unknown): StageD1DurableJobsResult<Queue> => ({ status: 'failed', cause }))
     },
@@ -785,7 +828,9 @@ export function createD1DurableJobRepository<Queue extends string = string>(
       // `reclaimBefore`: reservations at or before this are treated as abandoned
       // (Laravel `retry_after`). Unset → -1, which no real (positive) reserved_at
       // satisfies, so only unreserved rows are claimable (prior behaviour).
-      const reclaimBefore = typeof opts.reclaimAfterSeconds === 'number' ? now - opts.reclaimAfterSeconds : -1
+      const reclaimBefore = typeof opts.reclaimAfterSeconds === 'number'
+        ? now - opts.reclaimAfterSeconds
+        : -1
       // A reclaim appends `reclaimed` evidence in the same statement, so a lost
       // attempt is countable in D1 without logs. A fresh claim writes none.
       const marker = context?.pendingSettlement
@@ -861,7 +906,9 @@ export function createD1DurableJobRepository<Queue extends string = string>(
       const settlement = readPendingSettlement({ settlement: state })
       if (!settlement || state.done || (pending && (pending.attempts !== settlement.attempts || pending.status !== settlement.status)))
         return null
-      const table = settlement.status === 'completed' ? jobsTable : failedJobsTable
+      const table = settlement.status === 'completed'
+        ? jobsTable
+        : failedJobsTable
       const token = crypto.randomUUID()
       const now = currentUnixSeconds()
       const claimed = await db.prepare<D1DurableJobRecord<Queue> | D1FailedDurableJobRecord<Queue>>(`
@@ -874,13 +921,22 @@ export function createD1DurableJobRepository<Queue extends string = string>(
       `).bind(token, now + leaseSeconds, id, settlement.attempts, now).first<D1DurableJobRecord<Queue> | D1FailedDurableJobRecord<Queue>>()
       // An active lease must retry. Acknowledging would lose the last delivery
       // if the owner died after committing its claim.
-      if (!claimed)
-        return { retryAfterSeconds: Math.max(1, Math.min(43200, (state.leaseUntil ?? now + leaseSeconds) - now)) }
-      const job = 'exception' in claimed ? failedRecordToJob(claimed, settlement.attempts) : claimed
+      if (!claimed) {
+        return {
+          retryAfterSeconds: Math.max(1, Math.min(43200, (state.leaseUntil ?? now + leaseSeconds) - now)),
+        }
+      }
+      const job = 'exception' in claimed
+        ? failedRecordToJob(claimed, settlement.attempts)
+        : claimed
       return {
         job,
         settlement,
-        ...('exception' in claimed ? { error: headlineOf(claimed.exception) } : {}),
+        ...('exception' in claimed
+          ? {
+              error: headlineOf(claimed.exception),
+            }
+          : {}),
         complete: (finish?: DurableJobSettlementFinish) => finishSettlement(id, settlement, token, finish),
       }
     },
@@ -932,7 +988,9 @@ export function createD1DurableJobRepository<Queue extends string = string>(
       }
       const stats = readResultStat(result)
       const reportedDuration = stats('durationMs')
-      const durationMs = reportedDuration ?? (job.reserved_at != null ? (currentUnixSeconds() - job.reserved_at) * 1000 : null)
+      const durationMs = reportedDuration ?? (job.reserved_at != null
+        ? (currentUnixSeconds() - job.reserved_at) * 1000
+        : null)
       // Complete the job and decrement non-final open batches (`pending_jobs > 1`)
       // in one D1 transaction without writing `$._cfJobsSettlement`. When the
       // batch is at its final member (`pending_jobs <= 1`) or already finished,
@@ -987,7 +1045,10 @@ export function createD1DurableJobRepository<Queue extends string = string>(
         throw new Error(`D1 batch RETURNING result missing after atomic batch decrement for ${job.batch_id}`)
       await runLifecycleHook(() => opts.onJobCompleted?.({ job, durationMs, result }), opts.onObserverError, { stage: 'completed', jobId: job.id })
       return batchRow
-        ? { _tag: 'settled', batch: parseDurableBatchRow(batchRow) }
+        ? {
+            _tag: 'settled',
+            batch: parseDurableBatchRow(batchRow),
+          }
         : { _tag: 'pending-settlement' }
     },
 
@@ -1034,7 +1095,11 @@ export function createD1DurableJobRepository<Queue extends string = string>(
       // HEADLINE only (`"TypeError: <message>"`, always the stack's first line).
       // A caller passing a plain single-line message is unaffected. `cause` carries the
       // original throw so an error tracker reports it directly, stack and all.
-      await runLifecycleHook(() => opts.onJobFailed?.({ job, error: headlineOf(error), cause: failOpts?.cause }), opts.onObserverError, { stage: 'failed', jobId: job.id })
+      await runLifecycleHook(() => opts.onJobFailed?.({
+        job,
+        error: headlineOf(error),
+        cause: failOpts?.cause,
+      }), opts.onObserverError, { stage: 'failed', jobId: job.id })
     },
 
     async releaseJob(job, releaseOpts) {
@@ -1111,7 +1176,9 @@ export function createD1DurableJobRepository<Queue extends string = string>(
         JSON.stringify(evidence),
         id,
       ).first<{ id: string }>()
-      return row ? { _tag: 'recorded' } : { _tag: 'obsolete' }
+      return row
+        ? { _tag: 'recorded' }
+        : { _tag: 'obsolete' }
     },
 
     async recordFailure(input) {
@@ -1504,10 +1571,14 @@ function currentUnixSeconds(): number {
 
 /** Reader for numeric stat fields on a completeJob result (durationMs + JobRunStats). */
 function readResultStat(result: unknown): (key: 'durationMs' | 'rowsFetched' | 'rowsInserted' | 'd1RowsRead' | 'd1RowsWritten') => number | undefined {
-  const obj = result && typeof result === 'object' ? result as Record<string, unknown> : undefined
+  const obj = result && typeof result === 'object'
+    ? result as Record<string, unknown>
+    : undefined
   return (key) => {
     const v = obj?.[key]
-    return typeof v === 'number' ? v : undefined
+    return typeof v === 'number'
+      ? v
+      : undefined
   }
 }
 
@@ -1528,8 +1599,11 @@ async function runLifecycleHook(
 }
 
 function assertOwnedMutation(result: { meta?: { changes?: number }, success?: boolean }, jobId: string): void {
-  if (typeof result.meta?.changes === 'number' ? result.meta.changes > 0 : result.success === true)
+  if (typeof result.meta?.changes === 'number'
+    ? result.meta.changes > 0
+    : result.success === true) {
     return
+  }
   throw new DurableJobOwnershipError(jobId)
 }
 

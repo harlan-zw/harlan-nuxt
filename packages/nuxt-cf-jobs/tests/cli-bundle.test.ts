@@ -12,7 +12,9 @@ const distPath = resolve(process.cwd(), 'dist/cli/index.mjs')
 const hasDist = existsSync(distPath)
 
 describe.skipIf(!hasDist)('built cli bundle', () => {
-  const bundle = hasDist ? readFileSync(distPath, 'utf8') : ''
+  const bundle = hasDist
+    ? readFileSync(distPath, 'utf8')
+    : ''
 
   it('keeps the dashboard renderer the work command calls', () => {
     expect(bundle).toMatch(/\bfunction renderWorkerDashboard\b/)

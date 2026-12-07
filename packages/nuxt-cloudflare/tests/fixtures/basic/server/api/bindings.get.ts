@@ -4,7 +4,9 @@ const bindings = createCloudflareBindings()
 
 export default defineEventHandler((event) => {
   const statement = bindings.require('DB', event).prepare('SELECT 1')
-  return { statement: Boolean(statement) }
+  return {
+    statement: Boolean(statement),
+  }
 })
 
 if (false) {

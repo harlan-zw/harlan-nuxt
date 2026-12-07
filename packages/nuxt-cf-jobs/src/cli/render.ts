@@ -7,7 +7,9 @@
 const useColor = !process.env.NO_COLOR && process.stdout?.isTTY !== false
 
 function wrap(open: number, close: number) {
-  return (s: string | number) => (useColor ? `[${open}m${s}[${close}m` : String(s))
+  return (s: string | number) => (useColor
+    ? `[${open}m${s}[${close}m`
+    : String(s))
 }
 
 export const color = {
@@ -40,29 +42,45 @@ export function relativeTime(unixSeconds: number | null | undefined, nowSeconds:
   if (delta === 0)
     return 'now'
   const unit = humanizeSeconds(delta)
-  return delta > 0 ? `${unit} ago` : `in ${unit}`
+  return delta > 0
+    ? `${unit} ago`
+    : `in ${unit}`
 }
 
 export function truncate(value: unknown, max: number): string {
-  const s = value == null ? '' : String(value)
-  return s.length > max ? `${s.slice(0, max - 1)}…` : s
+  const s = value == null
+    ? ''
+    : String(value)
+  return s.length > max
+    ? `${s.slice(0, max - 1)}…`
+    : s
 }
 
 /** Render an aligned table. `align` marks right-aligned (numeric) columns. */
 export function table(headers: string[], rows: Array<Array<string | number>>, align: boolean[] = []): string {
-  const all = [headers, ...rows.map(r => r.map(String))]
+  const all = [
+    headers,
+    ...rows.map(r => r.map(String)),
+  ]
   const widths = headers.map((_, i) => Math.max(...all.map(r => stripAnsi(String(r[i] ?? '')).length)))
   const line = (cells: Array<string | number>, dim = false) =>
     cells
       .map((c, i) => {
         const str = String(c)
         const pad = widths[i]! - stripAnsi(str).length
-        const padded = align[i] ? ' '.repeat(Math.max(0, pad)) + str : str + ' '.repeat(Math.max(0, pad))
-        return dim ? color.dim(padded) : padded
+        const padded = align[i]
+          ? ' '.repeat(Math.max(0, pad)) + str
+          : str + ' '.repeat(Math.max(0, pad))
+        return dim
+          ? color.dim(padded)
+          : padded
       })
       .join('  ')
       .trimEnd()
-  return [line(headers.map(h => color.bold(h))), ...rows.map(r => line(r))].join('\n')
+  return [
+    line(headers.map(h => color.bold(h))),
+    ...rows.map(r => line(r)),
+  ].join('\n')
 }
 
 function stripAnsi(s: string): string {
@@ -89,7 +107,9 @@ function parseField(spec: string, { min, max }: CronField): Set<number> | null {
   const out = new Set<number>()
   for (const part of spec.split(',')) {
     const [range, stepRaw] = part.split('/')
-    const step = stepRaw ? Number(stepRaw) : 1
+    const step = stepRaw
+      ? Number(stepRaw)
+      : 1
     if (!Number.isInteger(step) || step < 1)
       return null
     let lo = min
@@ -97,7 +117,11 @@ function parseField(spec: string, { min, max }: CronField): Set<number> | null {
     if (range !== '*' && range !== undefined) {
       const [a, b] = range.split('-')
       lo = Number(a)
-      hi = b !== undefined ? Number(b) : (stepRaw ? max : Number(a))
+      hi = b !== undefined
+        ? Number(b)
+        : (stepRaw
+            ? max
+            : Number(a))
       if (!Number.isInteger(lo) || !Number.isInteger(hi) || lo < min || hi > max || lo > hi)
         return null
     }

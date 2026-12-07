@@ -90,7 +90,10 @@ describe('d1 best-practice query shapes', () => {
   it('records orphan redispatch evidence with one set-based write', async () => {
     const queries: string[] = []
     const bindings: unknown[][] = []
-    const run = vi.fn(async () => ({ success: true, meta: { changes: 3 } }))
+    const run = vi.fn(async () => ({
+      success: true,
+      meta: { changes: 3 },
+    }))
     const batch = vi.fn(async () => [])
     const db: D1DatabaseLike = {
       exec: vi.fn(async () => {}),
@@ -129,9 +132,15 @@ describe('d1 best-practice query shapes', () => {
   })
 
   it('moves a terminal failure with one transactional D1 batch', async () => {
-    const run = vi.fn(async () => ({ success: true, meta: { changes: 1 } }))
+    const run = vi.fn(async () => ({
+      success: true,
+      meta: { changes: 1 },
+    }))
     const batch = vi.fn(async (statements: D1PreparedStatementLike<unknown>[]) =>
-      statements.map(() => ({ success: true, meta: { changes: 1 } })))
+      statements.map(() => ({
+        success: true,
+        meta: { changes: 1 },
+      })))
     const db: D1DatabaseLike = {
       exec: vi.fn(async () => {}),
       batch,
@@ -161,12 +170,43 @@ describe('d1 best-practice query shapes', () => {
   it('batches independent inspection reads into one D1 round trip', async () => {
     const batch = vi.fn()
       .mockResolvedValueOnce([
-        { success: true, results: [{ id: 'active', jobType: 'work', reservedAt: null, completedAt: null }] },
-        { success: true, results: [{ id: 'failed', jobType: 'work' }] },
+        {
+          success: true,
+          results: [
+            {
+              id: 'active',
+              jobType: 'work',
+              reservedAt: null,
+              completedAt: null,
+            },
+          ],
+        },
+        {
+          success: true,
+          results: [
+            { id: 'failed', jobType: 'work' },
+          ],
+        },
       ])
       .mockResolvedValueOnce([
-        { success: true, results: [{ queue: 'q', ready: 2, reserved: 0, delayed: 0, completed: 1 }] },
-        { success: true, results: [{ queue: 'q', failed: 3 }] },
+        {
+          success: true,
+          results: [
+            {
+              queue: 'q',
+              ready: 2,
+              reserved: 0,
+              delayed: 0,
+              completed: 1,
+            },
+          ],
+        },
+        {
+          success: true,
+          results: [
+            { queue: 'q', failed: 3 },
+          ],
+        },
       ])
     const db: D1DatabaseLike = {
       exec: vi.fn(async () => {}),
@@ -189,7 +229,14 @@ describe('d1 best-practice query shapes', () => {
       { id: 'failed', jobType: 'work', state: 'failed' },
     ])
     await expect(snapshotDurableQueues(db, {}, 100)).resolves.toEqual([
-      { queue: 'q', ready: 2, reserved: 0, delayed: 0, completed: 1, failed: 3 },
+      {
+        queue: 'q',
+        ready: 2,
+        reserved: 0,
+        delayed: 0,
+        completed: 1,
+        failed: 3,
+      },
     ])
     expect(batch).toHaveBeenCalledTimes(2)
     expect(batch.mock.calls.every(call => call[0].length === 2)).toBe(true)
@@ -221,10 +268,19 @@ describe('d1 best-practice query shapes', () => {
             return api
           },
           async run() {
-            return { success: true, meta: { changes: Number(stmt.run(...(bound as never[])).changes) } }
+            return {
+              success: true,
+              meta: {
+                changes: Number(stmt.run(...(bound as never[])).changes),
+              },
+            }
           },
           async first<R = T>() { return (stmt.get(...(bound as never[])) ?? null) as R | null },
-          async all<R = T>() { return { results: stmt.all(...(bound as never[])) as R[] } },
+          async all<R = T>() {
+            return {
+              results: stmt.all(...(bound as never[])) as R[],
+            }
+          },
         }
         return api
       },
@@ -259,14 +315,39 @@ describe('d1 best-practice query shapes', () => {
     const now = 1_800_000_000
     const insBatch = db.prepare(`INSERT INTO job_batches (id, name, parent_batch_id, total_jobs, pending_jobs, failed_jobs, site_id, created_at, updated_at, finished_at) VALUES (?, ?, ?, 10, ?, 0, ?, ?, ?, ?)`)
     for (let i = 0; i < 200; i++) {
-      const finished = i < 190 ? now - 3600 - i * 60 : null
-      insBatch.run(`b_${i}`, i % 2 === 0 ? `refresh:s_${i % 20}` : `daily-sync:2026-11-01`, i % 10 === 0 ? null : `b_${Math.floor(i / 10) * 10}`, finished ? 0 : 3, i % 4 === 0 ? null : `s_${i % 20}`, now - 7200, now - 3600, finished)
+      const finished = i < 190
+        ? now - 3600 - i * 60
+        : null
+      insBatch.run(`b_${i}`, i % 2 === 0
+        ? `refresh:s_${i % 20}`
+        : `daily-sync:2026-11-01`, i % 10 === 0
+        ? null
+        : `b_${Math.floor(i / 10) * 10}`, finished ? 0 : 3, i % 4 === 0
+        ? null
+        : `s_${i % 20}`, now - 7200, now - 3600, finished)
     }
     const insJob = db.prepare(`INSERT INTO jobs (id, queue, job_type, batch_id, site_id, unique_key, payload, attempts, max_attempts, reserved_at, available_at, created_at, published_at, completed_at) VALUES (?, 'q', ?, ?, ?, ?, '{}', 0, 3, ?, ?, ?, ?, ?)`)
-    const types = ['sync', 'crawl-slice', 'assessment', 'registry/repository-submission']
+    const types = [
+      'sync',
+      'crawl-slice',
+      'assessment',
+      'registry/repository-submission',
+    ]
     for (let i = 0; i < 2_000; i++) {
       const active = i >= 1980
-      insJob.run(`j_${i}`, types[i % types.length]!, i % 3 === 0 ? `b_${i % 200}` : null, i % 5 === 0 ? null : `s_${i % 20}`, i % 4 === 0 ? `uk_${i}` : null, i >= 1990 ? now - 1200 : null, now - 1000, now - 1000, i >= 1995 ? null : now - 1000, active ? null : now - 300 - i)
+      insJob.run(`j_${i}`, types[i % types.length]!, i % 3 === 0
+        ? `b_${i % 200}`
+        : null, i % 5 === 0
+        ? null
+        : `s_${i % 20}`, i % 4 === 0
+        ? `uk_${i}`
+        : null, i >= 1990
+        ? now - 1200
+        : null, now - 1000, now - 1000, i >= 1995
+        ? null
+        : now - 1000, active
+        ? null
+        : now - 300 - i)
     }
     db.exec('ANALYZE')
 
@@ -353,9 +434,18 @@ describe('d1 best-practice query shapes', () => {
               executed.push(query)
               if (stmt.columns().length > 0) {
                 const rows = stmt.all(...(bound as never[])) as T[]
-                return { success: true, meta: { changes: rows.length }, results: rows }
+                return {
+                  success: true,
+                  meta: { changes: rows.length },
+                  results: rows,
+                }
               }
-              return { success: true, meta: { changes: Number(stmt.run(...(bound as never[])).changes) } }
+              return {
+                success: true,
+                meta: {
+                  changes: Number(stmt.run(...(bound as never[])).changes),
+                },
+              }
             },
             async first<R = T>() {
               executed.push(query)
@@ -363,7 +453,9 @@ describe('d1 best-practice query shapes', () => {
             },
             async all<R = T>() {
               executed.push(query)
-              return { results: stmt.all(...(bound as never[])) as R[] }
+              return {
+                results: stmt.all(...(bound as never[])) as R[],
+              }
             },
           }
           return api
@@ -396,11 +488,38 @@ describe('d1 best-practice query shapes', () => {
     const repo = createD1DurableJobRepository(d1)
     const store = createD1DurableBatchStore(d1)
     await repo.migrate()
-    await store.insertBatch({ id: 'batch_1', totalJobs: 3, pendingJobs: 3, siteId: 'site_1' })
+    await store.insertBatch({
+      id: 'batch_1',
+      totalJobs: 3,
+      pendingJobs: 3,
+      siteId: 'site_1',
+    })
 
-    const siteBatchJob = await prepareDurableJob({ id: 'j_site_batch', name: 'sync/table', payload: {}, route: { queue: 'q', jobType: 'sync' }, batchId: 'batch_1', siteId: 'site_1', userId: 7, now: 100 })
-    const siteOnlyJob = await prepareDurableJob({ id: 'j_site_only', name: 'crawl/slice', payload: {}, route: { queue: 'q', jobType: 'crawl-slice' }, siteId: 'site_1', now: 100 })
-    const systemJob = await prepareDurableJob({ id: 'j_system', name: 'sys/tick', payload: {}, route: { queue: 'q', jobType: 'sys' }, now: 100 })
+    const siteBatchJob = await prepareDurableJob({
+      id: 'j_site_batch',
+      name: 'sync/table',
+      payload: {},
+      route: { queue: 'q', jobType: 'sync' },
+      batchId: 'batch_1',
+      siteId: 'site_1',
+      userId: 7,
+      now: 100,
+    })
+    const siteOnlyJob = await prepareDurableJob({
+      id: 'j_site_only',
+      name: 'crawl/slice',
+      payload: {},
+      route: { queue: 'q', jobType: 'crawl-slice' },
+      siteId: 'site_1',
+      now: 100,
+    })
+    const systemJob = await prepareDurableJob({
+      id: 'j_system',
+      name: 'sys/tick',
+      payload: {},
+      route: { queue: 'q', jobType: 'sys' },
+      now: 100,
+    })
 
     for (const record of [siteBatchJob, siteOnlyJob, systemJob]) {
       legacy.prepare(`INSERT INTO jobs (id, queue, job_type, batch_id, user_id, site_id, partner_id, trace_id, unique_key, payload, attempts, max_attempts, available_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 3, 100, 100)`)
@@ -487,10 +606,19 @@ describe('d1 best-practice query shapes', () => {
             return api
           },
           async run() {
-            return { success: true, meta: { changes: Number(stmt.run(...(entry.bound as never[])).changes) } }
+            return {
+              success: true,
+              meta: {
+                changes: Number(stmt.run(...(entry.bound as never[])).changes),
+              },
+            }
           },
           async first<R = T>() { return (stmt.get(...(entry.bound as never[])) ?? null) as R | null },
-          async all<R = T>() { return { results: stmt.all(...(entry.bound as never[])) as R[] } },
+          async all<R = T>() {
+            return {
+              results: stmt.all(...(entry.bound as never[])) as R[],
+            }
+          },
         }
         return api
       },
@@ -503,7 +631,9 @@ describe('d1 best-practice query shapes', () => {
     const now = 1_800_000_000
     const insBatch = db.prepare(`INSERT INTO job_batches (id, total_jobs, pending_jobs, failed_jobs, created_at, updated_at, finished_at) VALUES (?, 5, ?, 0, ?, ?, ?)`)
     for (let i = 0; i < 500; i++) {
-      const finished = i < 495 ? now - 3600 - i * 60 : null
+      const finished = i < 495
+        ? now - 3600 - i * 60
+        : null
       insBatch.run(`b_${i}`, finished ? 0 : 2, now - 86400 - i * 10, now - 3600, finished)
     }
     db.exec('ANALYZE')

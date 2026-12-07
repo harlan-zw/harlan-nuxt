@@ -20,7 +20,10 @@ describe('recoverDurableJobs', () => {
     }
     const publisher = {
       sendBatch: vi.fn(async (queue: string, messages: Array<{ jobId: string }>) => {
-        sent.push({ queue, ids: messages.map(m => m.jobId) })
+        sent.push({
+          queue,
+          ids: messages.map(m => m.jobId),
+        })
         return true
       }),
     }
@@ -32,7 +35,12 @@ describe('recoverDurableJobs', () => {
       limit: 10,
     })
 
-    expect(sent).toEqual([{ queue: 'q', ids: ['orphaned'] }])
+    expect(sent).toEqual([
+      {
+        queue: 'q',
+        ids: ['orphaned'],
+      },
+    ])
     expect(result).toMatchObject({
       released: 2,
       terminalized: 0,
@@ -60,7 +68,9 @@ describe('recoverDurableJobs', () => {
       releaseStaleReservedJobs: vi.fn(async () => 0),
       findDispatchableJobs: vi.fn(async () => [] as Array<{ id: string, queue: string }>),
     }
-    const publisher = { sendBatch: vi.fn(async () => true) }
+    const publisher = {
+      sendBatch: vi.fn(async () => true),
+    }
     const onTerminalized = vi.fn(async () => {})
 
     const result = await recoverDurableJobs(repository, publisher, {
@@ -91,7 +101,9 @@ describe('recoverDurableJobs', () => {
       releaseStaleReservedJobs: vi.fn(async () => 0),
       findDispatchableJobs: vi.fn(async () => []),
     }
-    const publisher = { sendBatch: vi.fn(async () => true) }
+    const publisher = {
+      sendBatch: vi.fn(async () => true),
+    }
 
     const result = await recoverDurableJobs(repository, publisher, {
       now: 1_000,
@@ -110,7 +122,9 @@ describe('recoverDurableJobs', () => {
       releaseStaleReservedJobs: vi.fn(async () => 2),
       findDispatchableJobs: vi.fn(async () => []),
     }
-    const publisher = { sendBatch: vi.fn(async () => true) }
+    const publisher = {
+      sendBatch: vi.fn(async () => true),
+    }
 
     const result = await recoverDurableJobs(repository, publisher, {
       now: 1_000,
@@ -130,11 +144,15 @@ describe('recoverDurableJobs', () => {
 
   it('runs releaseStaleReservedJobs when findStaleReservedJobs returns non-empty results', async () => {
     const repository = {
-      findStaleReservedJobs: vi.fn(async () => [{ id: 'stale-1', queue: 'q' }]),
+      findStaleReservedJobs: vi.fn(async () => [
+        { id: 'stale-1', queue: 'q' },
+      ]),
       releaseStaleReservedJobs: vi.fn(async () => 1),
       findDispatchableJobs: vi.fn(async () => []),
     }
-    const publisher = { sendBatch: vi.fn(async () => true) }
+    const publisher = {
+      sendBatch: vi.fn(async () => true),
+    }
 
     const result = await recoverDurableJobs(repository, publisher, {
       now: 1_000,
@@ -178,7 +196,9 @@ describe('recoverDurableJobs orphan re-dispatch damping', () => {
         findStaleReservedJobs: vi.fn(async () => []),
         releaseStaleReservedJobs: vi.fn(async () => 0),
         // A backlog: every row is old, due and unreserved on every tick.
-        findDispatchableJobs: vi.fn(async (query?: DurableJobRecoveryQuery) => query?.publication === 'unpublished' ? [] : rows),
+        findDispatchableJobs: vi.fn(async (query?: DurableJobRecoveryQuery) => query?.publication === 'unpublished'
+          ? []
+          : rows),
         noteOrphanRedispatch: vi.fn(async (ids: readonly string[]) => {
           noted.push([...ids])
           return ids.length
@@ -192,7 +212,9 @@ describe('recoverDurableJobs orphan re-dispatch damping', () => {
       { id: 'a', queue: 'q' },
       { id: 'b', queue: 'q' },
     ])
-    const publisher = { sendBatch: vi.fn(async () => true) }
+    const publisher = {
+      sendBatch: vi.fn(async () => true),
+    }
 
     const result = await recoverDurableJobs(repository, publisher, {
       now: 10_000,
@@ -200,14 +222,20 @@ describe('recoverDurableJobs orphan re-dispatch damping', () => {
       limit: 300,
     })
 
-    expect(noted).toEqual([['a', 'b']])
+    expect(noted).toEqual([
+      ['a', 'b'],
+    ])
     expect(repository.noteOrphanRedispatch).toHaveBeenCalledWith(['a', 'b'], { at: 10_000 })
     expect(result.redispatchNoted).toBe(2)
   })
 
   it('asks the repository to exclude rows re-dispatched within the window', async () => {
-    const { repository } = backloggedRepository([{ id: 'a', queue: 'q' }])
-    await recoverDurableJobs(repository, { sendBatch: vi.fn(async () => true) }, {
+    const { repository } = backloggedRepository([
+      { id: 'a', queue: 'q' },
+    ])
+    await recoverDurableJobs(repository, {
+      sendBatch: vi.fn(async () => true),
+    }, {
       now: 10_000,
       orphanedSeconds: 600,
       redispatchGraceSeconds: 3_600,
@@ -233,7 +261,9 @@ describe('recoverDurableJobs orphan re-dispatch damping', () => {
 
     // Suppressing a row we never actually re-sent would strand it for a whole
     // window — the failure mode this backstop exists to prevent.
-    expect(noted).toEqual([['ok']])
+    expect(noted).toEqual([
+      ['ok'],
+    ])
     expect(result.redispatchNoted).toBe(1)
   })
 
@@ -241,10 +271,14 @@ describe('recoverDurableJobs orphan re-dispatch damping', () => {
     const repository = {
       findStaleReservedJobs: vi.fn(async () => []),
       releaseStaleReservedJobs: vi.fn(async () => 0),
-      findDispatchableJobs: vi.fn(async () => [{ id: 'a', queue: 'q' }]),
+      findDispatchableJobs: vi.fn(async () => [
+        { id: 'a', queue: 'q' },
+      ]),
       // No noteOrphanRedispatch — an older repository implementation.
     }
-    const publisher = { sendBatch: vi.fn(async () => true) }
+    const publisher = {
+      sendBatch: vi.fn(async () => true),
+    }
 
     const result = await recoverDurableJobs(repository, publisher, { now: 10_000, limit: 300 })
 

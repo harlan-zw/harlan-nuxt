@@ -38,7 +38,16 @@ const guide = [
   '',
 ].join('\n')
 
-const changelog = ['---', 'title: Changelog', '---', '', '## 1.0.0', '', 'First release.', ''].join('\n')
+const changelog = [
+  '---',
+  'title: Changelog',
+  '---',
+  '',
+  '## 1.0.0',
+  '',
+  'First release.',
+  '',
+].join('\n')
 
 async function generatedSite() {
   const root = await mkdtemp(join(tmpdir(), 'comark-content-build-time-'))
@@ -47,14 +56,41 @@ async function generatedSite() {
   await writeFixture(root, 'notes/changelog.md', changelog)
   const result = await ingestCollections(
     [
-      { name: 'docs', rootDir: root, definition: { type: 'page', source: { include: '**/*.md', cwd: join(root, 'docs') } } },
-      { name: 'notes', rootDir: root, definition: { type: 'page', source: { include: '**/*.md', cwd: join(root, 'notes') }, sitemap: false } },
+      {
+        name: 'docs',
+        rootDir: root,
+        definition: {
+          type: 'page',
+          source: {
+            include: '**/*.md',
+            cwd: join(root, 'docs'),
+          },
+        },
+      },
+      {
+        name: 'notes',
+        rootDir: root,
+        definition: {
+          type: 'page',
+          source: {
+            include: '**/*.md',
+            cwd: join(root, 'notes'),
+          },
+          sitemap: false,
+        },
+      },
     ],
-    { cacheFile: join(root, 'cache.json'), highlight: true },
+    {
+      cacheFile: join(root, 'cache.json'),
+      highlight: true,
+    },
   )
   if (result._tag === 'Err')
     throw new Error(result.error.message)
-  const plan = createContentAssetPlan({ collections: result.value.collections, sitemapCollections: ['docs'] })
+  const plan = createContentAssetPlan({
+    collections: result.value.collections,
+    sitemapCollections: ['docs'],
+  })
   setTestContentAssets(plan.assets.map(asset => [asset.path, asset.data] as [string, Uint8Array]))
   return Object.values(result.value.collections).flat().map(item => item.path)
 }
@@ -66,7 +102,16 @@ async function queryOverTheWire(collection: string, path: string) {
     req: new Request('http://localhost/__comark_content/query', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ _tag: 'Query', collection, plan: { operations: [{ _tag: 'Path', value: path }, { _tag: 'Limit', value: 1 }] } }),
+      body: JSON.stringify({
+        _tag: 'Query',
+        collection,
+        plan: {
+          operations: [
+            { _tag: 'Path', value: path },
+            { _tag: 'Limit', value: 1 },
+          ],
+        },
+      }),
     }),
   })
   return JSON.parse(JSON.stringify(rows))[0] as PageCollectionItemBase | undefined
@@ -87,7 +132,10 @@ describe('build time page source', () => {
     const routes = await generatedSite()
     const manifest = await queryCollectionManifest()
 
-    expect(manifest).toEqual([{ name: 'docs', sitemap: true }, { name: 'notes', sitemap: false }])
+    expect(manifest).toEqual([
+      { name: 'docs', sitemap: true },
+      { name: 'notes', sitemap: false },
+    ])
     expect(routes).toEqual(['/install', '/changelog'])
 
     for (const route of routes) {

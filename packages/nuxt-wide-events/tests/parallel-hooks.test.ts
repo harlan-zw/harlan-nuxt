@@ -16,7 +16,9 @@ function serialHooks() {
         if (!handler)
           return
         const pending = handler(...args)
-        return pending instanceof Promise ? pending.then(() => run(index + 1)) : run(index + 1)
+        return pending instanceof Promise
+          ? pending.then(() => run(index + 1))
+          : run(index + 1)
       }
       return run(0)
     },

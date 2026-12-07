@@ -126,7 +126,10 @@ export default defineNuxtConfig({
   nuxtSentry: {
     policy: {
       // Server statuses that never report. Default `[404]`.
-      dropServerStatus: [404, [500, 599]],
+      dropServerStatus: [
+        404,
+        [500, 599]
+      ],
       // Client statuses that never report. Default `[401, 403, 404]`.
       dropClientStatus: [401, 403, 404],
       // Drop TimeoutError, AbortError and the abort messages. Default `true`.
@@ -248,7 +251,9 @@ With `wideEvents: true` and the Wide Events `drain` option on, the module forwar
 export default defineNuxtConfig({
   nuxtSentry: {
     logs: true,
-    wideEvents: { levels: ['warn', 'error'] },
+    wideEvents: {
+      levels: ['warn', 'error']
+    },
   },
 })
 ```

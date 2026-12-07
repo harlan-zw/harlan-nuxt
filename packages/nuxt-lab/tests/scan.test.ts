@@ -42,8 +42,18 @@ describe('parseVariantFilename', () => {
 
     expect(a).toMatchObject({ id: 'A', title: 'Compact Row', isBaseline: false })
     expect(b).toMatchObject({ id: 'B', title: 'Editorial', isBaseline: false })
-    expect(p1a).toMatchObject({ id: '1A', title: 'Monolith', isBaseline: false, piece: 1 })
-    expect(p2a).toMatchObject({ id: '2A', title: 'Ticker', isBaseline: false, piece: 2 })
+    expect(p1a).toMatchObject({
+      id: '1A',
+      title: 'Monolith',
+      isBaseline: false,
+      piece: 1,
+    })
+    expect(p2a).toMatchObject({
+      id: '2A',
+      title: 'Ticker',
+      isBaseline: false,
+      piece: 2,
+    })
     expect(a.order).toBeLessThan(b.order)
     expect(p1a.order).toBeLessThan(p2a.order)
   })
@@ -198,7 +208,12 @@ describe('scanLabDirectory', () => {
   })
 
   it('returns false when no ui.css template is registered', () => {
-    const wrapped = injectUiCssSources([{ filename: 'other.css', getContents: () => '' }], () => ['/abs/runtime/app'])
+    const wrapped = injectUiCssSources([
+      {
+        filename: 'other.css',
+        getContents: () => '',
+      },
+    ], () => ['/abs/runtime/app'])
     expect(wrapped).toBe(false)
   })
 

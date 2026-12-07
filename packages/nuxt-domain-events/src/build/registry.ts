@@ -95,14 +95,25 @@ export function installEventRegistryTemplates(options: ModuleOptions, nuxt: Nuxt
 
   if (nuxt.options.dev) {
     if (resolveServerVariant({ nitro2: false, nitro3: true })) {
-      if (nitro.noExternals !== true)
-        nitro.noExternals = [...(nitro.noExternals || []), resolve(templateDir)]
+      if (nitro.noExternals !== true) {
+        nitro.noExternals = [
+          ...(nitro.noExternals || []),
+          resolve(templateDir),
+        ]
+      }
     }
     else {
       nitro.externals ||= {}
       const inline = nitro.externals.inline
-      const entries = Array.isArray(inline) ? inline : inline ? [inline] : []
-      nitro.externals.inline = [...entries, resolve(templateDir)]
+      const entries = Array.isArray(inline)
+        ? inline
+        : inline
+          ? [inline]
+          : []
+      nitro.externals.inline = [
+        ...entries,
+        resolve(templateDir),
+      ]
     }
   }
 
@@ -161,7 +172,9 @@ export async function buildEventRegistryPlan(
     manifestHash,
     allowExternalEvents: options.allowExternalEvents === true,
     ...(options.queuedDeliveryContext
-      ? { queuedDeliveryContextImportPath: toImportPath(templateDir, resolve(sourceContext.rootDir, options.queuedDeliveryContext)) }
+      ? {
+          queuedDeliveryContextImportPath: toImportPath(templateDir, resolve(sourceContext.rootDir, options.queuedDeliveryContext)),
+        }
       : {}),
   }
 }
@@ -200,7 +213,9 @@ export function renderEventRegistry(plan: EventRegistryBuildPlan): string {
     `name: ${JSON.stringify(entry.meta.name)}`,
     `event: ${JSON.stringify(entry.meta.event)}`,
     `execution: ${JSON.stringify(entry.meta.execution)}`,
-    ...(entry.meta.owner ? [`owner: ${JSON.stringify(entry.meta.owner)}`] : []),
+    ...(entry.meta.owner
+      ? [`owner: ${JSON.stringify(entry.meta.owner)}`]
+      : []),
     `hasIdempotency: ${entry.meta.hasIdempotency}`,
     `hasFailed: ${entry.meta.hasFailed}`,
     `load: () => import(${JSON.stringify(entry.importPath)}).then(m => m.default)`,
@@ -415,7 +430,9 @@ async function resolveSourceFiles(
   scanLayers: boolean,
   context: RegistrySourceContext,
 ): Promise<string[]> {
-  const roots = scanLayers ? context.layerRoots : [context.rootDir]
+  const roots = scanLayers
+    ? context.layerRoots
+    : [context.rootDir]
   const dirs = toArray(configuredDirs).flatMap((directory) => {
     if (isAbsolute(directory))
       return [directory]
@@ -441,29 +458,45 @@ function sourceContextFromNuxt(nuxt: Nuxt): RegistrySourceContext {
 }
 
 function isWatchedEventPath(path: string, options: ModuleOptions, context: RegistrySourceContext): boolean {
-  const candidate = canonicalPath(isAbsolute(path) ? path : resolve(context.rootDir, path))
+  const candidate = canonicalPath(isAbsolute(path)
+    ? path
+    : resolve(context.rootDir, path))
   const configured = [options.eventsDir ?? 'server/events', options.listenersDir ?? 'server/listeners']
-  const roots = options.scanLayers === false ? [context.rootDir] : context.layerRoots
+  const roots = options.scanLayers === false
+    ? [context.rootDir]
+    : context.layerRoots
   return configured.some(dirs => toArray(dirs).some((directory) => {
-    const targets = isAbsolute(directory) ? [canonicalPath(directory)] : roots.map(root => canonicalPath(resolve(root, directory)))
+    const targets = isAbsolute(directory)
+      ? [
+          canonicalPath(directory),
+        ]
+      : roots.map(root => canonicalPath(resolve(root, directory)))
     return targets.some(target => candidate === target || candidate.startsWith(`${target}${sep}`))
   }))
 }
 
 function canonicalUnique(paths: string[]): string[] {
-  return [...new Set(paths.map(canonicalPath))]
+  return [
+    ...new Set(paths.map(canonicalPath)),
+  ]
 }
 
 function canonicalPath(path: string): string {
   const absolute = resolve(path)
-  return existsSync(absolute) ? realpathSync.native(absolute) : absolute
+  return existsSync(absolute)
+    ? realpathSync.native(absolute)
+    : absolute
 }
 
 function toImportPath(templateDir: string, file: string): string {
   const path = relative(templateDir, file).replace(WINDOWS_SLASH_RE, '/').replace(SOURCE_EXTENSION_RE, '')
-  return path.startsWith('.') ? path : `./${path}`
+  return path.startsWith('.')
+    ? path
+    : `./${path}`
 }
 
 function toArray<Value>(input: Value | Value[]): Value[] {
-  return Array.isArray(input) ? input : [input]
+  return Array.isArray(input)
+    ? input
+    : [input]
 }

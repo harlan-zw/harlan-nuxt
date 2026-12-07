@@ -35,7 +35,12 @@ export interface DurableJobPendingSettlement {
 /** Persisted state of one claim's write, read once after an ambiguous failure. */
 export type LifecycleWriteConfirmation = 'landed' | 'not-landed'
 
-const SETTLEMENT_STATUSES: ReadonlySet<string> = new Set(['completed', 'failed', 'exhausted', 'dispatch-failed'])
+const SETTLEMENT_STATUSES: ReadonlySet<string> = new Set([
+  'completed',
+  'failed',
+  'exhausted',
+  'dispatch-failed',
+])
 
 /** Parse the settlement marker from an untrusted queue message body. */
 export function readPendingSettlement(body: unknown): DurableJobPendingSettlement | null {
@@ -96,7 +101,9 @@ function causeMessages(error: unknown): string[] {
     }
     if ('message' in current && typeof current.message === 'string')
       messages.push(current.message)
-    current = 'cause' in current ? current.cause : undefined
+    current = 'cause' in current
+      ? current.cause
+      : undefined
   }
   return messages
 }
@@ -147,7 +154,9 @@ export async function runLifecycleWrite(input: {
 }): Promise<LifecycleWriteOutcome> {
   const isTransient = input.isTransientError ?? isTransientD1WriteError
   const requestedRetries = input.retry?.retries ?? DEFAULT_RETRIES
-  const retries = Number.isFinite(requestedRetries) ? Math.max(0, Math.floor(requestedRetries)) : DEFAULT_RETRIES
+  const retries = Number.isFinite(requestedRetries)
+    ? Math.max(0, Math.floor(requestedRetries))
+    : DEFAULT_RETRIES
   const backoffMs = input.retry?.backoffMs ?? defaultBackoffMs
   const sleep = input.sleep ?? (ms => new Promise<void>(resolve => setTimeout(resolve, ms)))
   const deferral = (tries: number, cause: unknown): DurableJobWriteDeferral => ({
@@ -167,9 +176,15 @@ export async function runLifecycleWrite(input: {
         return null
       },
     )
-    if (!read)
-      return { _tag: 'unconfirmed', deferral: deferral(tries, cause) }
-    return read.confirmation === 'landed' ? { _tag: 'written' } : notLanded
+    if (!read) {
+      return {
+        _tag: 'unconfirmed',
+        deferral: deferral(tries, cause),
+      }
+    }
+    return read.confirmation === 'landed'
+      ? { _tag: 'written' }
+      : notLanded
   }
   let tries = 0
   for (;;) {
@@ -180,12 +195,18 @@ export async function runLifecycleWrite(input: {
     if (isDurableJobOwnershipError(failure.cause)) {
       if (tries === 1)
         return { _tag: 'obsolete' }
-      return input.confirm ? await confirm(tries, failure.cause, { _tag: 'obsolete' }) : { _tag: 'written' }
+      return input.confirm
+        ? await confirm(tries, failure.cause, { _tag: 'obsolete' })
+        : { _tag: 'written' }
     }
     if (!isTransient({ error: failure.cause }))
       throw failure.cause
-    if (tries > retries)
-      return await confirm(tries, failure.cause, { _tag: 'deferred', deferral: deferral(tries, failure.cause) })
+    if (tries > retries) {
+      return await confirm(tries, failure.cause, {
+        _tag: 'deferred',
+        deferral: deferral(tries, failure.cause),
+      })
+    }
     await sleep(backoffMs(tries))
   }
 }
@@ -199,7 +220,12 @@ export async function finishSettlementWrite(
   opts: { isTransientError?: IsTransientError, lifecycleWriteRetry?: LifecycleWriteRetryOptions },
   run: () => Promise<unknown>,
 ): Promise<{ settlementDeferral?: DurableJobWriteDeferral }> {
-  const outcome = await runLifecycleWrite({ write: 'settle', run, isTransientError: opts.isTransientError, retry: opts.lifecycleWriteRetry })
+  const outcome = await runLifecycleWrite({
+    write: 'settle',
+    run,
+    isTransientError: opts.isTransientError,
+    retry: opts.lifecycleWriteRetry,
+  })
   if (outcome._tag === 'written' || outcome._tag === 'obsolete')
     return {}
   return { settlementDeferral: outcome.deferral }

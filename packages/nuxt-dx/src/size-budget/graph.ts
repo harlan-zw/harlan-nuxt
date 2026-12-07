@@ -67,7 +67,10 @@ export function measureCost(input: MeasureInput): CostMeasurement[] {
   const { modules, targets, entryIds, maxDependencies = 3 } = input
   const byId = new Map(modules.map(module => [module.id, module]))
   const present = targets
-    .map(target => ({ key: target.key, ids: target.ids.filter(id => byId.has(id)) }))
+    .map(target => ({
+      key: target.key,
+      ids: target.ids.filter(id => byId.has(id)),
+    }))
     .filter(target => target.ids.length > 0)
   const owned = new Set(present.flatMap(target => target.ids))
 
@@ -76,7 +79,9 @@ export function measureCost(input: MeasureInput): CostMeasurement[] {
   const owners = new Map<string, Set<string>>()
   const reachedByTarget = new Map<string, Set<string>>()
   for (const target of present) {
-    const imports = target.ids.flatMap(id => [...byId.get(id)!.importedIds])
+    const imports = target.ids.flatMap(id => [
+      ...byId.get(id)!.importedIds,
+    ])
     const reached = walk(imports, byId, owned)
     reachedByTarget.set(target.key, reached)
     for (const reachedId of reached) {

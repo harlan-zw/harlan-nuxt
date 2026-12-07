@@ -81,6 +81,7 @@
     "vue": ">=3.5.0 <4.0.0"
   },
   "dependencies": {
+    "@comark/plugin-rangi": "catalog:",
     "@nuxt/kit": "catalog:",
     "comark": "catalog:",
     "rangi": "catalog:"

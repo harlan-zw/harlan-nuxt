@@ -33,7 +33,9 @@ export function evaluateQueueCheck(evidence: QueueEvidence, options: Pick<QueueC
 }
 
 export async function collectQueueEvidence(context: CheckContext, binding: string): Promise<readonly QueueEvidence[] | undefined> {
-  const env = context.event ? resolveCloudflareBindings<Record<string, unknown>>(context.event) : undefined
+  const env = context.event
+    ? resolveCloudflareBindings<Record<string, unknown>>(context.event)
+    : undefined
   const db = env?.[binding] as { prepare?: (sql: string) => { all: () => Promise<unknown> } } | undefined
   if (typeof db?.prepare !== 'function')
     return undefined
@@ -45,8 +47,18 @@ export async function collectQueueEvidence(context: CheckContext, binding: strin
     const rows = response.results.map(raw => parseQueueEvidence(raw, context.now.getTime() / 1000))
     if (new Set(rows.map(row => row.queue)).size !== rows.length)
       throw new Error('Queue query returned duplicate queues.')
-    const meta = 'meta' in response ? response.meta as { rows_read?: number } | undefined : undefined
-    return { value: rows, metrics: { requests: 1, ...(meta?.rows_read === undefined ? {} : { rowsRead: meta.rows_read }) } }
+    const meta = 'meta' in response
+      ? response.meta as { rows_read?: number } | undefined
+      : undefined
+    return {
+      value: rows,
+      metrics: {
+        requests: 1,
+        ...(meta?.rows_read === undefined
+          ? {}
+          : { rowsRead: meta.rows_read }),
+      },
+    }
   })
 }
 
@@ -65,7 +77,7 @@ function parseQueueEvidence(raw: unknown, nowSeconds: number): QueueEvidence {
     if (value === null)
       return null
     if (typeof value !== 'number' || !Number.isFinite(value))
-      throw new Error('Queue timestamp is invalid.')
+      throw new TypeError('Queue timestamp is invalid.')
     return Math.max(0, nowSeconds - value)
   }
   const ready = count('ready')
@@ -74,7 +86,14 @@ function parseQueueEvidence(raw: unknown, nowSeconds: number): QueueEvidence {
   const oldestReservationAgeSeconds = age('oldest_reserved_at')
   if ((ready > 0) !== (oldestDueAgeSeconds !== null) || (reserved > 0) !== (oldestReservationAgeSeconds !== null))
     throw new Error('Queue counts and timestamps disagree.')
-  return { queue: raw.queue, ready, reserved, delayed: count('delayed'), oldestDueAgeSeconds, oldestReservationAgeSeconds }
+  return {
+    queue: raw.queue,
+    ready,
+    reserved,
+    delayed: count('delayed'),
+    oldestDueAgeSeconds,
+    oldestReservationAgeSeconds,
+  }
 }
 
 export function defineQueueCheck(options: QueueCheckOptions): Check {
@@ -95,7 +114,14 @@ export function defineQueueCheck(options: QueueCheckOptions): Check {
       if (!rows)
         return unavailable('Queue D1 binding is unavailable.')
       const evidence = rows.find(row => row.queue === options.queue)
-        ?? { queue: options.queue, ready: 0, reserved: 0, delayed: 0, oldestDueAgeSeconds: null, oldestReservationAgeSeconds: null }
+        ?? {
+          queue: options.queue,
+          ready: 0,
+          reserved: 0,
+          delayed: 0,
+          oldestDueAgeSeconds: null,
+          oldestReservationAgeSeconds: null,
+        }
       return evaluateQueueCheck(evidence, options)
     },
   })

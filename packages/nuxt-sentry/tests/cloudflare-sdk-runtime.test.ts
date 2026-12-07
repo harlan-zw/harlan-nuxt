@@ -2,23 +2,32 @@ import { getIsolationScope, setTag } from '@sentry/cloudflare'
 import { describe, expect, it, vi } from 'vitest'
 import { sentryCloudflareNitroPlugin } from '../src/runtime/server/cloudflare-sdk'
 
-vi.mock('nitro/app', () => ({ useNitroHooks: () => ({ hook: vi.fn() }) }))
+vi.mock('nitro/app', () => ({
+  useNitroHooks: () => ({
+    hook: vi.fn(),
+  }),
+}))
 
 function deferred() {
   let release!: () => void
   const promise = new Promise<void>((resolve) => {
     release = resolve
   })
-  return { promise, resolve: () => release() }
+  return {
+    promise,
+    resolve: () => release(),
+  }
 }
 
 describe('cloudflare SDK request boundary', () => {
   it('keeps the incoming request metadata after a local subrequest', async () => {
-    const app = { fetch: async (request: Request): Promise<Response> => {
-      if (new URL(request.url).pathname === '/outer')
-        await app.fetch(new Request('https://example.test/inner'))
-      return Response.json(getIsolationScope().getScopeData().sdkProcessingMetadata.normalizedRequest)
-    } }
+    const app = {
+      fetch: async (request: Request): Promise<Response> => {
+        if (new URL(request.url).pathname === '/outer')
+          await app.fetch(new Request('https://example.test/inner'))
+        return Response.json(getIsolationScope().getScopeData().sdkProcessingMetadata.normalizedRequest)
+      },
+    }
     sentryCloudflareNitroPlugin({ enabled: false, tracesSampleRate: 0 })(app as never)
     const response = await app.fetch(new Request('https://example.test/outer'))
     expect(await response.json()).toEqual(expect.objectContaining({ url: 'https://example.test/outer' }))
@@ -26,23 +35,29 @@ describe('cloudflare SDK request boundary', () => {
   it('keeps concurrent request tags isolated after an await', async () => {
     const first = deferred()
     const second = deferred()
-    const app = { fetch: async (request: Request) => {
-      const id = request.headers.get('x-request-id')!
-      setTag('request-id', id)
-      if (id === 'first') {
-        first.resolve()
-        await second.promise
-      }
-      else {
-        second.resolve()
-        await Promise.resolve()
-      }
-      return new Response(String(getIsolationScope().getScopeData().tags['request-id']))
-    } }
+    const app = {
+      fetch: async (request: Request) => {
+        const id = request.headers.get('x-request-id')!
+        setTag('request-id', id)
+        if (id === 'first') {
+          first.resolve()
+          await second.promise
+        }
+        else {
+          second.resolve()
+          await Promise.resolve()
+        }
+        return new Response(String(getIsolationScope().getScopeData().tags['request-id']))
+      },
+    }
     sentryCloudflareNitroPlugin({ enabled: false, tracesSampleRate: 0 })(app as never)
-    const pending = app.fetch(new Request('https://example.test/first', { headers: { 'x-request-id': 'first' } }))
+    const pending = app.fetch(new Request('https://example.test/first', {
+      headers: { 'x-request-id': 'first' },
+    }))
     await first.promise
-    const other = await app.fetch(new Request('https://example.test/second', { headers: { 'x-request-id': 'second' } }))
+    const other = await app.fetch(new Request('https://example.test/second', {
+      headers: { 'x-request-id': 'second' },
+    }))
     expect(await (await pending).text()).toBe('first')
     expect(await other.text()).toBe('second')
   })
@@ -51,7 +66,13 @@ describe('cloudflare SDK request boundary', () => {
     const app = { fetch: handler }
     const pending: Promise<unknown>[] = []
     const request = Object.assign(new Request('https://example.test/api/query'), {
-      runtime: { cloudflare: { context: { waitUntil: (promise: Promise<unknown>) => pending.push(promise) } } },
+      runtime: {
+        cloudflare: {
+          context: {
+            waitUntil: (promise: Promise<unknown>) => pending.push(promise),
+          },
+        },
+      },
     })
     // Disable delivery while exercising the SDK's real request isolation wrapper.
     sentryCloudflareNitroPlugin({ enabled: false, tracesSampleRate: 0 })(app as never)

@@ -19,19 +19,39 @@ const base = {
 } satisfies JobMetricsEventBase
 
 function completed(stats: JobRunStats = {}): JobMetricsEvent {
-  return { ...base, status: 'completed', durationMs: 4200, stats }
+  return {
+    ...base,
+    status: 'completed',
+    durationMs: 4200,
+    stats,
+  }
 }
 function failed(extra: { error: string, cause?: unknown }): JobMetricsEvent {
-  return { ...base, status: 'failed', durationMs: null, ...extra }
+  return {
+    ...base,
+    status: 'failed',
+    durationMs: null,
+    ...extra,
+  }
 }
 
 const event: JobMetricsEvent = completed()
 
 describe('defaultJobDataPoint', () => {
   it('uses queue as the single index, status/jobType as blobs, duration+attempts+stats as doubles', () => {
-    expect(defaultJobDataPoint(completed({ rowsFetched: 10, rowsInserted: 4, d1RowsRead: 7, d1RowsWritten: 3 }))).toEqual({
+    expect(defaultJobDataPoint(completed({
+      rowsFetched: 10,
+      rowsInserted: 4,
+      d1RowsRead: 7,
+      d1RowsWritten: 3,
+    }))).toEqual({
       indexes: ['crawl'],
-      blobs: ['crawl', 'crawl/site', 'completed', null],
+      blobs: [
+        'crawl',
+        'crawl/site',
+        'completed',
+        null,
+      ],
       doubles: [4200, 2, 10, 4, 7, 3],
     })
   })
@@ -39,18 +59,36 @@ describe('defaultJobDataPoint', () => {
   it('zero-fills missing duration + unreported stats', () => {
     expect(defaultJobDataPoint(failed({ error: 'boom' }))).toEqual({
       indexes: ['crawl'],
-      blobs: ['crawl', 'crawl/site', 'failed', 'boom'],
+      blobs: [
+        'crawl',
+        'crawl/site',
+        'failed',
+        'boom',
+      ],
       doubles: [0, 2, 0, 0, 0, 0],
     })
   })
 
   it('never writes an error blob for a completed job (the union makes it unreachable)', () => {
-    expect(defaultJobDataPoint(completed()).blobs).toEqual(['crawl', 'crawl/site', 'completed', null])
+    expect(defaultJobDataPoint(completed()).blobs).toEqual([
+      'crawl',
+      'crawl/site',
+      'completed',
+      null,
+    ])
   })
 
   it('never writes the failure `cause` into a blob (blobs cap at 5120 bytes)', () => {
-    const point = defaultJobDataPoint(failed({ error: 'TypeError: bad', cause: new TypeError('bad') }))
-    expect(point.blobs).toEqual(['crawl', 'crawl/site', 'failed', 'TypeError: bad'])
+    const point = defaultJobDataPoint(failed({
+      error: 'TypeError: bad',
+      cause: new TypeError('bad'),
+    }))
+    expect(point.blobs).toEqual([
+      'crawl',
+      'crawl/site',
+      'failed',
+      'TypeError: bad',
+    ])
     expect(JSON.stringify(point.blobs).length).toBeLessThan(5120)
   })
 })
@@ -64,16 +102,22 @@ describe('createAnalyticsEngineSink', () => {
 
   it('honours a custom toDataPoint', () => {
     const writeDataPoint = vi.fn()
-    const toDataPoint = (e: JobMetricsEvent): AnalyticsEngineDataPoint => ({ blobs: [e.jobId] })
+    const toDataPoint = (e: JobMetricsEvent): AnalyticsEngineDataPoint => ({
+      blobs: [e.jobId],
+    })
     createAnalyticsEngineSink({ writeDataPoint }, { toDataPoint }).record(event)
-    expect(writeDataPoint).toHaveBeenCalledWith({ blobs: ['j1'] })
+    expect(writeDataPoint).toHaveBeenCalledWith({
+      blobs: ['j1'],
+    })
   })
 })
 
 describe('resolveAnalyticsEngineSink', () => {
   it('resolves a real sink when the binding is present', () => {
     const writeDataPoint = vi.fn()
-    const sink = resolveAnalyticsEngineSink({ JOB_ANALYTICS: { writeDataPoint } }, { binding: 'JOB_ANALYTICS' })
+    const sink = resolveAnalyticsEngineSink({
+      JOB_ANALYTICS: { writeDataPoint },
+    }, { binding: 'JOB_ANALYTICS' })
     sink.record(event)
     expect(writeDataPoint).toHaveBeenCalledOnce()
   })
@@ -91,7 +135,10 @@ describe('resolveAnalyticsEngineSink', () => {
 
   it('uses a supplied fallback sink', () => {
     const record = vi.fn()
-    const sink = resolveAnalyticsEngineSink(undefined, { binding: 'JOB_ANALYTICS', fallback: { record } })
+    const sink = resolveAnalyticsEngineSink(undefined, {
+      binding: 'JOB_ANALYTICS',
+      fallback: { record },
+    })
     sink.record(event)
     expect(record).toHaveBeenCalledWith(event)
   })

@@ -97,7 +97,9 @@ export async function publishCfJobsBroadcast<T>(
     await stub.publish(
       cfJobsBroadcastTopic(channel),
       JSON.stringify({ channel, event, data }),
-      opts.compress === undefined ? undefined : { compress: opts.compress },
+      opts.compress === undefined
+        ? undefined
+        : { compress: opts.compress },
     )
     return true
   }
@@ -115,7 +117,9 @@ export async function publishCfJobsBroadcastMany<T>(
   opts: PublishOptions = {},
 ): Promise<number> {
   let sent = 0
-  for (const channel of [...new Set(channels)]) {
+  for (const channel of [
+    ...new Set(channels),
+  ]) {
     if (await publishCfJobsBroadcast(env, channel, event, data, opts))
       sent += 1
   }
@@ -190,7 +194,9 @@ function resolveCfJobsBroadcastStub(
   if (!binding || typeof binding.idFromName !== 'function' || typeof binding.get !== 'function')
     return null
   const stub = binding.get(binding.idFromName(opts.durableObjectName ?? DEFAULT_DO_NAME))
-  return stub && typeof stub.publish === 'function' ? stub : null
+  return stub && typeof stub.publish === 'function'
+    ? stub
+    : null
 }
 
 async function publishJobEvent<Queue extends string>(
@@ -214,7 +220,9 @@ async function publishJobEvent<Queue extends string>(
     ...extra,
   }
 
-  const definition = stored.name ? await loadBroadcastJobDefinition(runtime.registry, stored.name) : undefined
+  const definition = stored.name
+    ? await loadBroadcastJobDefinition(runtime.registry, stored.name)
+    : undefined
   if (definition?.broadcast) {
     const messages = await definition.broadcast({
       env,
@@ -277,14 +285,19 @@ async function channelsForBatchProgress(
 }
 
 function defaultJobChannels(job: Pick<D1DurableJobRecord, 'id' | 'queue' | 'batch_id'>): string[] {
-  const channels = [cfJobChannel(job.id), cfJobQueueChannel(job.queue)]
+  const channels = [
+    cfJobChannel(job.id),
+    cfJobQueueChannel(job.queue),
+  ]
   if (job.batch_id)
     channels.push(cfJobBatchChannel(job.batch_id))
   return channels
 }
 
 function defaultBatchChannels(progress: BatchProgress): string[] {
-  return [cfJobBatchChannel(progress.batchId)]
+  return [
+    cfJobBatchChannel(progress.batchId),
+  ]
 }
 
 function selectCompleteResult(
@@ -300,14 +313,18 @@ function selectCompleteResult(
 }
 
 function releaseToExtra(opts: ReleaseDurableJobOptions | undefined): Partial<CfJobsBroadcastJobEvent> {
-  return opts?.error ? { error: opts.error } : {}
+  return opts?.error
+    ? { error: opts.error }
+    : {}
 }
 
 function jobEventFromMetrics(event: JobMetricsEvent): CfJobsBroadcastJobEvent {
   // Narrow per outcome: only a completed run has stats + a result, and only a
   // failed/released one has an error. `cause` is never broadcast — it is an
   // arbitrary thrown object, and this payload is serialized to WebSocket clients.
-  const completed = event.status === 'completed' ? event : undefined
+  const completed = event.status === 'completed'
+    ? event
+    : undefined
   return {
     jobName: null,
     jobId: event.jobId,
@@ -317,7 +334,9 @@ function jobEventFromMetrics(event: JobMetricsEvent): CfJobsBroadcastJobEvent {
     attempts: event.attempts,
     durationMs: event.durationMs,
     batchId: event.batchId,
-    error: event.status === 'completed' ? undefined : event.error,
+    error: event.status === 'completed'
+      ? undefined
+      : event.error,
     rowsFetched: completed?.stats.rowsFetched,
     rowsInserted: completed?.stats.rowsInserted,
     d1RowsRead: completed?.stats.d1RowsRead,
@@ -341,7 +360,9 @@ async function publishBroadcastMessages(
   if (!input)
     return 0
 
-  const messages = (Array.isArray(input) ? input : [input])
+  const messages = (Array.isArray(input)
+    ? input
+    : [input])
     .filter((message): message is CfJobsBroadcastMessage => !!message && typeof message === 'object')
   let sent = 0
   for (const message of messages) {
@@ -356,7 +377,9 @@ async function publishBroadcastMessages(
 function parseStoredJobPayload(serialized: string): { name: string | null, payload: Record<string, unknown> } {
   try {
     const parsed = JSON.parse(serialized) as Record<string, unknown>
-    const name = typeof parsed._task === 'string' ? parsed._task : null
+    const name = typeof parsed._task === 'string'
+      ? parsed._task
+      : null
     const { _task, _continuations, ...payload } = parsed
     void _task
     void _continuations

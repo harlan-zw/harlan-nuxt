@@ -104,7 +104,10 @@ export function createGeneratedEventRuntime(registry: GeneratedEventRegistry, op
 
   const dispatchEventAndDrain = async (name: string, payload: unknown, context: EventDispatchContext = {}): Promise<DispatchReport> => {
     const scheduled: Promise<void>[] = []
-    const outcome = await dispatchEvent(name, payload, { ...context, waitUntil: task => void scheduled.push(task) })
+    const outcome = await dispatchEvent(name, payload, {
+      ...context,
+      waitUntil: task => void scheduled.push(task),
+    })
       .then(report => ({ _tag: 'ok' as const, report }), (error: unknown) => ({ _tag: 'err' as const, error }))
     const hostWaitUntil = context.waitUntil
     if (hostWaitUntil) {
@@ -182,13 +185,17 @@ export function createGeneratedEventRuntime(registry: GeneratedEventRegistry, op
           _tag: 'transaction-rolled-back',
           eventId: plan.eventId,
           eventName: plan.eventName,
-          ...(outcome.reason === undefined ? {} : { reason: outcome.reason }),
+          ...(outcome.reason === undefined
+            ? {}
+            : { reason: outcome.reason }),
         })
         return {
           _tag: 'rolled-back',
           eventId: plan.eventId,
           eventName: plan.eventName,
-          ...(outcome.reason === undefined ? {} : { reason: outcome.reason }),
+          ...(outcome.reason === undefined
+            ? {}
+            : { reason: outcome.reason }),
         }
       }
 
@@ -213,7 +220,13 @@ export function createGeneratedEventRuntime(registry: GeneratedEventRegistry, op
       const { listenerEntry, listener, listenerContext, parsed } = await prepareQueuedListener(registry, envelope, context)
       if (!listener.idempotency)
         throw eventRuntimeError('InvalidQueuedDelivery', `Queued listener "${listenerEntry.name}" has no idempotency definition`)
-      await observe({ _tag: 'listener-started', eventId: envelope.eventId, eventName: envelope.eventName, listenerName: listenerEntry.name, execution: 'queued' })
+      await observe({
+        _tag: 'listener-started',
+        eventId: envelope.eventId,
+        eventName: envelope.eventName,
+        listenerName: listenerEntry.name,
+        execution: 'queued',
+      })
       const key = await listener.idempotency.key(parsed, listenerContext)
       const result = await context.idempotency.run({
         key,
@@ -222,14 +235,34 @@ export function createGeneratedEventRuntime(registry: GeneratedEventRegistry, op
         eventName: envelope.eventName,
         listenerName: envelope.listenerName,
       }, async () => runListenerHandle(listener, parsed, listenerContext)).catch(async (cause) => {
-        await observe({ _tag: 'listener-failed', eventId: envelope.eventId, eventName: envelope.eventName, listenerName: listenerEntry.name, execution: 'queued', isolated: false, error: cause })
+        await observe({
+          _tag: 'listener-failed',
+          eventId: envelope.eventId,
+          eventName: envelope.eventName,
+          listenerName: listenerEntry.name,
+          execution: 'queued',
+          isolated: false,
+          error: cause,
+        })
         throw cause
       })
       if (result._tag === 'duplicate') {
-        await observe({ _tag: 'listener-skipped', eventId: envelope.eventId, eventName: envelope.eventName, listenerName: listenerEntry.name, reason: 'duplicate' })
+        await observe({
+          _tag: 'listener-skipped',
+          eventId: envelope.eventId,
+          eventName: envelope.eventName,
+          listenerName: listenerEntry.name,
+          reason: 'duplicate',
+        })
         return
       }
-      await observe({ _tag: 'listener-completed', eventId: envelope.eventId, eventName: envelope.eventName, listenerName: listenerEntry.name, execution: 'queued' })
+      await observe({
+        _tag: 'listener-completed',
+        eventId: envelope.eventId,
+        eventName: envelope.eventName,
+        listenerName: listenerEntry.name,
+        execution: 'queued',
+      })
     })
   }
 
@@ -247,7 +280,14 @@ export function createGeneratedEventRuntime(registry: GeneratedEventRegistry, op
     })
   }
 
-  return { dispatchEvent, dispatchEventAndDrain, planEvent, commitEventPlan, deliverQueuedListener, handleQueuedListenerTerminalFailure }
+  return {
+    dispatchEvent,
+    dispatchEventAndDrain,
+    planEvent,
+    commitEventPlan,
+    deliverQueuedListener,
+    handleQueuedListenerTerminalFailure,
+  }
 }
 
 async function prepareQueuedListener(
@@ -263,19 +303,33 @@ async function prepareQueuedListener(
   parseEventListenerEnvelope(envelope)
   const eventEntry = registry.events[envelope.eventName]
   const listenerEntry = registry.listenersByName[envelope.listenerName]
-  if (!eventEntry || !listenerEntry || listenerEntry.event !== envelope.eventName || listenerEntry.execution._tag !== 'queued')
-    throw eventRuntimeError('InvalidQueuedDelivery', 'Queued listener envelope does not match registry', { details: { envelope } })
-  if (envelope.deliveryId !== deliveryId(envelope.eventId, envelope.listenerName))
-    throw eventRuntimeError('InvalidQueuedDelivery', 'Queued listener envelope has an unstable deliveryId', { details: { envelope } })
-  if (eventEntry.transport._tag !== 'transfer' || eventEntry.transport.version !== envelope.eventVersion)
-    throw eventRuntimeError('InvalidQueuedDelivery', 'Queued listener envelope version is stale or event is not transferable', { details: { envelope } })
+  if (!eventEntry || !listenerEntry || listenerEntry.event !== envelope.eventName || listenerEntry.execution._tag !== 'queued') {
+    throw eventRuntimeError('InvalidQueuedDelivery', 'Queued listener envelope does not match registry', {
+      details: { envelope },
+    })
+  }
+  if (envelope.deliveryId !== deliveryId(envelope.eventId, envelope.listenerName)) {
+    throw eventRuntimeError('InvalidQueuedDelivery', 'Queued listener envelope has an unstable deliveryId', {
+      details: { envelope },
+    })
+  }
+  if (eventEntry.transport._tag !== 'transfer' || eventEntry.transport.version !== envelope.eventVersion) {
+    throw eventRuntimeError('InvalidQueuedDelivery', 'Queued listener envelope version is stale or event is not transferable', {
+      details: { envelope },
+    })
+  }
 
   const definition = await loadEventDefinition(eventEntry)
   const payload = parseEventPayload(definition, envelope.payload)
   const listener = await loadListenerDefinition(listenerEntry)
   const listenerContext = makeListenerContext(envelope, listenerEntry.name, context.services, context.attempt, context.signal)
   const parsed = parseListenerPayload(listener, payload, listenerEntry)
-  return { listenerEntry, listener, listenerContext, parsed }
+  return {
+    listenerEntry,
+    listener,
+    listenerContext,
+    parsed,
+  }
 }
 
 async function prepareEvent(
@@ -289,15 +343,21 @@ async function prepareEvent(
     throw eventRuntimeError('UnknownEvent', `Unknown event "${name}"`)
   const definition = await loadEventDefinition(entry)
   const parsedPayload = parseEventPayload(definition, input)
-  const payload = definition.transport._tag === 'transfer' ? freezeValue(parsedPayload) : parsedPayload
-  const encodedPayload = definition.transport._tag === 'transfer' ? encodeEventPayload(definition, payload) : undefined
+  const payload = definition.transport._tag === 'transfer'
+    ? freezeValue(parsedPayload)
+    : parsedPayload
+  const encodedPayload = definition.transport._tag === 'transfer'
+    ? encodeEventPayload(definition, payload)
+    : undefined
   return {
     eventId: context.eventId!,
     eventName: name,
     occurredAt: context.occurredAt ?? new Date().toISOString(),
     definition,
     payload,
-    ...(encodedPayload === undefined ? {} : { encodedPayload }),
+    ...(encodedPayload === undefined
+      ? {}
+      : { encodedPayload }),
     listeners: registry.listenersByEvent[name] ?? [],
   }
 }
@@ -357,7 +417,9 @@ function sameNumberArray(left: readonly number[] | undefined, right: readonly nu
 }
 
 function parseEventPayload(definition: AnyEventDefinition, input: unknown): unknown {
-  const parser = isTransferDefinition(definition) ? definition.codec : definition.input
+  const parser = isTransferDefinition(definition)
+    ? definition.codec
+    : definition.input
   try {
     return parser.parse(input)
   }
@@ -379,8 +441,11 @@ function encodeEventPayload(definition: AnyEventDefinition, payload: unknown): J
   }
   const bytes = new TextEncoder().encode(JSON.stringify(encoded)).byteLength
   const limit = definition.transport.maxBytes ?? 65_536
-  if (bytes > limit)
-    throw eventRuntimeError('EventPayloadTooLarge', `Encoded event "${definition.name}" is ${bytes} bytes; limit is ${limit}`, { details: { bytes, limit } })
+  if (bytes > limit) {
+    throw eventRuntimeError('EventPayloadTooLarge', `Encoded event "${definition.name}" is ${bytes} bytes; limit is ${limit}`, {
+      details: { bytes, limit },
+    })
+  }
   return encoded
 }
 
@@ -417,23 +482,52 @@ async function runListener(
   observe: EventObserver,
 ): Promise<boolean> {
   const execution = entry.execution
-  await observe({ _tag: 'listener-started', eventId: prepared.eventId, eventName: prepared.eventName, listenerName: entry.name, execution: execution._tag })
+  await observe({
+    _tag: 'listener-started',
+    eventId: prepared.eventId,
+    eventName: prepared.eventName,
+    listenerName: entry.name,
+    execution: execution._tag,
+  })
   return Promise.resolve().then(async () => {
     const listener = await loadListenerDefinition(entry)
     const listenerContext = makeListenerContext(prepared, entry.name, services, attempt, signal)
     const payload = parseListenerPayload(listener, prepared.payload, entry)
     if (!(await shouldHandle(listener, payload, listenerContext))) {
-      await observe({ _tag: 'listener-skipped', eventId: prepared.eventId, eventName: prepared.eventName, listenerName: entry.name, reason: 'condition' })
+      await observe({
+        _tag: 'listener-skipped',
+        eventId: prepared.eventId,
+        eventName: prepared.eventName,
+        listenerName: entry.name,
+        reason: 'condition',
+      })
       return true
     }
     await runListenerHandle(listener, payload, listenerContext)
-    await observe({ _tag: 'listener-completed', eventId: prepared.eventId, eventName: prepared.eventName, listenerName: entry.name, execution: execution._tag })
+    await observe({
+      _tag: 'listener-completed',
+      eventId: prepared.eventId,
+      eventName: prepared.eventName,
+      listenerName: entry.name,
+      execution: execution._tag,
+    })
     return true
   }).catch(async (cause) => {
     const isolated = execution._tag === 'deferred' || (execution._tag === 'sync' && execution.failure === 'isolate')
-    await observe({ _tag: 'listener-failed', eventId: prepared.eventId, eventName: prepared.eventName, listenerName: entry.name, execution: execution._tag, isolated, error: cause })
-    if (!isolated)
-      throw isEventRuntimeError(cause) ? cause : eventRuntimeError('ListenerFailure', `Listener "${entry.name}" failed`, { cause })
+    await observe({
+      _tag: 'listener-failed',
+      eventId: prepared.eventId,
+      eventName: prepared.eventName,
+      listenerName: entry.name,
+      execution: execution._tag,
+      isolated,
+      error: cause,
+    })
+    if (!isolated) {
+      throw isEventRuntimeError(cause)
+        ? cause
+        : eventRuntimeError('ListenerFailure', `Listener "${entry.name}" failed`, { cause })
+    }
     return false
   })
 }
@@ -450,7 +544,9 @@ function parseListenerPayload(listener: AnyListenerDefinition, payload: unknown,
 }
 
 async function shouldHandle(listener: AnyListenerDefinition, payload: unknown, context: ListenerContext): Promise<boolean> {
-  return listener.shouldHandle ? listener.shouldHandle(payload, context) : true
+  return listener.shouldHandle
+    ? listener.shouldHandle(payload, context)
+    : true
 }
 
 async function runListenerHandle(listener: AnyListenerDefinition, payload: unknown, context: ListenerContext): Promise<void> {
@@ -495,8 +591,14 @@ function buildPublications(prepared: PreparedEvent, listeners: readonly Generate
       deliveryId: stableDeliveryId,
       queue: listener.execution.queue,
       envelope,
-      ...(listener.execution.tries === undefined ? {} : { tries: listener.execution.tries }),
-      ...(listener.execution.backoff === undefined ? {} : { backoff: Object.freeze([...listener.execution.backoff]) }),
+      ...(listener.execution.tries === undefined
+        ? {}
+        : { tries: listener.execution.tries }),
+      ...(listener.execution.backoff === undefined
+        ? {}
+        : {
+            backoff: Object.freeze([...listener.execution.backoff]),
+          }),
     })
   }))
 }
@@ -570,7 +672,15 @@ async function settleQueueOutcomes(
     }
     if (outcome._tag === 'published') {
       state?.queued.push(publication.envelope.listenerName)
-      await observe({ _tag: 'queue-published', eventId, eventName, listenerName: publication.envelope.listenerName, deliveryId: publication.deliveryId, queue: publication.queue, publication: publicationMode })
+      await observe({
+        _tag: 'queue-published',
+        eventId,
+        eventName,
+        listenerName: publication.envelope.listenerName,
+        deliveryId: publication.deliveryId,
+        queue: publication.queue,
+        publication: publicationMode,
+      })
       continue
     }
     failures.push(outcome.error)
@@ -588,8 +698,11 @@ async function settleQueueOutcomes(
     })
   }
 
-  if (failures.length > 0)
-    throw eventRuntimeError('QueueDispatchFailure', `Queued listener publication failed for event "${eventName}"`, { cause: new AggregateError(failures, `Publication failures for ${eventName}`) })
+  if (failures.length > 0) {
+    throw eventRuntimeError('QueueDispatchFailure', `Queued listener publication failed for event "${eventName}"`, {
+      cause: new AggregateError(failures, `Publication failures for ${eventName}`),
+    })
+  }
 }
 
 function scheduleDeferred(
@@ -600,7 +713,12 @@ function scheduleDeferred(
   state: RuntimeReportState,
 ): void {
   for (const entry of entries) {
-    const task = Promise.resolve(observe({ _tag: 'deferred-scheduled', eventId: prepared.eventId, eventName: prepared.eventName, listenerName: entry.name }))
+    const task = Promise.resolve(observe({
+      _tag: 'deferred-scheduled',
+      eventId: prepared.eventId,
+      eventName: prepared.eventName,
+      listenerName: entry.name,
+    }))
       .then(() => runListener(entry, prepared, context.services, undefined, undefined, observe))
       .then(() => undefined)
     context.waitUntil!(task)
@@ -621,13 +739,19 @@ function makeListenerContext(
     listenerName,
     occurredAt: event.occurredAt,
     services,
-    ...(attempt === undefined ? {} : { attempt }),
-    ...(signal === undefined ? {} : { signal }),
+    ...(attempt === undefined
+      ? {}
+      : { attempt }),
+    ...(signal === undefined
+      ? {}
+      : { signal }),
   }
 }
 
 function createObserver(observers: readonly (EventObserver | undefined)[], fallback?: ObserverFallback): EventObserver {
-  const active = [...new Set(observers.filter((observer): observer is EventObserver => observer !== undefined))]
+  const active = [
+    ...new Set(observers.filter((observer): observer is EventObserver => observer !== undefined)),
+  ]
   return async (observation) => {
     if (active.length === 0) {
       if (observation._tag === 'listener-failed' || observation._tag === 'queue-failed' || observation._tag === 'dispatch-failed')
@@ -666,7 +790,13 @@ async function runObserved<Output>(
   failureDetail?: () => Omit<Extract<Parameters<EventObserver>[0], { _tag: 'dispatch-failed' }>, '_tag' | 'eventId' | 'eventName' | 'error'>,
 ): Promise<Output> {
   return effect().catch(async (error) => {
-    await observe({ _tag: 'dispatch-failed', eventId, eventName, error, ...failureDetail?.() })
+    await observe({
+      _tag: 'dispatch-failed',
+      eventId,
+      eventName,
+      error,
+      ...failureDetail?.(),
+    })
     throw error
   })
 }
@@ -676,14 +806,27 @@ function queueCallContext(context: EventDispatchContext, observe: EventObserver)
 }
 
 function emptyReportState(): RuntimeReportState {
-  return { syncCompleted: [], isolatedFailures: [], deferredScheduled: [], queued: [], started: [], failed: [] }
+  return {
+    syncCompleted: [],
+    isolatedFailures: [],
+    deferredScheduled: [],
+    queued: [],
+    started: [],
+    failed: [],
+  }
 }
 
 function dispatchFailureDetail(state: RuntimeReportState, listenerNames: readonly string[]) {
-  const started = new Set([...state.started, ...state.deferredScheduled, ...state.queued])
+  const started = new Set([
+    ...state.started,
+    ...state.deferredScheduled,
+    ...state.queued,
+  ])
   return {
     completed: Object.freeze([...state.syncCompleted]),
-    failed: Object.freeze([...new Set(state.failed)]),
+    failed: Object.freeze([
+      ...new Set(state.failed),
+    ]),
     deferredScheduled: Object.freeze([...state.deferredScheduled]),
     queued: Object.freeze([...state.queued]),
     notStarted: Object.freeze(listenerNames.filter(listener => !started.has(listener))),
@@ -691,7 +834,12 @@ function dispatchFailureDetail(state: RuntimeReportState, listenerNames: readonl
 }
 
 function toReport(prepared: Pick<PreparedEvent, 'eventId' | 'eventName'>, state: RuntimeReportState): DispatchReport {
-  return { _tag: 'dispatched', eventId: prepared.eventId, eventName: prepared.eventName, ...state }
+  return {
+    _tag: 'dispatched',
+    eventId: prepared.eventId,
+    eventName: prepared.eventName,
+    ...state,
+  }
 }
 
 function deliveryId(eventId: string, listenerName: string): string {
@@ -708,7 +856,16 @@ function sameDeliveryIds(expected: readonly QueuedListenerPublication[], actual:
 export function parseEventListenerEnvelope(input: unknown): EventListenerEnvelope {
   if (!isPlainRecord(input))
     throw eventRuntimeError('InvalidQueuedDelivery', 'Invalid queued listener envelope')
-  const allowed = new Set(['_tag', 'deliveryId', 'eventId', 'eventName', 'eventVersion', 'listenerName', 'occurredAt', 'payload'])
+  const allowed = new Set([
+    '_tag',
+    'deliveryId',
+    'eventId',
+    'eventName',
+    'eventVersion',
+    'listenerName',
+    'occurredAt',
+    'payload',
+  ])
   if (Object.keys(input).some(key => !allowed.has(key))
     || input._tag !== 'event-listener'
     || !isNonEmptyString(input.deliveryId)
@@ -761,12 +918,18 @@ function cloneJsonValue(value: JsonValue): JsonValue {
     return value
   if (Array.isArray(value))
     return value.map(cloneJsonValue)
-  return Object.fromEntries(Object.entries(value).map(([key, child]) => [key, cloneJsonValue(child)]))
+  return Object.fromEntries(Object.entries(value).map(([key, child]) => [
+    key,
+    cloneJsonValue(child),
+  ]))
 }
 
 export function safeParseEventListenerEnvelope(input: unknown): { success: true, data: EventListenerEnvelope } | { success: false, error: unknown } {
   try {
-    return { success: true, data: parseEventListenerEnvelope(input) }
+    return {
+      success: true,
+      data: parseEventListenerEnvelope(input),
+    }
   }
   catch (error) {
     return { success: false, error }

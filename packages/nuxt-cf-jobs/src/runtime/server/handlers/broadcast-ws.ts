@@ -73,7 +73,9 @@ const hooks: CfJobsWebSocketHooks = {
       }
     }
 
-    sendSystem(peer, command.event === 'subscribe' ? 'subscribed' : 'unsubscribed', {
+    sendSystem(peer, command.event === 'subscribe'
+      ? 'subscribed'
+      : 'unsubscribed', {
       channels: subscribed,
       rejected,
     })

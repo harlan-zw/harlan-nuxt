@@ -55,7 +55,9 @@ export function createInMemoryJevJournal(): JevJournal {
   return {
     async find(key) {
       const row = rows.get(keyOf(key))
-      return row === undefined ? undefined : structuredClone(row)
+      return row === undefined
+        ? undefined
+        : structuredClone(row)
     },
     async insert(row) {
       const key = keyOf(row)
@@ -107,7 +109,12 @@ async function runDecision<Q extends Questions>(options: DecideJevOptions<Q>): P
 
   const existing = await options.journal.find(key)
   if (existing !== undefined) {
-    return { _tag: 'Answer', answers: existing.answers as SystemOneResult<Q>['answers'], provenance: 'reuse', decisionId: existing.id }
+    return {
+      _tag: 'Answer',
+      answers: existing.answers as SystemOneResult<Q>['answers'],
+      provenance: 'reuse',
+      decisionId: existing.id,
+    }
   }
 
   const client = options.client ?? createJevHttpClient({
@@ -116,7 +123,9 @@ async function runDecision<Q extends Questions>(options: DecideJevOptions<Q>): P
     gatewayId: options.config.gatewayId,
     model: options.config.model,
     cacheTtl: options.config.cacheTtl,
-    ...(options.fetcher === undefined ? {} : { fetcher: options.fetcher }),
+    ...(options.fetcher === undefined
+      ? {}
+      : { fetcher: options.fetcher }),
   })
 
   const startedAt = Date.now()
@@ -137,8 +146,12 @@ async function runDecision<Q extends Questions>(options: DecideJevOptions<Q>): P
       answers: result.answers as Record<string, unknown>,
       provenance: 'model',
       model: result.model,
-      ...(options.siteId === undefined ? {} : { siteId: options.siteId }),
-      ...(options.subjectRef === undefined ? {} : { subjectRef: options.subjectRef }),
+      ...(options.siteId === undefined
+        ? {}
+        : { siteId: options.siteId }),
+      ...(options.subjectRef === undefined
+        ? {}
+        : { subjectRef: options.subjectRef }),
       latencyMs,
       inputTokens: result.usage?.input_tokens ?? 0,
       outputTokens: result.usage?.output_tokens ?? 0,
@@ -150,13 +163,26 @@ async function runDecision<Q extends Questions>(options: DecideJevOptions<Q>): P
     const raced = await options.journal.find(key)
     if (raced === undefined)
       throw error
-    return { _tag: 'Answer', answers: raced.answers as SystemOneResult<Q>['answers'], provenance: 'reuse', decisionId: raced.id }
+    return {
+      _tag: 'Answer',
+      answers: raced.answers as SystemOneResult<Q>['answers'],
+      provenance: 'reuse',
+      decisionId: raced.id,
+    }
   }
-  return { _tag: 'Answer', answers: row.answers as SystemOneResult<Q>['answers'], provenance: 'model', decisionId: row.id }
+  return {
+    _tag: 'Answer',
+    answers: row.answers as SystemOneResult<Q>['answers'],
+    provenance: 'model',
+    decisionId: row.id,
+  }
 }
 
 function describeFailure(failure: JevFailure): string {
-  if (failure._tag === 'Http')
-    return `${failure.status} ${failure.message}${failure.requestId === undefined ? '' : ` (cf-ray ${failure.requestId})`}`
+  if (failure._tag === 'Http') {
+    return `${failure.status} ${failure.message}${failure.requestId === undefined
+      ? ''
+      : ` (cf-ray ${failure.requestId})`}`
+  }
   return failure.message
 }

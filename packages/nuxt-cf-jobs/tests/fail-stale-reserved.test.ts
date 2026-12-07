@@ -38,15 +38,26 @@ function createSqliteD1(): D1DatabaseLike & { _db: DatabaseSync } {
         async run() {
           if (/\bRETURNING\b/i.test(query)) {
             const results = stmt.all(...(bound as never[])) as T[]
-            return { success: true, meta: { changes: results.length }, results }
+            return {
+              success: true,
+              meta: { changes: results.length },
+              results,
+            }
           }
-          return { success: true, meta: { changes: Number(stmt.run(...(bound as never[])).changes) } }
+          return {
+            success: true,
+            meta: {
+              changes: Number(stmt.run(...(bound as never[])).changes),
+            },
+          }
         },
         async first<Result = T>() {
           return (stmt.get(...(bound as never[])) ?? null) as Result | null
         },
         async all<Result = T>() {
-          return { results: stmt.all(...(bound as never[])) as Result[] }
+          return {
+            results: stmt.all(...(bound as never[])) as Result[],
+          }
         },
       }
       return api
@@ -59,7 +70,11 @@ async function seedStaleJob(
   repo: ReturnType<typeof createD1DurableJobRepository>,
   opts: { reservedAt: number, attempts: number, maxAttempts: number },
 ): Promise<string> {
-  const rec = await prepareDurableJob({ name: 'x', payload: {}, route: { queue: 'q', jobType: 'x' } })
+  const rec = await prepareDurableJob({
+    name: 'x',
+    payload: {},
+    route: { queue: 'q', jobType: 'x' },
+  })
   await repo.insertJob(rec)
   d1._db
     .prepare('UPDATE jobs SET reserved_at = ?, attempts = ?, max_attempts = ? WHERE id = ?')
@@ -81,15 +96,17 @@ describe('failStaleReservedJobs (reaper honours max_attempts)', () => {
 
     const terminalized = await repo.failStaleReservedJobs!({ now, staleBefore: now - 300, limit: 100 })
 
-    expect(terminalized).toEqual([expect.objectContaining({
-      id,
-      queue: 'q',
-      batchId: null,
-      jobType: 'x',
-      payload: '{"_task":"x"}',
-      attempts: 2,
-      exception: expect.stringContaining('stale-reservation: exhausted retries'),
-    })])
+    expect(terminalized).toEqual([
+      expect.objectContaining({
+        id,
+        queue: 'q',
+        batchId: null,
+        jobType: 'x',
+        payload: '{"_task":"x"}',
+        attempts: 2,
+        exception: expect.stringContaining('stale-reservation: exhausted retries'),
+      }),
+    ])
     expect(countJobs(d1, 'jobs')).toBe(0)
     const failed = d1._db.prepare('SELECT id, exception FROM failed_jobs WHERE id = ?').get(id) as { id: string, exception: string }
     expect(failed.id).toBe(id)
@@ -112,8 +129,19 @@ describe('failStaleReservedJobs (reaper honours max_attempts)', () => {
     `).run(
       'handler timed out',
       JSON.stringify([
-        { _tag: 'release', at: now - 1_000, description: `release@${now - 1_000}: handler timed out`, delaySeconds: 60, error: 'handler timed out' },
-        { _tag: 'dlq-arrival', at: now - 20, description: `dlq@${now - 20}: Cloudflare retries exhausted (message attempts=5)`, messageAttempts: 5 },
+        {
+          _tag: 'release',
+          at: now - 1_000,
+          description: `release@${now - 1_000}: handler timed out`,
+          delaySeconds: 60,
+          error: 'handler timed out',
+        },
+        {
+          _tag: 'dlq-arrival',
+          at: now - 20,
+          description: `dlq@${now - 20}: Cloudflare retries exhausted (message attempts=5)`,
+          messageAttempts: 5,
+        },
       ]),
       id,
     )
@@ -151,7 +179,11 @@ describe('bounded failure evidence', () => {
     const d1 = createSqliteD1()
     const repo = createD1DurableJobRepository(d1)
     await repo.migrate()
-    const rec = await prepareDurableJob({ name: 'x', payload: {}, route: { queue: 'q', jobType: 'x' } })
+    const rec = await prepareDurableJob({
+      name: 'x',
+      payload: {},
+      route: { queue: 'q', jobType: 'x' },
+    })
     await repo.insertJob(rec)
 
     for (let i = 0; i < 10; i++) {
@@ -179,11 +211,21 @@ describe('bounded failure evidence', () => {
     const d1 = createSqliteD1()
     const repo = createD1DurableJobRepository(d1)
     await repo.migrate()
-    const rec = await prepareDurableJob({ name: 'x', payload: {}, route: { queue: 'q', jobType: 'x' }, now: 1_000 })
+    const rec = await prepareDurableJob({
+      name: 'x',
+      payload: {},
+      route: { queue: 'q', jobType: 'x' },
+      now: 1_000,
+    })
     await repo.insertJob(rec)
     d1._db.prepare('UPDATE jobs SET retry_reasons = ? WHERE id = ?').run(JSON.stringify([
       { _tag: 'stale-release', at: 950, description: 'stale-release@950: stale-reservation' },
-      { _tag: 'dlq-arrival', at: 990, description: 'dlq@990: Cloudflare retries exhausted', messageAttempts: 5 },
+      {
+        _tag: 'dlq-arrival',
+        at: 990,
+        description: 'dlq@990: Cloudflare retries exhausted',
+        messageAttempts: 5,
+      },
     ]), rec.id)
 
     await expect(
@@ -195,7 +237,9 @@ describe('bounded failure evidence', () => {
       repo.findDispatchableJobs({ now: 1_000, staleReleasedBefore: 960, publication: 'all' }),
     )
       .resolves
-      .toEqual([expect.objectContaining({ id: rec.id })])
+      .toEqual([
+        expect.objectContaining({ id: rec.id }),
+      ])
   })
 })
 

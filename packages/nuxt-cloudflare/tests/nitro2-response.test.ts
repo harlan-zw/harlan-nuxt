@@ -18,14 +18,28 @@ describe('nitro 2 native responses', () => {
         setResponseHeader(event, 'cache-control', 'public, s-maxage=600')
       })
     })
-    plugin({ hooks: { hook: (name: string, handler: (...args: any[]) => unknown) => hooks.set(name, handler) } } as never)
-    const response = new Response('<html>cached</html>', { headers: { 'content-type': 'text/html' } })
+    plugin({
+      hooks: {
+        hook: (name: string, handler: (...args: any[]) => unknown) => hooks.set(name, handler),
+      },
+    } as never)
+    const response = new Response('<html>cached</html>', {
+      headers: { 'content-type': 'text/html' },
+    })
     const setHeader = vi.fn()
     const event = {
       path: '/cached',
       node: {
-        req: { headers: { authorization: 'Bearer fixture' } },
-        res: { statusCode: 200, getHeader: (name: string) => name === 'cache-control' ? 'public, s-maxage=3600' : undefined, setHeader },
+        req: {
+          headers: { authorization: 'Bearer fixture' },
+        },
+        res: {
+          statusCode: 200,
+          getHeader: (name: string) => name === 'cache-control'
+            ? 'public, s-maxage=3600'
+            : undefined,
+          setHeader,
+        },
       },
     }
     await hooks.get('beforeResponse')!(event, { body: response })

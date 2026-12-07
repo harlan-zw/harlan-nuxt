@@ -6,9 +6,21 @@ describe('response headers across Nitro builders', () => {
     const setHeader = vi.fn()
     const event = {
       path: '/cached',
-      req: new Request('https://example.test/cached', { headers: { authorization: 'Bearer test' } }),
-      res: { status: 201, headers: new Headers({ 'cache-control': 'public, s-maxage=3600' }) },
-      node: { req: { headers: {} }, res: { statusCode: 200, getHeader: () => undefined, setHeader } },
+      req: new Request('https://example.test/cached', {
+        headers: { authorization: 'Bearer test' },
+      }),
+      res: {
+        status: 201,
+        headers: new Headers({ 'cache-control': 'public, s-maxage=3600' }),
+      },
+      node: {
+        req: { headers: {} },
+        res: {
+          statusCode: 200,
+          getHeader: () => undefined,
+          setHeader,
+        },
+      },
     }
     expect(getHeader(event, 'authorization')).toBe('Bearer test')
     expect(getResponseHeader(event, 'cache-control')).toBe('public, s-maxage=3600')

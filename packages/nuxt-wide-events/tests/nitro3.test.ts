@@ -48,7 +48,9 @@ describe('nitro 3 hook adapter', () => {
     })
 
     // First dispatch: request hook -> route handler on raw req.context -> error hook -> response hook.
-    const rawContext: Record<string, unknown> = { matchedRoute: { route: '/api/items' } }
+    const rawContext: Record<string, unknown> = {
+      matchedRoute: { route: '/api/items' },
+    }
     const firstEvent = {
       req: {
         url: 'https://example.com/api/items',
@@ -65,8 +67,12 @@ describe('nitro 3 hook adapter', () => {
     expect(getActiveWideEventRequestId(handlerEvent)).toBe('req_first')
     addWideEventFields(handlerEvent, { 'user.id': 'u_1' } as never)
 
-    for (const handler of registeredHooks.get('error') ?? [])
-      await handler(new Error('boom'), { event: firstEvent, tags: ['request'] })
+    for (const handler of registeredHooks.get('error') ?? []) {
+      await handler(new Error('boom'), {
+        event: firstEvent,
+        tags: ['request'],
+      })
+    }
     for (const handler of registeredHooks.get('response') ?? [])
       await handler({ status: 500 }, firstEvent)
 

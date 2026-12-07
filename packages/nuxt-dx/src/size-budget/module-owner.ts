@@ -24,7 +24,9 @@ export function packageDirOf(file: string): string | undefined {
   if (marker === -1)
     return undefined
   const segments = path.slice(marker + NODE_MODULES.length).split('/')
-  const depth = segments[0]!.startsWith('@') ? 2 : 1
+  const depth = segments[0]!.startsWith('@')
+    ? 2
+    : 1
   const name = segments.slice(0, depth)
   // A bare scope folder, or pnpm's own `.pnpm` store, names no package.
   if (name.length < depth || !name[0] || name[0].startsWith('.'))
@@ -40,7 +42,9 @@ export function packageDirOf(file: string): string | undefined {
 export function moduleRoot(entryPath: string): string {
   const path = normalize(entryPath)
   return packageDirOf(path)
-    ?? (DIRECTORY_ENTRY.test(path) ? path.slice(0, path.lastIndexOf('/')) : path)
+    ?? (DIRECTORY_ENTRY.test(path)
+      ? path.slice(0, path.lastIndexOf('/'))
+      : path)
 }
 
 function isUnder(id: string, root: string): boolean {

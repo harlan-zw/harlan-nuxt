@@ -122,9 +122,15 @@ describe('classifyFast404Request', () => {
   })
 
   it('honours custom allowPrefixes without weakening dotfile traversal checks', () => {
-    expect(classifyFast404Request('/feed.xml', 'GET', { allowPrefixes: ['/feed.xml'] })).toEqual({ _tag: 'pass' })
-    expect(classifyFast404Request('/custom/report.pdf', 'GET', { allowPrefixes: ['/custom/'] })).toEqual({ _tag: 'pass' })
-    expect(classifyFast404Request('/custom/.env', 'GET', { allowPrefixes: ['/custom/'] })).toEqual({ _tag: 'not-found', reason: 'dotfile' })
+    expect(classifyFast404Request('/feed.xml', 'GET', {
+      allowPrefixes: ['/feed.xml'],
+    })).toEqual({ _tag: 'pass' })
+    expect(classifyFast404Request('/custom/report.pdf', 'GET', {
+      allowPrefixes: ['/custom/'],
+    })).toEqual({ _tag: 'pass' })
+    expect(classifyFast404Request('/custom/.env', 'GET', {
+      allowPrefixes: ['/custom/'],
+    })).toEqual({ _tag: 'not-found', reason: 'dotfile' })
     expect(DEFAULT_FAST_404_ALLOW_PREFIXES).toContain('/__comark_content/')
   })
 
@@ -162,7 +168,9 @@ describe('createFast404Response and workers-cache compatibility', () => {
     vi.resetModules()
     vi.doMock('nitropack/runtime', () => ({
       defineNitroPlugin: (fn: (app: unknown) => void) => fn,
-      useRuntimeConfig: () => ({ nuxtCloudflare: { htmlCacheMode: 'auto' } }),
+      useRuntimeConfig: () => ({
+        nuxtCloudflare: { htmlCacheMode: 'auto' },
+      }),
     }))
 
     const plugin = (await import('../src/runtime/server/plugins/workers-cache')).default as unknown as

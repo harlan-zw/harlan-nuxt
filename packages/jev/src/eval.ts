@@ -127,7 +127,9 @@ export function summarizeReplay(samples: ReplaySample[]): ReplaySummary {
   }
 
   const bandAgreement: Record<string, BandAgreement> = {}
-  for (const [band, counts] of [...bands.entries()].sort((a, b) => a[0] - b[0]))
+  for (const [band, counts] of [
+    ...bands.entries(),
+  ].sort((a, b) => a[0] - b[0]))
     bandAgreement[band.toFixed(2)] = counts
 
   return {
@@ -136,7 +138,9 @@ export function summarizeReplay(samples: ReplaySample[]): ReplaySummary {
     agreeCount: agreeTotal,
     unavailableCount: unavailable,
     bandAgreement,
-    outcomeAccuracy: outcomeN > 0 ? { n: outcomeN, correct: outcomeCorrect } : null,
+    outcomeAccuracy: outcomeN > 0
+      ? { n: outcomeN, correct: outcomeCorrect }
+      : null,
   }
 }
 
@@ -173,20 +177,33 @@ function scalarOfSample(sample: Pick<ReplaySample, 'choice' | 'noul' | 'score'>)
 }
 
 function scalarOfAnswer(answer: EvalAnswerInput): EvalScalar | null {
-  if (answer.type === 'choice')
-    return typeof answer.choice === 'string' ? { kind: 'choice', value: answer.choice } : null
-  if (answer.type === 'noul')
-    return typeof answer.noul === 'number' && Number.isFinite(answer.noul) ? { kind: 'noul', value: answer.noul } : null
-  return typeof answer.score === 'number' && Number.isFinite(answer.score) ? { kind: 'score', value: answer.score } : null
+  if (answer.type === 'choice') {
+    return typeof answer.choice === 'string'
+      ? { kind: 'choice', value: answer.choice }
+      : null
+  }
+  if (answer.type === 'noul') {
+    return typeof answer.noul === 'number' && Number.isFinite(answer.noul)
+      ? { kind: 'noul', value: answer.noul }
+      : null
+  }
+  return typeof answer.score === 'number' && Number.isFinite(answer.score)
+    ? { kind: 'score', value: answer.score }
+    : null
 }
 
 function confidenceOfAnswer(answer: EvalAnswerInput): number | null {
   // Choice and score answers carry a derived confidence. Noul answers do not:
   // the probability IS the signal, so confidence is its distance from the
   // coin-flip (0.5 -> 0.5, 0.97 -> 0.97), matching how bands gate them.
-  if (answer.type === 'noul')
-    return typeof answer.noul === 'number' && Number.isFinite(answer.noul) ? Math.max(answer.noul, 1 - answer.noul) : null
-  return typeof answer.confidence === 'number' && Number.isFinite(answer.confidence) ? answer.confidence : null
+  if (answer.type === 'noul') {
+    return typeof answer.noul === 'number' && Number.isFinite(answer.noul)
+      ? Math.max(answer.noul, 1 - answer.noul)
+      : null
+  }
+  return typeof answer.confidence === 'number' && Number.isFinite(answer.confidence)
+    ? answer.confidence
+    : null
 }
 
 function round(v: number): number {

@@ -59,7 +59,9 @@ export async function createJobUniqueKey(
 }
 
 function toHex(buffer: ArrayBuffer): string {
-  return [...new Uint8Array(buffer)]
+  return [
+    ...new Uint8Array(buffer),
+  ]
     .map(byte => byte.toString(16).padStart(2, '0'))
     .join('')
 }

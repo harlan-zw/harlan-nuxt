@@ -37,12 +37,16 @@ export function isErr<A, E>(result: Result<A, E>): result is Err<E> {
 
 /** Maps the success channel, leaving an `Err` untouched. */
 export function mapResult<A, B, E>(result: Result<A, E>, f: (value: A) => B): Result<B, E> {
-  return result.ok ? ok(f(result.value)) : result
+  return result.ok
+    ? ok(f(result.value))
+    : result
 }
 
 /** Maps the error channel, leaving an `Ok` untouched. */
 export function mapErr<A, E, F>(result: Result<A, E>, f: (error: E) => F): Result<A, F> {
-  return result.ok ? result : err(f(result.error))
+  return result.ok
+    ? result
+    : err(f(result.error))
 }
 
 /** Folds both channels into a single value. */
@@ -50,7 +54,9 @@ export function matchResult<A, E, R>(
   result: Result<A, E>,
   handlers: { onOk: (value: A) => R, onErr: (error: E) => R },
 ): R {
-  return result.ok ? handlers.onOk(result.value) : handlers.onErr(result.error)
+  return result.ok
+    ? handlers.onOk(result.value)
+    : handlers.onErr(result.error)
 }
 
 /**

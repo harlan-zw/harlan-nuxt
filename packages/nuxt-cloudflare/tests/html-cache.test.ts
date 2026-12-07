@@ -16,29 +16,72 @@ describe('html cache route rules', () => {
           'Cloudflare-CDN-Cache-Control': 'public, max-age=3600',
         },
       },
-      '/shop/**': { cache: { maxAge: 60 } },
+      '/shop/**': {
+        cache: { maxAge: 60 },
+      },
     })
 
     expect(violations).toEqual([
-      { _tag: 'html-cache-route-rule', severity: 'warning', route: '/', configPath: 'routeRules./.swr' },
-      { _tag: 'html-cache-route-rule', severity: 'error', route: '/blog/**', configPath: 'routeRules./blog/**.isr' },
-      { _tag: 'html-cache-header', severity: 'warning', route: '/docs/**', configPath: 'routeRules./docs/**.headers.Cache-Control' },
-      { _tag: 'html-cache-header', severity: 'warning', route: '/docs/**', configPath: 'routeRules./docs/**.headers.Cloudflare-CDN-Cache-Control' },
-      { _tag: 'html-cache-route-rule', severity: 'warning', route: '/shop/**', configPath: 'routeRules./shop/**.cache' },
+      {
+        _tag: 'html-cache-route-rule',
+        severity: 'warning',
+        route: '/',
+        configPath: 'routeRules./.swr',
+      },
+      {
+        _tag: 'html-cache-route-rule',
+        severity: 'error',
+        route: '/blog/**',
+        configPath: 'routeRules./blog/**.isr',
+      },
+      {
+        _tag: 'html-cache-header',
+        severity: 'warning',
+        route: '/docs/**',
+        configPath: 'routeRules./docs/**.headers.Cache-Control',
+      },
+      {
+        _tag: 'html-cache-header',
+        severity: 'warning',
+        route: '/docs/**',
+        configPath: 'routeRules./docs/**.headers.Cloudflare-CDN-Cache-Control',
+      },
+      {
+        _tag: 'html-cache-route-rule',
+        severity: 'warning',
+        route: '/shop/**',
+        configPath: 'routeRules./shop/**.cache',
+      },
     ])
     expect(formatHtmlCacheRouteRuleViolations(violations)).toContain('routeRules./docs/**.headers.Cloudflare-CDN-Cache-Control')
   })
 
   it('allows cache rules on internal, API, generated image, and static asset routes', () => {
     expect(findHtmlCacheRouteRuleViolations({
-      '/_fonts/**': { cache: { maxAge: 60 } },
-      '/_scripts/assets/**': { cache: { maxAge: 60 } },
-      '/api/**': { cache: { maxAge: 60 } },
-      '/mcp/server-card': { headers: { 'cache-control': 'public, max-age=3600' } },
-      '/_nuxt/**': { headers: { 'cache-control': 'public, immutable' } },
-      '/_og/d/**': { headers: { 'cache-control': 'public, max-age=3600' } },
-      '/fonts/**': { headers: { 'cache-control': 'public, immutable' } },
-      '/sitemap.xml': { headers: { 'cache-control': 'public, max-age=60' } },
+      '/_fonts/**': {
+        cache: { maxAge: 60 },
+      },
+      '/_scripts/assets/**': {
+        cache: { maxAge: 60 },
+      },
+      '/api/**': {
+        cache: { maxAge: 60 },
+      },
+      '/mcp/server-card': {
+        headers: { 'cache-control': 'public, max-age=3600' },
+      },
+      '/_nuxt/**': {
+        headers: { 'cache-control': 'public, immutable' },
+      },
+      '/_og/d/**': {
+        headers: { 'cache-control': 'public, max-age=3600' },
+      },
+      '/fonts/**': {
+        headers: { 'cache-control': 'public, immutable' },
+      },
+      '/sitemap.xml': {
+        headers: { 'cache-control': 'public, max-age=60' },
+      },
     })).toEqual([])
   })
 

@@ -10,8 +10,14 @@ function joinDetails(node: Node): Node {
   const [tag, attributes, ...children] = node
   const joined = children.map(joinDetails)
   const first = joined[0]
-  if (tag === wrapperTag && Array.isArray(first) && first[0] === 'details')
-    return ['details', first[1], ...first.slice(2), ...joined.slice(1)] as Node
+  if (tag === wrapperTag && Array.isArray(first) && first[0] === 'details') {
+    return [
+      'details',
+      first[1],
+      ...first.slice(2),
+      ...joined.slice(1),
+    ] as Node
+  }
   return [tag, attributes, ...joined]
 }
 

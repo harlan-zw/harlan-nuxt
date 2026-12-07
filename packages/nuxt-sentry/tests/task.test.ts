@@ -9,14 +9,20 @@ import { describeTaskFailure, isReportingTask, resolveTaskName, withTaskReportin
 
 function captured() {
   const reports: TaskFailureReport[] = []
-  return { reports, capture: (report: TaskFailureReport) => void reports.push(report) }
+  return {
+    reports,
+    capture: (report: TaskFailureReport) => void reports.push(report),
+  }
 }
 
 describe('task failure reporting', () => {
   it('reports the failure and still throws, so the scheduler sees it', async () => {
     const { reports, capture } = captured()
     const boom = new Error('D1_ERROR: no such table')
-    const task = withTaskReporting({ meta: { name: 'ai-ready:cron' }, run: () => Promise.reject(boom) }, capture)
+    const task = withTaskReporting({
+      meta: { name: 'ai-ready:cron' },
+      run: () => Promise.reject(boom),
+    }, capture)
 
     await expect(task.run({})).rejects.toThrow(boom)
     expect(reports).toHaveLength(1)
@@ -25,7 +31,10 @@ describe('task failure reporting', () => {
 
   it('tags the failure with the task name so one task groups together', async () => {
     const { reports, capture } = captured()
-    const task = withTaskReporting({ meta: { name: 'ai-ready:cron' }, run: () => Promise.reject(new Error('x')) }, capture)
+    const task = withTaskReporting({
+      meta: { name: 'ai-ready:cron' },
+      run: () => Promise.reject(new Error('x')),
+    }, capture)
 
     await expect(task.run({})).rejects.toThrow()
     expect(reports[0]!.tags).toEqual({ task: 'ai-ready:cron' })
@@ -34,7 +43,10 @@ describe('task failure reporting', () => {
 
   it('reports nothing when the task succeeds', async () => {
     const { reports, capture } = captured()
-    const task = withTaskReporting({ meta: { name: 'ok' }, run: async () => ({ result: 1 }) }, capture)
+    const task = withTaskReporting({
+      meta: { name: 'ok' },
+      run: async () => ({ result: 1 }),
+    }, capture)
 
     await expect(task.run({})).resolves.toEqual({ result: 1 })
     expect(reports).toHaveLength(0)
@@ -66,14 +78,19 @@ describe('task failure reporting', () => {
   })
 
   it('preserves the task meta so Nitro still registers it', () => {
-    const task = withTaskReporting({ meta: { name: 'n', description: 'd' }, run: async () => 1 }, vi.fn())
+    const task = withTaskReporting({
+      meta: { name: 'n', description: 'd' },
+      run: async () => 1,
+    }, vi.fn())
 
     expect(task.meta).toEqual({ name: 'n', description: 'd' })
   })
 
   it('falls back to the name Nitro passes when the task declares none', async () => {
     const { reports, capture } = captured()
-    const task = withTaskReporting({ run: () => Promise.reject(new Error('x')) }, capture)
+    const task = withTaskReporting({
+      run: () => Promise.reject(new Error('x')),
+    }, capture)
 
     await expect(task.run({ name: 'from-nitro' })).rejects.toThrow()
     expect(reports[0]!.tags.task).toBe('from-nitro')
@@ -81,7 +98,10 @@ describe('task failure reporting', () => {
 
   it('reports once when the build wraps a task a site already wrapped by hand', async () => {
     const { reports, capture } = captured()
-    const byHand = withTaskReporting({ meta: { name: 'x' }, run: () => Promise.reject(new Error('x')) }, capture)
+    const byHand = withTaskReporting({
+      meta: { name: 'x' },
+      run: () => Promise.reject(new Error('x')),
+    }, capture)
     const byBuild = withTaskReporting(byHand, capture)
 
     expect(isReportingTask(byHand)).toBe(true)
@@ -91,7 +111,9 @@ describe('task failure reporting', () => {
   })
 
   it('names an unnamed task rather than reporting an empty tag', () => {
-    expect(resolveTaskName({ run: async () => 1 })).toBe('unknown')
+    expect(resolveTaskName({
+      run: async () => 1,
+    })).toBe('unknown')
     expect(describeTaskFailure('a:b', new Error('x')).tags.task).toBe('a:b')
   })
 })

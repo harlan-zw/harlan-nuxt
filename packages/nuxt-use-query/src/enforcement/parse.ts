@@ -2,7 +2,11 @@ import { parseSync } from 'vite'
 
 export function parseSourceAst(file: string, source: string): any {
   return parseSync(file, source, {
-    lang: file.endsWith('.tsx') ? 'tsx' : file.endsWith('.jsx') ? 'jsx' : 'ts',
+    lang: file.endsWith('.tsx')
+      ? 'tsx'
+      : file.endsWith('.jsx')
+        ? 'jsx'
+        : 'ts',
     sourceType: 'module',
   })
 }
@@ -10,14 +14,21 @@ export function parseSourceAst(file: string, source: string): any {
 export function extractScriptSource(source: string, file: string): string {
   if (!file.endsWith('.vue'))
     return source
-  const scripts = [...source.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)]
+  const scripts = [
+    ...source.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi),
+  ]
     .map(match => match[1] ?? '')
   const templateExpressions = extractVueTemplateExpressions(source)
-  return [...scripts, ...templateExpressions].join('\n')
+  return [
+    ...scripts,
+    ...templateExpressions,
+  ].join('\n')
 }
 
 function extractVueTemplateExpressions(source: string): string[] {
-  const templates = [...source.matchAll(/<template\b[^>]*>([\s\S]*?)<\/template>/gi)]
+  const templates = [
+    ...source.matchAll(/<template\b[^>]*>([\s\S]*?)<\/template>/gi),
+  ]
     .map(match => match[1] ?? '')
   const expressions: string[] = []
   for (const template of templates) {

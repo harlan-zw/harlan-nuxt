@@ -12,7 +12,13 @@ import {
   stringValue,
 } from './static-ast.ts'
 
-const EVENT_KEYS = new Set(['name', 'transport', 'input', 'codec', 'enabled'])
+const EVENT_KEYS = new Set([
+  'name',
+  'transport',
+  'input',
+  'codec',
+  'enabled',
+])
 const LOCAL_TRANSPORT_KEYS = new Set(['_tag'])
 const TRANSFER_TRANSPORT_KEYS = new Set(['_tag', 'version', 'maxBytes'])
 
@@ -34,7 +40,9 @@ export function extractEventMeta(source: string, filename: string): EventStaticM
   assertKnownKeys(definition, EVENT_KEYS, `${filename} defineEvent`)
 
   const enabledNode = getObjectValue(definition, 'enabled')
-  const enabled = enabledNode === undefined ? true : booleanValue(enabledNode)
+  const enabled = enabledNode === undefined
+    ? true
+    : booleanValue(enabledNode)
   if (enabled === undefined)
     throw new Error(`${filename} event enabled must be a boolean literal`)
 
@@ -53,7 +61,11 @@ export function extractEventMeta(source: string, filename: string): EventStaticM
       throw new Error(`${filename} local event must declare input`)
     if (hasObjectKey(definition, 'codec'))
       throw new Error(`${filename} local event cannot declare codec`)
-    return { name, enabled, transport: { _tag: 'local' } }
+    return {
+      name,
+      enabled,
+      transport: { _tag: 'local' },
+    }
   }
   if (tag === 'transfer') {
     assertKnownKeys(transport, TRANSFER_TRANSPORT_KEYS, `${filename} transfer transport`)
@@ -61,14 +73,20 @@ export function extractEventMeta(source: string, filename: string): EventStaticM
     if (!Number.isInteger(version) || (version ?? 0) < 1)
       throw new Error(`${filename} transfer event version must be a positive integer literal`)
     const maxBytesNode = getObjectValue(transport, 'maxBytes')
-    const maxBytes = maxBytesNode === undefined ? 65_536 : numberValue(maxBytesNode)
+    const maxBytes = maxBytesNode === undefined
+      ? 65_536
+      : numberValue(maxBytesNode)
     if (!Number.isInteger(maxBytes) || (maxBytes ?? 0) < 1)
       throw new Error(`${filename} transfer event maxBytes must be a positive integer literal`)
     if (!hasObjectKey(definition, 'codec'))
       throw new Error(`${filename} transfer event must declare codec`)
     if (hasObjectKey(definition, 'input'))
       throw new Error(`${filename} transfer event cannot declare input`)
-    return { name, enabled, transport: { _tag: 'transfer', version: version!, maxBytes: maxBytes! } }
+    return {
+      name,
+      enabled,
+      transport: { _tag: 'transfer', version: version!, maxBytes: maxBytes! },
+    }
   }
   throw new Error(`${filename} event transport._tag must be "local" or "transfer"`)
 }

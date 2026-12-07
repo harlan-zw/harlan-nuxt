@@ -30,7 +30,9 @@ async function waitForJsonUntil<T>(url: string, predicate: (value: T) => boolean
 
   while (Date.now() < deadline) {
     try {
-      const response = await fetch(url, { signal: AbortSignal.timeout(2_000) })
+      const response = await fetch(url, {
+        signal: AbortSignal.timeout(2_000),
+      })
       if (response.ok) {
         const value = await response.json() as T
         if (predicate(value))
@@ -49,7 +51,9 @@ async function waitForJsonUntil<T>(url: string, predicate: (value: T) => boolean
 
   if (lastValue !== undefined)
     throw new Error(`Timed out waiting for ${url}; last value: ${JSON.stringify(lastValue)}`)
-  throw lastError instanceof Error ? lastError : new Error(String(lastError))
+  throw lastError instanceof Error
+    ? lastError
+    : new Error(String(lastError))
 }
 
 describeE2E('nuxt-cf-jobs wrangler d1 e2e', () => {
