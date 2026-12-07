@@ -2,10 +2,11 @@ import type { ComputedRef, Ref } from 'vue'
 import type { QueryStaleTime } from './cache'
 import type { useQueryCache } from './composables/useQueryCache'
 import { useIntervalFn } from '@vueuse/core'
-import { computed, getCurrentScope, onScopeDispose, shallowRef, toValue, watch } from 'vue'
+import { computed, customRef, getCurrentScope, isShallow, onScopeDispose, shallowRef, toValue, watch } from 'vue'
 import { clearNuxtData } from '#app'
 import { isQueryStale, markQueryFetched, retainQuery } from './cache'
 import { useSharedQueryDocumentVisibility, useSharedQueryReconnectSignal } from './query-browser-state'
+import { isQuerySsrDeferredPayload } from './query-server-option'
 
 // The post-fetch lifecycle shared by every query primitive, regardless of how
 // the underlying request is made (`useFetch` URL or `useAsyncData` handler).
@@ -56,26 +57,59 @@ export function applyQueryLifecycle<TQuery extends LifecycleQuery>(
     ssrDeferred,
   } = opts
 
+  // Hide the internal SSR-deferred sentinel before Nuxt flips `status` to `success`,
+  // so synchronous watchers never observe it as resolved response data, while
+  // preserving shallow `triggerRef` notifications from `query.data` and `rawData`.
+  const rawData = query.data
+  let rawWasSentinel = isQuerySsrDeferredPayload(rawData.value)
+  let hadVisibleValue = !rawWasSentinel && rawData.value !== undefined
+  const data = customRef((track, trigger) => {
+    watch(rawData, (next) => {
+      const isSentinel = isQuerySsrDeferredPayload(next)
+      const suppress = (isSentinel && !hadVisibleValue) || (rawWasSentinel && next === undefined)
+      rawWasSentinel = isSentinel
+      hadVisibleValue = !isSentinel && next !== undefined
+      if (!suppress)
+        trigger()
+    }, { flush: 'sync' })
+    return {
+      get() {
+        track()
+        return isQuerySsrDeferredPayload(rawData.value)
+          ? undefined
+          : rawData.value
+      },
+      set(value) {
+        rawData.value = value
+      },
+    }
+  })
+  if (isShallow(rawData)) {
+    Object.defineProperty(data, '__v_isShallow', {
+      value: true,
+    })
+  }
+
   const previousData = shallowRef()
-  watch(query.data, (value) => {
+  watch(data, (value) => {
     if (!ssrDeferred.value && value !== undefined)
       previousData.value = value
   }, { immediate: true })
   const isPlaceholderData = computed(() => {
-    return keepPreviousData && query.data.value === undefined && previousData.value !== undefined
+    return keepPreviousData && data.value === undefined && previousData.value !== undefined
   })
   const displayData = computed(() => {
-    return isPlaceholderData.value ? previousData.value : query.data.value
+    return isPlaceholderData.value ? previousData.value : data.value
   })
 
   watch([ssrDeferred, query.status], ([deferred, status]) => {
     if (deferred && status === 'success') {
-      query.data.value = undefined
+      rawData.value = undefined
       query.status.value = 'idle'
     }
   }, { flush: 'sync' })
 
-  const isPending = computed(() => ssrDeferred.value || (enabled.value && query.data.value === undefined && query.status.value !== 'error' && query.status.value !== 'success'))
+  const isPending = computed(() => ssrDeferred.value || (enabled.value && data.value === undefined && query.status.value !== 'error' && query.status.value !== 'success'))
   const isFetching = computed(() => query.status.value === 'pending')
 
   let release: (() => void) | undefined
@@ -98,7 +132,7 @@ export function applyQueryLifecycle<TQuery extends LifecycleQuery>(
 
   if (enabled.value && shouldRefetchOnMount({
     cache,
-    data: query.data.value,
+    data: data.value,
     isServerRender: import.meta.server,
     key: key.value,
     option: refetchOnMount,
@@ -140,6 +174,7 @@ export function applyQueryLifecycle<TQuery extends LifecycleQuery>(
   }
 
   return Object.assign(query, {
+    data,
     displayData,
     isPlaceholderData,
     isPending,

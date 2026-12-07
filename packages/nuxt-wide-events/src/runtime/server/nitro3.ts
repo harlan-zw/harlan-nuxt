@@ -5,6 +5,7 @@ import { useNitroHooks } from 'nitro/app'
 import { createParallelHookCaller } from './parallel-hooks'
 
 const DISPATCH = Symbol.for('@harlan-zw/nuxt-wide-events/dispatch')
+const CONTEXT_TARGET = Symbol.for('@harlan-zw/nuxt-wide-events/context-target')
 
 function runtimeApp(): RuntimeApp {
   const hooks = useNitroHooks()
@@ -36,6 +37,8 @@ function requestEvent(event: Parameters<NitroRuntimeHooks['request']>[0]) {
   const url = new URL(event.req.url)
   const context = new Proxy(event.req.context ??= {}, {
     get(target, key) {
+      if (key === CONTEXT_TARGET)
+        return target
       const value = Reflect.get(target, key, target)
       if (key === 'matchedRoute' && value)
         return { ...value, path: value.route }

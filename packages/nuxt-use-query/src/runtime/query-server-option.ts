@@ -172,6 +172,35 @@ export function isQuerySsrDeferredPayload(value: unknown): value is QuerySsrDefe
     && value._tag === QUERY_SSR_DEFERRED_PAYLOAD_TAG
 }
 
+export function applyQueryPick<T>(value: T, pick: readonly string[] | undefined): T {
+  if (!pick || value == null || typeof value !== 'object' || Array.isArray(value))
+    return value
+  const picked: Record<string, unknown> = {}
+  for (const key of pick) {
+    if (Object.hasOwn(value, key))
+      picked[key] = (value as Record<string, unknown>)[key]
+  }
+  return picked as T
+}
+
+export function createQueryTransform<T = unknown>(
+  transform: ((input: unknown) => T | Promise<T>) | undefined,
+  pick: readonly string[] | undefined,
+): (input: unknown) => unknown {
+  return (input: unknown) => {
+    if (isQuerySsrDeferredValue(input))
+      return createQuerySsrDeferredPayload()
+    const transformed = transform
+      ? transform(input)
+      : input
+    if (!pick)
+      return transformed
+    if (transformed != null && typeof (transformed as PromiseLike<unknown>).then === 'function')
+      return (transformed as PromiseLike<unknown>).then(resolved => applyQueryPick(resolved, pick))
+    return applyQueryPick(transformed, pick)
+  }
+}
+
 function createQuerySsrDeadlineError(deadline: number): QuerySsrDeadlineError {
   const error = new DOMException(`Query exceeded its ${deadline}ms server deadline.`, 'AbortError') as QuerySsrDeadlineError
   Object.defineProperty(error, QUERY_SSR_DEADLINE, {

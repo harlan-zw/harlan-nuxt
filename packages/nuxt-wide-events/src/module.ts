@@ -22,6 +22,7 @@ declare module '@nuxt/schema' {
   }
 }
 
+const SERVER_EXPORT = '@harlan-zw/nuxt-wide-events/server'
 const STANDALONE_EXPORT = '@harlan-zw/nuxt-wide-events/standalone'
 
 interface NitroConfigLike {
@@ -107,6 +108,7 @@ export default defineNuxtModule<ModuleOptions>({
     nitro.alias ||= {}
     nitro.alias['#nuxt-wide-events/nitro'] = serverRuntime
     nitro.alias['#wide-events/config'] = configTemplate.dst
+    nitro.alias[SERVER_EXPORT] = resolver.resolve('./runtime/server/index')
     nitro.rollupConfig ||= {}
     nitro.rollupConfig.plugins ||= []
     nitro.rollupConfig.plugins.push(createWideEventValidationPlugin(
