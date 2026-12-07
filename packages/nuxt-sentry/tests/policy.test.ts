@@ -25,16 +25,24 @@ import { REDACTED } from '../src/runtime/shared/redact'
 
 describe('parseStatusRanges', () => {
   it('turns a single status into a one wide range', () => {
-    expect(parseStatusRanges([404])).toEqual([{ from: 404, to: 404 }])
+    expect(parseStatusRanges([404])).toEqual([
+      { from: 404, to: 404 },
+    ])
   })
 
   it('keeps an inclusive pair', () => {
-    expect(parseStatusRanges([[400, 499]])).toEqual([{ from: 400, to: 499 }])
+    expect(parseStatusRanges([
+      [400, 499],
+    ])).toEqual([
+      { from: 400, to: 499 },
+    ])
   })
 
   it('rejects a value that is not an HTTP status', () => {
     expect(() => parseStatusRanges([42])).toThrow(/HTTP status/)
-    expect(() => parseStatusRanges([[499, 400]])).toThrow(/low to high/)
+    expect(() => parseStatusRanges([
+      [499, 400],
+    ])).toThrow(/low to high/)
   })
 })
 
@@ -56,12 +64,18 @@ describe('parseMessagePatterns', () => {
 describe('resolveReportPolicy', () => {
   it('gives the server 404 only, so an auth or rate limit spike stays visible', () => {
     expect(resolveReportPolicy({ scope: 'server', dataCollection: 'scrubbed', options: {} }).dropStatus)
-      .toEqual([{ from: 404, to: 404 }])
+      .toEqual([
+        { from: 404, to: 404 },
+      ])
   })
 
   it('gives the client 401, 403 and 404', () => {
     expect(resolveReportPolicy({ scope: 'client', dataCollection: 'scrubbed', options: {} }).dropStatus)
-      .toEqual([{ from: 401, to: 401 }, { from: 403, to: 403 }, { from: 404, to: 404 }])
+      .toEqual([
+        { from: 401, to: 401 },
+        { from: 403, to: 403 },
+        { from: 404, to: 404 },
+      ])
   })
 
   it('ships the browser noise lists by default', () => {
@@ -76,7 +90,11 @@ describe('createClientNoiseOptions', () => {
     const policy = resolveReportPolicy({
       scope: 'client',
       dataCollection: 'scrubbed',
-      options: { browserNoise: false, ignoreErrors: ['AbortError', /boom/i], denyUrls: [/^iabjs:\/\//i] },
+      options: {
+        browserNoise: false,
+        ignoreErrors: ['AbortError', /boom/i],
+        denyUrls: [/^iabjs:\/\//i],
+      },
     })
     const noise = createClientNoiseOptions(policy)
     expect(noise.ignoreErrors[0]).toBe('AbortError')
@@ -89,7 +107,9 @@ describe('applyReportPolicy', () => {
   const policy = resolveReportPolicy({ scope: 'server', dataCollection: 'scrubbed', options: {} })
 
   it('returns null for a dropped report', () => {
-    expect(applyReportPolicy({ message: 'gone' }, { originalException: { statusCode: 404 } }, policy)).toBeNull()
+    expect(applyReportPolicy({ message: 'gone' }, {
+      originalException: { statusCode: 404 },
+    }, policy)).toBeNull()
   })
 
   it('returns a redacted report for a kept one', () => {
@@ -105,14 +125,25 @@ describe('applyReportPolicy', () => {
 
   it('is the same decision through createBeforeSend', () => {
     const beforeSend = createBeforeSend(policy)
-    expect(beforeSend({ message: 'gone' }, { originalException: { statusCode: 404 } })).toBeNull()
+    expect(beforeSend({ message: 'gone' }, {
+      originalException: { statusCode: 404 },
+    })).toBeNull()
     expect(beforeSend({ message: 'boom' })).toEqual({ message: 'boom' })
   })
 })
 
 describe('isLocalReportingHost and resolveClientTarget', () => {
   it('recognises every host a local production build is served from', () => {
-    for (const host of ['localhost', '127.0.0.1', '0.0.0.0', '::1', '192.168.1.10', '10.0.0.4', '172.16.3.9', 'mac.local'])
+    for (const host of [
+      'localhost',
+      '127.0.0.1',
+      '0.0.0.0',
+      '::1',
+      '192.168.1.10',
+      '10.0.0.4',
+      '172.16.3.9',
+      'mac.local',
+    ])
       expect(isLocalReportingHost(host)).toBe(true)
   })
 
@@ -154,33 +185,69 @@ describe('hasSentryAuthToken', () => {
 
 describe('resolveSentryBuildOptions', () => {
   it('disables the upload when no auth token is present', () => {
-    const options = resolveSentryBuildOptions({ org: 'harlan-zw', project: 'zhead', release: 'r', sourceMaps: true, hasAuthToken: false })
+    const options = resolveSentryBuildOptions({
+      org: 'harlan-zw',
+      project: 'zhead',
+      release: 'r',
+      sourceMaps: true,
+      hasAuthToken: false,
+    })
     expect(options.sourcemaps.disable).toBe(true)
   })
 
   it('names the release so an uploaded map binds to its reports', () => {
-    const options = resolveSentryBuildOptions({ org: 'harlan-zw', project: 'zhead', release: 'abc', sourceMaps: true, hasAuthToken: true })
+    const options = resolveSentryBuildOptions({
+      org: 'harlan-zw',
+      project: 'zhead',
+      release: 'abc',
+      sourceMaps: true,
+      hasAuthToken: true,
+    })
     expect(options).toMatchObject({
       release: { name: 'abc', inject: false },
       telemetry: false,
-      sourcemaps: { disable: false, filesToDeleteAfterUpload: ['**/*.map'] },
+      sourcemaps: {
+        disable: false,
+        filesToDeleteAfterUpload: ['**/*.map'],
+      },
     })
   })
 })
 
 describe('checkSentryBuild', () => {
-  const base = { sourceMaps: true, hasAuthToken: true, release: 'abc', deployRelease: 'abc', gate: 'release' as const, isProduction: true }
+  const base = {
+    sourceMaps: true,
+    hasAuthToken: true,
+    release: 'abc',
+    deployRelease: 'abc',
+    gate: 'release' as const,
+    isProduction: true,
+  }
 
   it('fails a build that would upload maps to an unnamed project', () => {
     expect(checkSentryBuild({ ...base, project: undefined })).toEqual([
-      { _tag: 'error', message: expect.stringContaining('nuxtSentry.project') },
+      {
+        _tag: 'error',
+        message: expect.stringContaining('nuxtSentry.project'),
+      },
     ])
   })
 
   it('warns when maps upload with no release name', () => {
-    expect(checkSentryBuild({ ...base, project: 'zhead', release: '', deployRelease: '' })).toEqual([
-      { _tag: 'warning', message: expect.stringContaining('release name') },
-      { _tag: 'warning', message: expect.stringContaining('no release identity') },
+    expect(checkSentryBuild({
+      ...base,
+      project: 'zhead',
+      release: '',
+      deployRelease: '',
+    })).toEqual([
+      {
+        _tag: 'warning',
+        message: expect.stringContaining('release name'),
+      },
+      {
+        _tag: 'warning',
+        message: expect.stringContaining('no release identity'),
+      },
     ])
   })
 
@@ -215,25 +282,41 @@ describe('resolveWideEventDrain', () => {
   })
 
   it('forwards errors only by default, because Sentry meters Logs separately', () => {
-    expect(resolveWideEventDrain(true)).toEqual({ levels: ['error'] })
+    expect(resolveWideEventDrain(true)).toEqual({
+      levels: ['error'],
+    })
   })
 
   it('widens the drain only when a site asks for it', () => {
-    expect(resolveWideEventDrain({ levels: ['warn', 'error'] })).toEqual({ levels: ['warn', 'error'] })
+    expect(resolveWideEventDrain({
+      levels: ['warn', 'error'],
+    })).toEqual({
+      levels: ['warn', 'error'],
+    })
   })
 
   it('removes a repeated level', () => {
-    expect(resolveWideEventDrain({ levels: ['error', 'error'] })).toEqual({ levels: ['error'] })
+    expect(resolveWideEventDrain({
+      levels: ['error', 'error'],
+    })).toEqual({
+      levels: ['error'],
+    })
   })
 
   it('rejects a level the drain cannot forward', () => {
-    expect(() => resolveWideEventDrain({ levels: ['info'] as never })).toThrow(/"warn" or "error"/)
+    expect(() => resolveWideEventDrain({
+      levels: ['info'] as never,
+    })).toThrow(/"warn" or "error"/)
   })
 })
 
 describe('decideWideEventLog', () => {
-  const errorsOnly = { levels: ['error' as const] }
-  const bothLevels = { levels: ['warn' as const, 'error' as const] }
+  const errorsOnly = {
+    levels: ['error' as const],
+  }
+  const bothLevels = {
+    levels: ['warn' as const, 'error' as const],
+  }
 
   it('forwards a failing record as a log', () => {
     expect(decideWideEventLog({ 'level': 'error', 'name': 'http.request', 'http.status': 500 }, errorsOnly)).toEqual({
@@ -262,8 +345,18 @@ describe('decideWideEventLog', () => {
   })
 
   it('drops a non primitive attribute the log transport cannot carry', () => {
-    const decision = decideWideEventLog({ level: 'warn', name: 'x', nested: { a: 1 }, ok: true }, bothLevels)
-    expect(decision).toEqual({ _tag: 'log', level: 'warn', message: 'x', attributes: { ok: true } })
+    const decision = decideWideEventLog({
+      level: 'warn',
+      name: 'x',
+      nested: { a: 1 },
+      ok: true,
+    }, bothLevels)
+    expect(decision).toEqual({
+      _tag: 'log',
+      level: 'warn',
+      message: 'x',
+      attributes: { ok: true },
+    })
   })
 })
 

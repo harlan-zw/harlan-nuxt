@@ -42,7 +42,10 @@ export default defineNuxtModule<ModuleOptions>({
   },
   setup(options, nuxt) {
     const resolver = createResolver(import.meta.url)
-    const serverRuntime = resolveServerVariant({ nitro2: resolver.resolve('./runtime/server/nitro2'), nitro3: resolver.resolve('./runtime/server/nitro3') })!
+    const serverRuntime = resolveServerVariant({
+      nitro2: resolver.resolve('./runtime/server/nitro2'),
+      nitro3: resolver.resolve('./runtime/server/nitro3'),
+    })!
     nuxt.options.alias['#nuxt-use-query/nitro'] = serverRuntime
     ;(nuxt.options.nitro.alias ??= {})['#nuxt-use-query/nitro'] = serverRuntime
     const hooksModule = resolveServerVariant({ nitro2: 'nitropack/types', nitro3: 'nitro/types' })!
@@ -108,11 +111,16 @@ export {}
 
     // Server-only: serializes the per-request `lastFetched` map into the
     // payload so the client seeds exact fetch timestamps.
-    addPlugin({ mode: 'server', src: resolver.resolve('./runtime/plugin.server') })
+    addPlugin({
+      mode: 'server',
+      src: resolver.resolve('./runtime/plugin.server'),
+    })
 
     // Both runtimes: the reducer runs on the server, the reviver on the
     // client, so a `NuxtRpcError` survives the payload with its tag.
-    addPlugin({ src: resolver.resolve('./runtime/plugin-rpc-payload') })
+    addPlugin({
+      src: resolver.resolve('./runtime/plugin-rpc-payload'),
+    })
 
     setupFetchTelemetryModule(
       options.telemetry,

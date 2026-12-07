@@ -65,7 +65,10 @@ export default defineNuxtModule<ModuleOptions>({
     // this hook fires, so deferring costs nothing.
     const fields = new Set<string>()
     const resolver = createResolver(import.meta.url)
-    const serverRuntime = resolveServerVariant({ nitro2: resolver.resolve('./runtime/server/nitro2'), nitro3: resolver.resolve('./runtime/server/nitro3') })!
+    const serverRuntime = resolveServerVariant({
+      nitro2: resolver.resolve('./runtime/server/nitro2'),
+      nitro3: resolver.resolve('./runtime/server/nitro3'),
+    })!
     const hooksModule = resolveServerVariant({ nitro2: 'nitropack/types', nitro3: 'nitro/types' })!
     nuxt.options.alias['#nuxt-wide-events/nitro'] = serverRuntime
     nuxt.hook('modules:done', async () => {
@@ -95,7 +98,10 @@ export default defineNuxtModule<ModuleOptions>({
       const externals = (nitro as { externals?: { inline?: string[] } }).externals ??= {}
       ;(externals.inline ??= []).push(resolver.resolve('./runtime'))
     }
-    const initializer = resolveServerVariant<string | false>({ nitro2: false, nitro3: resolver.resolve('./runtime/server/nitro3-init') })
+    const initializer = resolveServerVariant<string | false>({
+      nitro2: false,
+      nitro3: resolver.resolve('./runtime/server/nitro3-init'),
+    })
     if (initializer)
       (nitro.plugins ??= []).unshift(initializer)
     nitro.alias ||= {}
@@ -117,9 +123,18 @@ export default defineNuxtModule<ModuleOptions>({
           : './runtime/server/production-plugin'))
     }
     addServerImports([
-      { name: 'addWideEventFields', from: resolver.resolve('./runtime/server/index') },
-      { name: 'getActiveWideEventRequestId', from: resolver.resolve('./runtime/server/index') },
-      { name: 'setWideEventLevel', from: resolver.resolve('./runtime/server/index') },
+      {
+        name: 'addWideEventFields',
+        from: resolver.resolve('./runtime/server/index'),
+      },
+      {
+        name: 'getActiveWideEventRequestId',
+        from: resolver.resolve('./runtime/server/index'),
+      },
+      {
+        name: 'setWideEventLevel',
+        from: resolver.resolve('./runtime/server/index'),
+      },
     ])
 
     // One implementation inside Nitro. A deep import of `/standalone` would

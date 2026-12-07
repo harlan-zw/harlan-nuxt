@@ -88,7 +88,9 @@ export function registerQueryServerDeadline(
 function resolveStrictestQueryServerDeadline(deadlines: Array<QueryServerDeadline['deadline']>): number | undefined {
   let strictest: number | undefined
   for (const deadline of deadlines) {
-    const ms = typeof deadline === 'function' ? deadline() : deadline
+    const ms = typeof deadline === 'function'
+      ? deadline()
+      : deadline
     if (Number.isFinite(ms) && (strictest == null || ms < strictest))
       strictest = Math.max(0, ms)
   }
@@ -105,7 +107,10 @@ export async function runWithQuerySsrDeadline<T>(options: {
   if (options.deadline <= 0) {
     const error = createQuerySsrDeadlineError(options.deadline)
     options.onDeferred(error)
-    return { [QUERY_SSR_DEADLINE]: { deadline: options.deadline }, error }
+    return {
+      [QUERY_SSR_DEADLINE]: { deadline: options.deadline },
+      error,
+    }
   }
   const controller = new AbortController()
   const abortFromOwner = () => controller.abort(options.signal.reason)
@@ -128,7 +133,10 @@ export async function runWithQuerySsrDeadline<T>(options: {
   })
 
   try {
-    return await Promise.race([options.run(controller.signal), deadline])
+    return await Promise.race([
+      options.run(controller.signal),
+      deadline,
+    ])
   }
   finally {
     if (timeout != null)

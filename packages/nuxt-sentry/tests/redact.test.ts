@@ -127,8 +127,16 @@ describe('redactValue', () => {
   })
 
   it('removes a secret nested inside an array', () => {
-    expect(redactValue({ calls: [{ url: 'https://x.test?token=abcdefgh' }] }))
-      .toEqual({ calls: [{ url: `https://x.test?token=${REDACTED}` }] })
+    expect(redactValue({
+      calls: [
+        { url: 'https://x.test?token=abcdefgh' },
+      ],
+    }))
+      .toEqual({
+        calls: [
+          { url: `https://x.test?token=${REDACTED}` },
+        ],
+      })
   })
 
   it('reports a cycle instead of looping', () => {
@@ -159,8 +167,14 @@ describe('redactErrorReport', () => {
   it('removes a token from the message, the exception and a breadcrumb', () => {
     const report: ErrorReport = {
       message: `GET https://searchconsole.googleapis.com/v1?access_token=${GOOGLE_ACCESS_TOKEN_SHORT}`,
-      exception: { values: [{ type: 'FetchError', value: `refused with token ${GOOGLE_ACCESS_TOKEN_SHORT}` }] },
-      breadcrumbs: [{ category: 'fetch', message: `https://x.test?key=${GOOGLE_API_KEY_SHORT}` }],
+      exception: {
+        values: [
+          { type: 'FetchError', value: `refused with token ${GOOGLE_ACCESS_TOKEN_SHORT}` },
+        ],
+      },
+      breadcrumbs: [
+        { category: 'fetch', message: `https://x.test?key=${GOOGLE_API_KEY_SHORT}` },
+      ],
     }
     const out = redactErrorReport(report)
     expect(out.message).toBe(`GET https://searchconsole.googleapis.com/v1?access_token=${REDACTED}`)
@@ -170,7 +184,12 @@ describe('redactErrorReport', () => {
 
   it('drops cookies and the caller identity headers, and keeps the user id', () => {
     const out = redactErrorReport({
-      user: { id: 'user_42', email: 'a@b.test', username: 'ab', ip_address: '1.2.3.4' },
+      user: {
+        id: 'user_42',
+        email: 'a@b.test',
+        username: 'ab',
+        ip_address: '1.2.3.4',
+      },
       request: {
         cookies: { 'nuxt-session': 'abc' },
         headers: {
@@ -192,13 +211,17 @@ describe('redactErrorReport', () => {
   })
 
   it('redacts a query string that Sentry stores without its leading question mark', () => {
-    const out = redactErrorReport({ request: { query_string: 'token=abcdef123456&page=2' } })
+    const out = redactErrorReport({
+      request: { query_string: 'token=abcdef123456&page=2' },
+    })
     expect(out.request?.query_string).toBe(`token=${REDACTED}&page=2`)
   })
 
   it('deep redacts the request body rather than dropping it', () => {
     const out = redactErrorReport({
-      request: { data: { siteUrl: 'https://x.test', refreshToken: GOOGLE_REFRESH_TOKEN_SHORT, page: 1 } },
+      request: {
+        data: { siteUrl: 'https://x.test', refreshToken: GOOGLE_REFRESH_TOKEN_SHORT, page: 1 },
+      },
     })
     expect(out.request?.data).toEqual({ siteUrl: 'https://x.test', refreshToken: REDACTED, page: 1 })
   })
@@ -206,23 +229,34 @@ describe('redactErrorReport', () => {
   it('redacts extra, contexts and tags', () => {
     const out = redactErrorReport({
       extra: { authorization: 'Bearer x' },
-      contexts: { upstream: { url: 'https://x.test?secret=abcdef' } },
+      contexts: {
+        upstream: { url: 'https://x.test?secret=abcdef' },
+      },
       tags: { note: GITHUB_TOKEN },
     })
     expect(out.extra).toEqual({ authorization: REDACTED })
-    expect(out.contexts).toEqual({ upstream: { url: `https://x.test?secret=${REDACTED}` } })
+    expect(out.contexts).toEqual({
+      upstream: { url: `https://x.test?secret=${REDACTED}` },
+    })
     expect(out.tags).toEqual({ note: REDACTED })
   })
 
   it('does not mutate the report it was given', () => {
-    const report: ErrorReport = { message: 'key=abcdef123456', request: { cookies: { a: 'b' } } }
+    const report: ErrorReport = {
+      message: 'key=abcdef123456',
+      request: {
+        cookies: { a: 'b' },
+      },
+    }
     redactErrorReport(report)
     expect(report.message).toBe('key=abcdef123456')
     expect(report.request?.cookies).toEqual({ a: 'b' })
   })
 
   it('honours an extra secret key a site declares', () => {
-    const out = redactErrorReport({ extra: { dataForSeoLogin: 'harlan' } }, ['dataForSeoLogin'])
+    const out = redactErrorReport({
+      extra: { dataForSeoLogin: 'harlan' },
+    }, ['dataForSeoLogin'])
     expect(out.extra).toEqual({ dataForSeoLogin: REDACTED })
   })
 })

@@ -25,7 +25,9 @@ export type ProjectWranglerConfig
   }
 
 function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
+  return error instanceof Error
+    ? error.message
+    : String(error)
 }
 
 type Attempt<T>
@@ -34,10 +36,16 @@ type Attempt<T>
 
 function attempt<T>(run: () => T): Attempt<T> {
   try {
-    return { _tag: 'loaded', value: run() }
+    return {
+      _tag: 'loaded',
+      value: run(),
+    }
   }
   catch (error) {
-    return { _tag: 'invalid', reason: errorMessage(error) }
+    return {
+      _tag: 'invalid',
+      reason: errorMessage(error),
+    }
   }
 }
 
@@ -70,7 +78,9 @@ function resolveNitroDeployConfig(cwd: string): string | undefined {
 
 /** Wrangler owns JSONC/TOML parsing, validation, and environment flattening. */
 export function readProjectWranglerConfig(options: ReadProjectWranglerOptions): ProjectWranglerConfig {
-  const redirect = attempt(() => options.config ? undefined : resolveNitroDeployConfig(options.cwd))
+  const redirect = attempt(() => options.config
+    ? undefined
+    : resolveNitroDeployConfig(options.cwd))
   if (redirect._tag === 'invalid') {
     return {
       _tag: 'invalid',

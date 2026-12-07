@@ -76,7 +76,9 @@ export function getActiveWideEventRequestId(event: WideEventLike): string | unde
   if (state === undefined || state === EMITTED)
     return undefined
   const requestId = context[REQUEST_ID_KEY]
-  return typeof requestId === 'string' ? requestId : undefined
+  return typeof requestId === 'string'
+    ? requestId
+    : undefined
 }
 
 export function addWideEventFields(event: WideEventLike, fields: WideEventFields): void
@@ -90,7 +92,9 @@ export function addWideEventFields(event: WideEventLike, fields: WideEventFields
   if (owned && firstFields && Object.getPrototypeOf(fields) !== Object.prototype)
     throw new TypeError('Compiler-owned Wide Event Fields must be a plain object literal.')
 
-  const output = !owned && firstFields ? {} as CollectingWideEvent : undefined
+  const output = !owned && firstFields
+    ? {} as CollectingWideEvent
+    : undefined
   let undefinedFields: string[] | undefined
   for (const field in fields) {
     if (!Object.hasOwn(fields, field))
@@ -198,7 +202,9 @@ function finalizeWideEvent(
 
   if (current === undefined)
     initializeMetadata(context)
-  const state = current === undefined || current === COLLECTING ? {} : current
+  const state = current === undefined || current === COLLECTING
+    ? {}
+    : current
   const record = state as WideEventRecordBase
   record.timestamp = timestamp
   record.level = (context[LEVEL_KEY] as WideEventLevel | undefined) ?? 'info'

@@ -28,7 +28,13 @@ function harness(source: (ctx: SubscriptionContextBase) => any) {
     handleError: err => void errors.push(err),
     setStatus: s => void statuses.push(s),
   })
-  return { controller, statuses, errors, messages, resyncs }
+  return {
+    controller,
+    statuses,
+    errors,
+    messages,
+    resyncs,
+  }
 }
 
 const flush = () => new Promise(r => setTimeout(r, 0))

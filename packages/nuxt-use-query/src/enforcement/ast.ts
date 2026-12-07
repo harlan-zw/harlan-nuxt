@@ -232,7 +232,9 @@ function collectRpcFactoryNames(program: any): Map<string, string> {
           names.set(alias, source)
       }
     }
-    const declaration = node?.type === 'ExportNamedDeclaration' ? node.declaration : node
+    const declaration = node?.type === 'ExportNamedDeclaration'
+      ? node.declaration
+      : node
     if (declaration?.type !== 'VariableDeclaration')
       continue
     for (const declarator of declaration.declarations ?? []) {

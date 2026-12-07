@@ -39,12 +39,16 @@ export function relativeSourcePath(file: string, sourceRoot: string): string {
   const normalizedFile = file.replace(/\\/g, '/')
   const normalizedRoot = sourceRoot.replace(/\\/g, '/').replace(/\/$/, '')
   const prefix = `${normalizedRoot}/`
-  return normalizedFile.startsWith(prefix) ? normalizedFile.slice(prefix.length) : normalizedFile
+  return normalizedFile.startsWith(prefix)
+    ? normalizedFile.slice(prefix.length)
+    : normalizedFile
 }
 
 function hydrationHeading(issue: HydrationIssue): string {
   const label = hydrationMismatchLabel(issue.mismatch.kind)
-  return issue.component ? `${label} in <${issue.component}>` : label
+  return issue.component
+    ? `${label} in <${issue.component}>`
+    : label
 }
 
 /**
@@ -126,7 +130,9 @@ export function formatDiagnosticReport(input: DiagnosticReportInput): string {
     const issues = input.issues.filter((issue): issue is Extract<DiagnosticIssue, { message: string }> => issue.kind === kind)
     if (!issues.length)
       continue
-    lines.push('', `## ${kind === 'error' ? 'Errors' : 'Warnings'}`)
+    lines.push('', `## ${kind === 'error'
+      ? 'Errors'
+      : 'Warnings'}`)
     issues.forEach((issue, index) => lines.push(`### ${index + 1}.`, issue.message, ''))
   }
 

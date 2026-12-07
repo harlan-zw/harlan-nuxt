@@ -53,7 +53,9 @@ function stateClause(state: JobState | undefined): string {
 
 function andClauses(...clauses: Array<string | false | undefined>): string {
   const parts = clauses.filter((c): c is string => !!c)
-  return parts.length ? `WHERE ${parts.join(' AND ')}` : ''
+  return parts.length
+    ? `WHERE ${parts.join(' AND ')}`
+    : ''
 }
 
 export interface BackpressureRow {
@@ -68,7 +70,9 @@ export interface BackpressureRow {
 
 /** One row per queue: live counts split by state plus the oldest timestamps. */
 export function backpressureSql(t: TableNames = defaultTableNames, nowSeconds?: number): string {
-  const now = nowSeconds === undefined ? 'unixepoch()' : String(sqlInt(nowSeconds))
+  const now = nowSeconds === undefined
+    ? 'unixepoch()'
+    : String(sqlInt(nowSeconds))
   return `SELECT queue,
   COUNT(*) AS total,
   SUM(CASE WHEN reserved_at IS NULL AND available_at <= ${now} THEN 1 ELSE 0 END) AS ready,
@@ -171,7 +175,9 @@ export function forgetSql(id: string, t: TableNames = defaultTableNames): string
 }
 
 export function flushSql(queue: string | undefined, t: TableNames = defaultTableNames): string {
-  return `DELETE FROM ${t.failed} ${queue ? `WHERE queue = ${sqlString(queue)}` : ''}`.trimEnd()
+  return `DELETE FROM ${t.failed} ${queue
+    ? `WHERE queue = ${sqlString(queue)}`
+    : ''}`.trimEnd()
 }
 
 /** Delete soft-completed jobs older than `hours` (artisan-style retention prune). */
@@ -234,7 +240,9 @@ export interface BackpressureSummary {
 export function summarizeBackpressure(rows: readonly BackpressureRow[], nowSeconds: number): BackpressureSummary {
   const queues = rows.map<QueueBackpressure>(r => ({
     ...r,
-    lagSeconds: r.oldest_available_at != null && r.ready > 0 ? Math.max(0, nowSeconds - r.oldest_available_at) : 0,
+    lagSeconds: r.oldest_available_at != null && r.ready > 0
+      ? Math.max(0, nowSeconds - r.oldest_available_at)
+      : 0,
   }))
   const totals = queues.reduce(
     (acc, q) => ({
@@ -243,7 +251,12 @@ export function summarizeBackpressure(rows: readonly BackpressureRow[], nowSecon
       reserved: acc.reserved + q.reserved,
       delayed: acc.delayed + q.delayed,
     }),
-    { total: 0, ready: 0, reserved: 0, delayed: 0 },
+    {
+      total: 0,
+      ready: 0,
+      reserved: 0,
+      delayed: 0,
+    },
   )
   const maxLagSeconds = queues.reduce((max, q) => Math.max(max, q.lagSeconds), 0)
   return { queues, totals, maxLagSeconds }

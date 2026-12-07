@@ -73,24 +73,42 @@ export function projectCollectionAssets(name: string, items: PageCollectionItemB
     const bodyAsset = bodyAssetName(item.id)
     index.push({ metadata, bodyAsset })
     navigation.push(createNavigationSource(item))
-    bodyAssets.push({ path: `${name}/body/${bodyAsset}`, data: encodeCollectionAsset(body) })
+    bodyAssets.push({
+      path: `${name}/body/${bodyAsset}`,
+      data: encodeCollectionAsset(body),
+    })
   }
   const search: ContentSearchSection[] = createSearchSections(items)
   return [
-    { path: `${name}/index.json.gz`, data: encodeCollectionAsset(index) },
-    { path: `${name}/navigation.json.gz`, data: encodeCollectionAsset(navigation) },
-    { path: `${name}/search.json.gz`, data: encodeCollectionAsset(search) },
+    {
+      path: `${name}/index.json.gz`,
+      data: encodeCollectionAsset(index),
+    },
+    {
+      path: `${name}/navigation.json.gz`,
+      data: encodeCollectionAsset(navigation),
+    },
+    {
+      path: `${name}/search.json.gz`,
+      data: encodeCollectionAsset(search),
+    },
     ...bodyAssets,
   ]
 }
 
 export function createContentAssetPlan(input: ContentAssetPlanInput): ContentAssetPlan {
   const sitemapCollections = new Set(input.sitemapCollections)
-  const manifest = Object.keys(input.collections).map(name => ({ name, sitemap: sitemapCollections.has(name) }))
+  const manifest = Object.keys(input.collections).map(name => ({
+    name,
+    sitemap: sitemapCollections.has(name),
+  }))
   return {
     manifest,
     assets: [
-      { path: CONTENT_MANIFEST_ASSET, data: encodeCollectionAsset(manifest) },
+      {
+        path: CONTENT_MANIFEST_ASSET,
+        data: encodeCollectionAsset(manifest),
+      },
       ...Object.entries(input.collections).flatMap(([name, items]) => projectCollectionAssets(name, items)),
     ],
   }
@@ -123,7 +141,9 @@ export interface SyncContentAssetsOptions {
 export async function syncContentAssets(options: SyncContentAssetsOptions): Promise<ContentAssetSync> {
   const stampFile = contentAssetStampPath(options.outputDir)
   if (options.reuseUnchanged) {
-    const stamp = await readFile(stampFile, 'utf8').catch(error => error.code === 'ENOENT' ? undefined : Promise.reject(error))
+    const stamp = await readFile(stampFile, 'utf8').catch(error => error.code === 'ENOENT'
+      ? undefined
+      : Promise.reject(error))
     // The stamp sits outside the generated directory, so it survives a wipe of
     // that directory. Check the manifest as well before trusting it.
     if (stamp === options.revision && existsSync(join(options.outputDir, CONTENT_MANIFEST_ASSET)))

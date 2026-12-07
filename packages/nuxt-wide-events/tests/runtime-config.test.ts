@@ -26,8 +26,16 @@ describe('resolveWideEventsRuntimeConfig', () => {
       drain: false,
       exclude: ['/api/_nuxt_icon/**', '/health', '/users/?'],
       sampling: {
-        rates: { debug: 0, error: 5, info: 10, warn: 50 },
-        keep: [{ duration: 1000 }, { status: 500 }],
+        rates: {
+          debug: 0,
+          error: 5,
+          info: 10,
+          warn: 50,
+        },
+        keep: [
+          { duration: 1000 },
+          { status: 500 },
+        ],
       },
     })
 
@@ -42,38 +50,107 @@ describe('resolveWideEventsRuntimeConfig', () => {
       debug: 0,
       error: 5,
       info: 10,
-      keep: [{ duration: 1000 }, { status: 500 }],
+      keep: [
+        { duration: 1000 },
+        { status: 500 },
+      ],
       warn: 50,
     })
   })
 
   it('keeps each condition whole so both parts must match', () => {
     expect(resolveWideEventsRuntimeConfig({
-      sampling: { keep: [{ duration: 1000, status: 500 }] },
-    }).sampling).toEqual({ keep: [{ duration: 1000, status: 500 }] })
+      sampling: {
+        keep: [
+          { duration: 1000, status: 500 },
+        ],
+      },
+    }).sampling).toEqual({
+      keep: [
+        { duration: 1000, status: 500 },
+      ],
+    })
   })
 
   it.each([
-    ['a negative rate', { sampling: { rates: { info: -1 } } }, 'wideEvents.sampling.rates.info'],
-    ['a rate over 100', { sampling: { rates: { error: 101 } } }, 'wideEvents.sampling.rates.error'],
-    ['a non-finite rate', { sampling: { rates: { warn: Infinity } } }, 'wideEvents.sampling.rates.warn'],
-    ['a negative duration', { sampling: { keep: [{ duration: -1 }] } }, 'wideEvents.sampling.keep[0].duration'],
-    ['a decimal status', { sampling: { keep: [{ status: 400.5 }] } }, 'wideEvents.sampling.keep[0].status'],
-    ['an empty condition', { sampling: { keep: [{}] } }, 'wideEvents.sampling.keep[0]'],
+    [
+      'a negative rate',
+      {
+        sampling: {
+          rates: { info: -1 },
+        },
+      },
+      'wideEvents.sampling.rates.info',
+    ],
+    [
+      'a rate over 100',
+      {
+        sampling: {
+          rates: { error: 101 },
+        },
+      },
+      'wideEvents.sampling.rates.error',
+    ],
+    [
+      'a non-finite rate',
+      {
+        sampling: {
+          rates: { warn: Infinity },
+        },
+      },
+      'wideEvents.sampling.rates.warn',
+    ],
+    [
+      'a negative duration',
+      {
+        sampling: {
+          keep: [
+            { duration: -1 },
+          ],
+        },
+      },
+      'wideEvents.sampling.keep[0].duration',
+    ],
+    [
+      'a decimal status',
+      {
+        sampling: {
+          keep: [
+            { status: 400.5 },
+          ],
+        },
+      },
+      'wideEvents.sampling.keep[0].status',
+    ],
+    [
+      'an empty condition',
+      {
+        sampling: {
+          keep: [{}],
+        },
+      },
+      'wideEvents.sampling.keep[0]',
+    ],
   ])('rejects %s', (_label, input, expected) => {
     expect(() => resolveWideEventsRuntimeConfig(input as never)).toThrow(expected)
   })
 
   it('keeps standalone rates for createWideEvent', () => {
     expect(resolveWideEventsRuntimeConfig({
-      sampling: { rates: { debug: 1, error: 2, info: 3, warn: 4 } },
+      sampling: {
+        rates: { debug: 1, error: 2, info: 3, warn: 4 },
+      },
     }).sampling).toEqual({ debug: 1, error: 2, info: 3, warn: 4 })
   })
 
   it('serializes the compiled route pattern for the runtime', () => {
     const config = resolveWideEventsRuntimeConfig({
       exclude: ['/api/_content/**'],
-      sampling: { keep: [{ duration: 1000, status: 500 }] },
+      sampling: {
+        keep: [
+          { duration: 1000, status: 500 },
+        ],
+      },
     })
     // eslint-disable-next-line no-new-func
     const runtime = new Function(serializeWideEventsRuntimeConfig(config).replace('export default', 'return'))() as {
@@ -83,6 +160,8 @@ describe('resolveWideEventsRuntimeConfig', () => {
 
     expect(runtime.exclude.test('/api/_content')).toBe(true)
     expect(runtime.exclude.test('/api/_content/query')).toBe(true)
-    expect(runtime.sampling.keep).toEqual([{ duration: 1000, status: 500 }])
+    expect(runtime.sampling.keep).toEqual([
+      { duration: 1000, status: 500 },
+    ])
   })
 })

@@ -139,7 +139,12 @@ export function applyQueryLifecycle<TQuery extends LifecycleQuery>(
     }, { immediate: true })
   }
 
-  return Object.assign(query, { displayData, isPlaceholderData, isPending, isFetching })
+  return Object.assign(query, {
+    displayData,
+    isPlaceholderData,
+    isPending,
+    isFetching,
+  })
 }
 
 function normalizeRefetchInterval(value: number | false | null | undefined): number {

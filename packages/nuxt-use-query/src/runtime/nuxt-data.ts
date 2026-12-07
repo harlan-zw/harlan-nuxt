@@ -36,7 +36,9 @@ export function readNuxtData<T = unknown>(nuxt: unknown, key: string): T | undef
   if (payload !== undefined && !isQuerySsrDeferredPayload(payload))
     return payload
   const staticData = n.static?.data?.[key] as T | undefined
-  return isQuerySsrDeferredPayload(staticData) ? undefined : staticData
+  return isQuerySsrDeferredPayload(staticData)
+    ? undefined
+    : staticData
 }
 
 /**

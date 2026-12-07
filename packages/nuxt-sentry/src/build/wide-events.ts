@@ -25,13 +25,22 @@ export function resolveWideEventDrain(option: WideEventsOption | undefined): Wid
   if (!option)
     return null
 
-  const levels = option === true ? undefined : option.levels
-  if (levels === undefined)
-    return { levels: [...DEFAULT_WIDE_EVENT_LEVELS] }
+  const levels = option === true
+    ? undefined
+    : option.levels
+  if (levels === undefined) {
+    return {
+      levels: [...DEFAULT_WIDE_EVENT_LEVELS],
+    }
+  }
 
   for (const level of levels) {
     if (!WIDE_EVENT_LEVELS.includes(level))
       throw new TypeError(`nuxtSentry.wideEvents.levels must hold only "warn" or "error", not "${level}"`)
   }
-  return { levels: [...new Set(levels)] }
+  return {
+    levels: [
+      ...new Set(levels),
+    ],
+  }
 }

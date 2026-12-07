@@ -25,8 +25,14 @@ interface DevWorkerEvent {
  * progress. See `dev-worker.ts` for the rationale.
  */
 export default async function devWorkHandler(event: DevWorkerEvent) {
-  if (!import.meta.dev)
-    return { processed: 0, byQueue: {}, remaining: 0, error: 'dev-only' }
+  if (!import.meta.dev) {
+    return {
+      processed: 0,
+      byQueue: {},
+      remaining: 0,
+      error: 'dev-only',
+    }
+  }
 
   const query = getEventQuery(event)
   // This poll is the worker's heartbeat: refresh the lease so the dev queue keeps
@@ -42,8 +48,14 @@ export default async function devWorkHandler(event: DevWorkerEvent) {
 
   const env = resolveEnv(event)
   const d1 = findD1Binding(env, preferredDb)
-  if (!d1)
-    return { processed: 0, byQueue: {}, remaining: 0, error: 'no-d1-binding' }
+  if (!d1) {
+    return {
+      processed: 0,
+      byQueue: {},
+      remaining: 0,
+      error: 'no-d1-binding',
+    }
+  }
 
   const repo = createD1DurableJobRepository(d1.db)
   const queues = (useRuntimeConfig() as CfJobsRuntimeConfig).cfJobs?.queues ?? {}
@@ -63,7 +75,13 @@ export default async function devWorkHandler(event: DevWorkerEvent) {
           await nitroApp.hooks.callHook('cloudflare:queue', {
             batch: {
               queue,
-              messages: messages.map(body => ({ id: body.jobId, body, attempts: 1, ack() {}, retry() {} })),
+              messages: messages.map(body => ({
+                id: body.jobId,
+                body,
+                attempts: 1,
+                ack() {},
+                retry() {},
+              })),
               ackAll() {},
               retryAll() {},
             },
@@ -72,7 +90,9 @@ export default async function devWorkHandler(event: DevWorkerEvent) {
         },
       }, { limit, queue: onlyQueue })
 
-  const base = d1.ambiguous ? { ...result, d1Binding: d1.binding, ambiguousBindings: d1.ambiguous } : result
+  const base = d1.ambiguous
+    ? { ...result, d1Binding: d1.binding, ambiguousBindings: d1.ambiguous }
+    : result
 
   // `?snapshot=1` (the `--watch` dashboard / lane scheduler) asks for the live D1
   // view too. Read-only and best-effort: if the snapshot queries fail (e.g. tables
@@ -83,15 +103,22 @@ export default async function devWorkHandler(event: DevWorkerEvent) {
     return base
   // `since` (the agent stream cursor) widens the cap so a burst between polls is
   // never truncated; otherwise it's the dashboard's small recent window.
-  const sinceSeconds = pickString(query.since) ? clampInt(query.since, 0, 0, Number.MAX_SAFE_INTEGER) : undefined
-  const recentLimit = sinceSeconds !== undefined ? 500 : clampInt(query.recent, 12, 1, 50)
+  const sinceSeconds = pickString(query.since)
+    ? clampInt(query.since, 0, 0, Number.MAX_SAFE_INTEGER)
+    : undefined
+  const recentLimit = sinceSeconds !== undefined
+    ? 500
+    : clampInt(query.recent, 12, 1, 50)
   return await Promise.all([
     snapshotDurableQueues(d1.db),
     recentTerminalJobs(d1.db, { limit: recentLimit, sinceSeconds }),
   ])
     .then(([snapshot, recent]) => ({
       ...base,
-      snapshot: snapshot.map(q => ({ ...q, ...resolveQueueWorkerConfig(queues[q.queue]) })),
+      snapshot: snapshot.map(q => ({
+        ...q,
+        ...resolveQueueWorkerConfig(queues[q.queue]),
+      })),
       recent,
     }))
     .catch(() => base)
@@ -100,12 +127,17 @@ export default async function devWorkHandler(event: DevWorkerEvent) {
 function resolveEnv(event: DevWorkerEvent): Record<string, unknown> {
   const fromEvent = (event.context.cloudflare as { env?: Record<string, unknown> } | undefined)?.env
   const fromGlobal = resolveCloudflareBindings<Record<string, unknown>>()
-  return { ...(fromGlobal ?? {}), ...(fromEvent ?? {}) }
+  return {
+    ...(fromGlobal ?? {}),
+    ...(fromEvent ?? {}),
+  }
 }
 
 function getEventQuery(event: DevWorkerEvent): Record<string, string | string[]> {
   const url = event.node?.req?.url ?? event.req?.url ?? ''
-  const search = url.includes('?') ? url.slice(url.indexOf('?') + 1) : ''
+  const search = url.includes('?')
+    ? url.slice(url.indexOf('?') + 1)
+    : ''
   const query: Record<string, string | string[]> = {}
   for (const [key, value] of new URLSearchParams(search)) {
     const current = query[key]
@@ -120,12 +152,18 @@ function getEventQuery(event: DevWorkerEvent): Record<string, string | string[]>
 }
 
 function pickString(value: unknown): string | undefined {
-  const raw = Array.isArray(value) ? value[0] : value
-  return typeof raw === 'string' && raw.length > 0 ? raw : undefined
+  const raw = Array.isArray(value)
+    ? value[0]
+    : value
+  return typeof raw === 'string' && raw.length > 0
+    ? raw
+    : undefined
 }
 
 function clampInt(value: unknown, fallback: number, min: number, max: number): number {
-  const n = Number(Array.isArray(value) ? value[0] : value)
+  const n = Number(Array.isArray(value)
+    ? value[0]
+    : value)
   if (!Number.isFinite(n))
     return fallback
   return Math.min(max, Math.max(min, Math.floor(n)))

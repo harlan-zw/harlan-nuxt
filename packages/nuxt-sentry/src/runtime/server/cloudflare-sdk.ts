@@ -19,7 +19,10 @@ export function sentryCloudflareNitroPlugin(options: Parameters<typeof wrapReque
       if (requests.has(getIsolationScope()))
         return fetch(req)
       return wrapRequestHandler({
-        options: { defaultIntegrations: getDefaultIntegrations(options), ...options },
+        options: {
+          defaultIntegrations: getDefaultIntegrations(options),
+          ...options,
+        },
         request: req,
         context: req.runtime?.cloudflare?.context,
         captureErrors: false,
@@ -33,7 +36,9 @@ export function sentryCloudflareNitroPlugin(options: Parameters<typeof wrapReque
         ?? (error as { statusCode?: number }).statusCode
       if (status !== undefined && status >= 300 && status < 500)
         return
-      captureException(error, { mechanism: { handled: false, type: 'auto.function.nuxt.nitro' } })
+      captureException(error, {
+        mechanism: { handled: false, type: 'auto.function.nuxt.nitro' },
+      })
     })
   }
 }

@@ -37,13 +37,23 @@ async function main() {
   const loaded = names.map(name => ({
     name,
     rootDir: root,
-    definition: { type: 'page', source: { include: '**/*.md', cwd: join(root, 'content', name) } },
+    definition: {
+      type: 'page',
+      source: {
+        include: '**/*.md',
+        cwd: join(root, 'content', name),
+      },
+    },
   }))
 
   const buildCollections = async () => {
     const marks = {}
     let at = performance.now()
-    const result = await ingestCollections(loaded, { cacheFile, remoteCacheDir: join(root, '.remote'), highlight: HIGHLIGHT })
+    const result = await ingestCollections(loaded, {
+      cacheFile,
+      remoteCacheDir: join(root, '.remote'),
+      highlight: HIGHLIGHT,
+    })
     marks.ingest = performance.now() - at
     if (result._tag === 'Err')
       throw new Error(JSON.stringify(result.error))

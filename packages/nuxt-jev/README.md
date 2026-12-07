@@ -112,7 +112,9 @@ const decision = await decideJev({
   questionVersion: 'v1',
   subject: 'q:nuxtseo',
   state: { query, brandTerms },
-  questions: { brand: noul('Is `query` a search for the site brand?') },
+  questions: {
+    brand: noul('Is `query` a search for the site brand?')
+  },
   siteId: site.id,
 })
 if (decision._tag === 'Answer' && resolveJevSeatMode('brand-query', config) === 'live') {

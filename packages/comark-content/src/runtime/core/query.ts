@@ -22,7 +22,11 @@ export interface CollectionQuery<TItem extends Record<string, unknown>> {
   first: () => Promise<TItem | null>
 }
 
-const fieldValue = (item: Record<string, unknown>, field: string) => field.split('.').reduce<unknown>((value, key) => value && typeof value === 'object' ? (value as Record<string, unknown>)[key] : undefined, item)
+function fieldValue(item: Record<string, unknown>, field: string) {
+  return field.split('.').reduce<unknown>((value, key) => value && typeof value === 'object'
+    ? (value as Record<string, unknown>)[key]
+    : undefined, item)
+}
 
 const likePattern = (value: unknown) => new RegExp(`^${String(value).replaceAll(/[|\\{}()[\]^$+?.]/g, '\\$&').replaceAll('%', '.*').replaceAll('_', '.')}$`, 'i')
 
@@ -60,12 +64,19 @@ export function executeQueryPlan<TItem extends Record<string, unknown>>(items: T
       : result.filter(item => matches(item, filter))
   }
   const orders = plan.operations.filter((operation): operation is Extract<QueryOperation, { _tag: 'Order' }> => operation._tag === 'Order')
-  const effectiveOrders = orders.length ? orders : [{ _tag: 'Order' as const, field: 'stem', direction: 'ASC' as const }]
+  const effectiveOrders = orders.length
+    ? orders
+    : [
+        { _tag: 'Order' as const, field: 'stem', direction: 'ASC' as const },
+      ]
   result.sort((left, right) => {
     for (const order of effectiveOrders) {
       const compared = compare(fieldValue(left, order.field), fieldValue(right, order.field))
-      if (compared)
-        return order.direction === 'DESC' ? -compared : compared
+      if (compared) {
+        return order.direction === 'DESC'
+          ? -compared
+          : compared
+      }
     }
     return 0
   })
@@ -74,7 +85,10 @@ export function executeQueryPlan<TItem extends Record<string, unknown>>(items: T
     result = result.slice(0, limit.value)
   const select = plan.operations.findLast((operation): operation is Extract<QueryOperation, { _tag: 'Select' }> => operation._tag === 'Select')
   if (select) {
-    result = result.map(item => Object.fromEntries(select.fields.map(field => [field, fieldValue(item, field)])) as TItem)
+    result = result.map(item => Object.fromEntries(select.fields.map(field => [
+      field,
+      fieldValue(item, field),
+    ])) as TItem)
   }
   return result
 }
@@ -87,7 +101,12 @@ export function createQueryBuilder<TItem extends Record<string, unknown>>(execut
       return builder
     },
     where(field, operator, value) {
-      operations.push({ _tag: 'Where', field, operator, value })
+      operations.push({
+        _tag: 'Where',
+        field,
+        operator,
+        value,
+      })
       return builder
     },
     order(field, direction = 'ASC') {
@@ -102,8 +121,15 @@ export function createQueryBuilder<TItem extends Record<string, unknown>>(execut
       operations.push({ _tag: 'Select', fields })
       return builder
     },
-    all: () => execute({ operations: [...operations] }),
-    first: async () => (await execute({ operations: [...operations, { _tag: 'Limit', value: 1 }] }))[0] ?? null,
+    all: () => execute({
+      operations: [...operations],
+    }),
+    first: async () => (await execute({
+      operations: [
+        ...operations,
+        { _tag: 'Limit', value: 1 },
+      ],
+    }))[0] ?? null,
   }
   return builder
 }
@@ -119,10 +145,15 @@ export async function executeIndexedQueryPlan<TItem extends PageCollectionItemBa
   if (plan.operations.some(usesBodyForPlanning))
     throw new TypeError('<request>:1:1 Markdown body fields cannot filter or order a collection query.')
   const select = plan.operations.findLast((operation): operation is Extract<QueryOperation, { _tag: 'Select' }> => operation._tag === 'Select')
-  const metadataPlan = { operations: plan.operations.filter(operation => operation._tag !== 'Select') }
+  const metadataPlan = {
+    operations: plan.operations.filter(operation => operation._tag !== 'Select'),
+  }
   const metadata = executeQueryPlan(index.map(item => item.metadata), metadataPlan)
   if (select && !select.fields.some(field => field === 'body' || field.startsWith('body.'))) {
-    return metadata.map(item => Object.fromEntries(select.fields.map(field => [field, fieldValue(item, field)])) as TItem)
+    return metadata.map(item => Object.fromEntries(select.fields.map(field => [
+      field,
+      fieldValue(item, field),
+    ])) as TItem)
   }
   const bodyAssets = new Map(index.map(item => [item.metadata.id, item.bodyAsset]))
   const hydrated: TItem[] = []
@@ -133,7 +164,10 @@ export async function executeIndexedQueryPlan<TItem extends PageCollectionItemBa
     hydrated.push({ ...item, body: await loadBody(bodyAsset) } as TItem)
   }
   return select
-    ? hydrated.map(item => Object.fromEntries(select.fields.map(field => [field, fieldValue(item, field)])) as TItem)
+    ? hydrated.map(item => Object.fromEntries(select.fields.map(field => [
+        field,
+        fieldValue(item, field),
+      ])) as TItem)
     : hydrated
 }
 

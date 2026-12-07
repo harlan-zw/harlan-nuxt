@@ -544,9 +544,16 @@ export default defineNuxtConfig({
     cloudflare: {
       wrangler: {
         durable_objects: {
-          bindings: [{ name: '$DurableObject', class_name: '$DurableObject' }],
+          bindings: [
+            { name: '$DurableObject', class_name: '$DurableObject' }
+          ],
         },
-        migrations: [{ tag: 'v1', new_classes: ['$DurableObject'] }],
+        migrations: [
+          {
+            tag: 'v1',
+            new_classes: ['$DurableObject']
+          }
+        ],
       },
     },
   },

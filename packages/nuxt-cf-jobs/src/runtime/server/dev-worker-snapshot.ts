@@ -37,7 +37,9 @@ export interface DurableJobOutcome {
 }
 
 function num(value: unknown): number {
-  return typeof value === 'number' ? value : Number(value ?? 0)
+  return typeof value === 'number'
+    ? value
+    : Number(value ?? 0)
 }
 
 async function all<T>(statement: D1PreparedStatementLike<T>): Promise<T[]> {
@@ -77,14 +79,31 @@ export async function snapshotDurableQueues(
       ])
 
   const byQueue = new Map<string, DurableQueueSnapshot>()
-  for (const r of active)
-    byQueue.set(r.queue, { queue: r.queue, ready: num(r.ready), reserved: num(r.reserved), delayed: num(r.delayed), completed: num(r.completed), failed: 0 })
+  for (const r of active) {
+    byQueue.set(r.queue, {
+      queue: r.queue,
+      ready: num(r.ready),
+      reserved: num(r.reserved),
+      delayed: num(r.delayed),
+      completed: num(r.completed),
+      failed: 0,
+    })
+  }
   for (const r of failed) {
-    const existing = byQueue.get(r.queue) ?? { queue: r.queue, ready: 0, reserved: 0, delayed: 0, completed: 0, failed: 0 }
+    const existing = byQueue.get(r.queue) ?? {
+      queue: r.queue,
+      ready: 0,
+      reserved: 0,
+      delayed: 0,
+      completed: 0,
+      failed: 0,
+    }
     existing.failed = num(r.failed)
     byQueue.set(r.queue, existing)
   }
-  return [...byQueue.values()].sort((a, b) => a.queue.localeCompare(b.queue))
+  return [
+    ...byQueue.values(),
+  ].sort((a, b) => a.queue.localeCompare(b.queue))
 }
 
 export interface RecentTerminalJobsQuery {

@@ -86,7 +86,9 @@ export function createCfJobsApp<const Jobs extends readonly AnyJobDefinition[]>(
     ?? (event => useJobRuntimeConfig(event) as unknown as CfJobsRuntimeConfig)
 
   const materialized = (defaultQueue
-    ? jobs.map(j => (j.queue ? j : { ...j, queue: defaultQueue }))
+    ? jobs.map(j => (j.queue
+        ? j
+        : { ...j, queue: defaultQueue }))
     : jobs.slice()) as unknown as Jobs
 
   // Eager: invalid `defineJob` shapes surface at boot rather than on first message.
@@ -109,7 +111,9 @@ export function createCfJobsApp<const Jobs extends readonly AnyJobDefinition[]>(
   function readRuntimeConfig(source?: unknown): CfJobsRuntimeConfig {
     const isH3Event = !!source && typeof source === 'object' && 'context' in source
       && !!(source as { context?: { nitro?: unknown } }).context?.nitro
-    return isH3Event ? useRuntimeConfig(source as never) : useRuntimeConfig()
+    return isH3Event
+      ? useRuntimeConfig(source as never)
+      : useRuntimeConfig()
   }
 
   function getQueue<const Job extends Jobs[number]>(job: Job): ReturnType<typeof createJobQueue<Job>>
@@ -124,7 +128,13 @@ export function createCfJobsApp<const Jobs extends readonly AnyJobDefinition[]>(
     const resolvedSource: QueueSource | undefined = source
       ?? (() => {
         const env = resolveCloudflareBindings<Record<string, unknown>>()
-        return env ? { context: { cloudflare: { env } } } : undefined
+        return env
+          ? {
+              context: {
+                cloudflare: { env },
+              },
+            }
+          : undefined
       })()
     const runtimeConfig = readRuntimeConfig(resolvedSource)
     return createJobQueue(resolvedSource, runtimeConfig.cfJobs.queues, job, {
@@ -172,8 +182,12 @@ export function createCfJobsApp<const Jobs extends readonly AnyJobDefinition[]>(
       return
     warnedUnavailableQueueSends.add(key)
 
-    const count = input.count === 1 ? '1 message' : `${input.count} messages`
-    const binding = input.binding ? ` binding "${input.binding}"` : ''
+    const count = input.count === 1
+      ? '1 message'
+      : `${input.count} messages`
+    const binding = input.binding
+      ? ` binding "${input.binding}"`
+      : ''
     console.warn(`[nuxt-cf-jobs] job "${input.job.name}" could not enqueue ${count} on queue "${input.queue}"${binding}: ${formatQueueUnavailableReason(input)}`)
   }
 
@@ -302,7 +316,9 @@ function formatQueueUnavailableReason(input: QueueBindingUnavailableInput): stri
     case 'missing-env':
       return 'no Cloudflare env was available; pass an H3 event/env source or run with the dev queue plugin.'
     case 'missing-env-binding':
-      return `env is missing${input.binding ? ` "${input.binding}"` : ' the configured queue binding'}.`
+      return `env is missing${input.binding
+        ? ` "${input.binding}"`
+        : ' the configured queue binding'}.`
     case 'invalid-binding':
       return `env binding "${input.binding}" is not a Cloudflare Queue binding (missing send()).`
   }

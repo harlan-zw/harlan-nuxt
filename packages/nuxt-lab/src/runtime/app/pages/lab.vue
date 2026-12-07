@@ -14,7 +14,9 @@ const slug = computed(() => String(route.params.slug ?? ''))
 const experiment = computed(() => findExperiment(slug.value))
 
 useHead(() => ({
-  title: experiment.value ? `${experiment.value.title} · Lab` : 'Lab',
+  title: experiment.value
+    ? `${experiment.value.title} · Lab`
+    : 'Lab',
 }))
 
 type ViewportKey = 'full' | 'desktop' | 'tablet' | 'mobile'
@@ -27,7 +29,9 @@ const VIEWPORTS: Record<ViewportKey, { label: string, width?: number }> = {
   mobile: { label: '390', width: 390 },
 }
 
-const queryVariantSlug = computed(() => (typeof route.query.v === 'string' ? route.query.v : undefined))
+const queryVariantSlug = computed(() => (typeof route.query.v === 'string'
+  ? route.query.v
+  : undefined))
 
 const isSoloView = computed(() => {
   if (!experiment.value)
@@ -43,7 +47,9 @@ const peekingBaseline = ref(false)
 const controlsOpen = ref(false)
 const changesOpen = ref(false)
 const showNotes = ref(false)
-const spotlightMode = ref<SpotlightMode>(route.query.highlight === '1' ? 'all' : 'off')
+const spotlightMode = ref<SpotlightMode>(route.query.highlight === '1'
+  ? 'all'
+  : 'off')
 const discoveredChanges = ref<Array<{ index: number, label: string, el: HTMLElement }>>([])
 const activeChangeIndex = ref<number | null>(null)
 
@@ -96,20 +102,27 @@ const groupedVariants = computed<VariantGroup[]>(() => {
     return []
 
   const hasGroups = exp.variants.some(v => v.meta.value?.group || v.piece !== null)
-  if (!hasGroups)
-    return [{ key: 'default', variants: exp.variants }]
+  if (!hasGroups) {
+    return [
+      { key: 'default', variants: exp.variants },
+    ]
+  }
 
   const groups = new Map<string, LabVariantItem[]>()
   for (const variant of exp.variants) {
     const key = variant.isBaseline
       ? 'Baseline'
-      : (variant.meta.value?.group ?? (variant.piece !== null ? `Piece ${String(variant.piece).padStart(2, '0')}` : 'Variants'))
+      : (variant.meta.value?.group ?? (variant.piece !== null
+          ? `Piece ${String(variant.piece).padStart(2, '0')}`
+          : 'Variants'))
     const list = groups.get(key) ?? []
     list.push(variant)
     groups.set(key, list)
   }
 
-  return [...groups.entries()].map(([label, variants]) => ({ key: label, label, variants }))
+  return [
+    ...groups.entries(),
+  ].map(([label, variants]) => ({ key: label, label, variants }))
 })
 
 function variantLink(variantSlug?: string) {
@@ -188,7 +201,9 @@ function leaveSpotlightItem() {
 
 function toggleSpotlightAll() {
   clearSpotlightTarget()
-  spotlightMode.value = spotlightMode.value === 'all' ? 'off' : 'all'
+  spotlightMode.value = spotlightMode.value === 'all'
+    ? 'off'
+    : 'all'
 }
 
 function variantTitle(variant: LabVariantItem): string {
@@ -201,7 +216,9 @@ function variantId(variant: LabVariantItem): string {
 
 function variantLabel(variant: LabVariantItem): string {
   const id = variantId(variant)
-  return variant.isBaseline && id.toLowerCase() === 'today' ? 'Today' : id
+  return variant.isBaseline && id.toLowerCase() === 'today'
+    ? 'Today'
+    : id
 }
 
 function variantRecommended(variant: LabVariantItem): boolean {
@@ -225,10 +242,15 @@ const soloUrl = computed(() => {
     params.set('highlight', '1')
   if (activeState.value && activeState.value !== 'default')
     params.set('state', activeState.value)
-  for (const [key, value] of Object.entries(controls.value))
-    params.set(`c.${key}`, typeof value === 'boolean' ? (value ? '1' : '0') : value)
+  for (const [key, value] of Object.entries(controls.value)) {
+    params.set(`c.${key}`, typeof value === 'boolean'
+      ? (value ? '1' : '0')
+      : value)
+  }
   const qs = params.toString()
-  return `${routePrefix}/${experiment.value.slug}/${renderedSoloVariant.value.slug}${qs ? `?${qs}` : ''}`
+  return `${routePrefix}/${experiment.value.slug}/${renderedSoloVariant.value.slug}${qs
+    ? `?${qs}`
+    : ''}`
 })
 
 function isEditableTarget(target: EventTarget | null): boolean {
@@ -254,7 +276,9 @@ function onKeyDown(event: KeyboardEvent) {
     const idx = exp.variants.findIndex(v => v.slug === activeVariant.value?.slug)
     if (exp.variants.length === 0)
       return
-    const delta = event.key === ']' ? 1 : -1
+    const delta = event.key === ']'
+      ? 1
+      : -1
     const next = exp.variants[(idx + delta + exp.variants.length) % exp.variants.length]
     if (next)
       router.replace(variantLink(next.slug))

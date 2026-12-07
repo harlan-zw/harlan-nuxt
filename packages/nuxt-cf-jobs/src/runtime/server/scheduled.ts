@@ -34,5 +34,8 @@ export function defineScheduledTask<RT = unknown>(def: ScheduledTaskDefinition<R
   // its own `defineTask` wrapper around it.
   if (typeof def.run !== 'function')
     throw new TypeError('Scheduled task must implement a `run` method!')
-  return { meta: { name: def.name, description: def.description }, run: def.run } as Task<RT>
+  return {
+    meta: { name: def.name, description: def.description },
+    run: def.run,
+  } as Task<RT>
 }

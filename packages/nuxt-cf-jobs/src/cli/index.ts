@@ -60,13 +60,20 @@ function nowSeconds(): number {
 }
 
 function context(args: SharedArgs) {
-  const target = resolveD1Target({ cwd: args.cwd, configPath: args.config, binding: args.db, remote: args.remote })
+  const target = resolveD1Target({
+    cwd: args.cwd,
+    configPath: args.config,
+    binding: args.db,
+    remote: args.remote,
+  })
   const tables = { jobs: args['jobs-table']!, failed: args['failed-table']!, batches: defaultTableNames.batches }
   return { target, tables }
 }
 
 function out(json: boolean, data: unknown, render: () => string): void {
-  process.stdout.write(json ? `${JSON.stringify(data, null, 2)}\n` : `${render()}\n`)
+  process.stdout.write(json
+    ? `${JSON.stringify(data, null, 2)}\n`
+    : `${render()}\n`)
 }
 
 async function confirm(message: string, skip: boolean): Promise<boolean> {
@@ -103,26 +110,47 @@ async function runStatus(args: SharedArgs): Promise<void> {
   const failedTotal = failed.reduce((n, r) => n + Number(r.total), 0)
   const staleTotal = Number(stale[0]?.total ?? 0)
 
-  out(args.json, { ...summary, failed, failedTotal, staleReserved: staleTotal, scope: target.remote ? 'remote' : 'local' }, () => {
+  out(args.json, {
+    ...summary,
+    failed,
+    failedTotal,
+    staleReserved: staleTotal,
+    scope: target.remote ? 'remote' : 'local',
+  }, () => {
     if (summary.queues.length === 0)
       return color.dim(`No active jobs in ${target.binding} (${target.remote ? 'remote' : 'local'}).`)
     const body = table(
-      ['QUEUE', 'TOTAL', 'READY', 'RESERVED', 'DELAYED', 'LAG'],
+      [
+        'QUEUE',
+        'TOTAL',
+        'READY',
+        'RESERVED',
+        'DELAYED',
+        'LAG',
+      ],
       summary.queues.map(q => [
         q.queue,
         q.total,
-        q.ready > 0 ? color.yellow(q.ready) : '0',
+        q.ready > 0
+          ? color.yellow(q.ready)
+          : '0',
         q.reserved,
         q.delayed,
-        q.lagSeconds > 0 ? color.yellow(humanizeSeconds(q.lagSeconds)) : '—',
+        q.lagSeconds > 0
+          ? color.yellow(humanizeSeconds(q.lagSeconds))
+          : '—',
       ]),
       [false, true, true, true, true, true],
     )
     const lines = [
-      color.bold(`D1: ${target.binding} (${target.remote ? color.magenta('remote') : color.cyan('local')})`),
+      color.bold(`D1: ${target.binding} (${target.remote
+        ? color.magenta('remote')
+        : color.cyan('local')})`),
       body,
       '',
-      `${color.bold('Totals')}  ready ${summary.totals.ready}  reserved ${summary.totals.reserved}  delayed ${summary.totals.delayed}  failed ${failedTotal > 0 ? color.red(failedTotal) : 0}`,
+      `${color.bold('Totals')}  ready ${summary.totals.ready}  reserved ${summary.totals.reserved}  delayed ${summary.totals.delayed}  failed ${failedTotal > 0
+        ? color.red(failedTotal)
+        : 0}`,
     ]
     if (summary.maxLagSeconds > 0)
       lines.push(color.yellow(`Worst ready-lag: ${humanizeSeconds(summary.maxLagSeconds)} — jobs are waiting longer than expected.`))
@@ -135,8 +163,14 @@ async function runStatus(args: SharedArgs): Promise<void> {
 function parseState(value: string | undefined): JobState | undefined {
   if (value == null)
     return undefined
-  if (['ready', 'reserved', 'delayed', 'completed'].includes(value))
+  if ([
+    'ready',
+    'reserved',
+    'delayed',
+    'completed',
+  ].includes(value)) {
     return value as JobState
+  }
   throw new Error(`Invalid --state "${value}". Use ready | reserved | delayed | completed.`)
 }
 
@@ -162,17 +196,37 @@ const jobs = defineCommand({
       if (rows.length === 0)
         return color.dim('No matching jobs.')
       return table(
-        ['ID', 'QUEUE', 'TYPE', 'ATT', 'STATE', 'AVAILABLE', 'SITE'],
+        [
+          'ID',
+          'QUEUE',
+          'TYPE',
+          'ATT',
+          'STATE',
+          'AVAILABLE',
+          'SITE',
+        ],
         rows.map(r => [
           truncate(r.id, 12),
           truncate(r.queue, 16),
           truncate(r.job_type, 22),
           `${r.attempts}/${r.max_attempts}`,
-          r.reserved_at ? color.cyan('reserved') : Number(r.available_at) > now ? 'delayed' : color.yellow('ready'),
+          r.reserved_at
+            ? color.cyan('reserved')
+            : Number(r.available_at) > now
+              ? 'delayed'
+              : color.yellow('ready'),
           relativeTime(Number(r.available_at), now),
           truncate(r.site_id ?? '', 14),
         ]),
-        [false, false, false, true, false, false, false],
+        [
+          false,
+          false,
+          false,
+          true,
+          false,
+          false,
+          false,
+        ],
       )
     })
   },
@@ -198,7 +252,14 @@ const failed = defineCommand({
       if (rows.length === 0)
         return color.dim('No failed jobs. 🎉')
       return table(
-        ['ID', 'QUEUE', 'TYPE', 'ATT', 'FAILED', 'EXCEPTION'],
+        [
+          'ID',
+          'QUEUE',
+          'TYPE',
+          'ATT',
+          'FAILED',
+          'EXCEPTION',
+        ],
         rows.map(r => [
           truncate(r.id, 12),
           truncate(r.queue, 16),
@@ -207,7 +268,14 @@ const failed = defineCommand({
           relativeTime(Number(r.failed_at), now),
           color.red(truncate(String(r.exception ?? '').split('\n')[0], 40)),
         ]),
-        [false, false, false, true, false, false],
+        [
+          false,
+          false,
+          false,
+          true,
+          false,
+          false,
+        ],
       )
     })
   },
@@ -220,13 +288,22 @@ const retry = defineCommand({
     id: { type: 'positional', description: 'Failed job id', required: false },
     queue: { type: 'string', description: 'Re-queue all failures in this queue' },
     all: { type: 'boolean', description: 'Re-queue every failed job', default: false },
-    yes: { type: 'boolean', alias: 'y', description: 'Skip confirmation', default: false },
+    yes: {
+      type: 'boolean',
+      alias: 'y',
+      description: 'Skip confirmation',
+      default: false,
+    },
   },
   async run({ args }) {
     const { target, tables } = context(args as SharedArgs)
     if (!args.id && !args.queue && !args.all)
       throw new Error('Pass a job id, --queue <name>, or --all.')
-    const scope = args.id ? `job ${args.id}` : args.queue ? `all failures in "${args.queue}"` : 'ALL failed jobs'
+    const scope = args.id
+      ? `job ${args.id}`
+      : args.queue
+        ? `all failures in "${args.queue}"`
+        : 'ALL failed jobs'
     if (!(await confirm(`Re-queue ${scope}?`, args.yes)))
       return
     await execD1(target, retrySql({ id: args.id, queue: args.queue, all: args.all }, tables))
@@ -239,7 +316,12 @@ const forget = defineCommand({
   args: {
     ...sharedArgs,
     id: { type: 'positional', description: 'Failed job id', required: true },
-    yes: { type: 'boolean', alias: 'y', description: 'Skip confirmation', default: false },
+    yes: {
+      type: 'boolean',
+      alias: 'y',
+      description: 'Skip confirmation',
+      default: false,
+    },
   },
   async run({ args }) {
     const { target, tables } = context(args as SharedArgs)
@@ -255,11 +337,18 @@ const flush = defineCommand({
   args: {
     ...sharedArgs,
     queue: { type: 'string', description: 'Only flush failures in this queue' },
-    yes: { type: 'boolean', alias: 'y', description: 'Skip confirmation', default: false },
+    yes: {
+      type: 'boolean',
+      alias: 'y',
+      description: 'Skip confirmation',
+      default: false,
+    },
   },
   async run({ args }) {
     const { target, tables } = context(args as SharedArgs)
-    const scope = args.queue ? `failures in "${args.queue}"` : 'ALL failed jobs'
+    const scope = args.queue
+      ? `failures in "${args.queue}"`
+      : 'ALL failed jobs'
     if (!(await confirm(`Flush ${scope}?`, args.yes)))
       return
     await execD1(target, flushSql(args.queue, tables))
@@ -273,12 +362,22 @@ const clear = defineCommand({
     ...sharedArgs,
     queue: { type: 'string', description: 'Only clear this queue' },
     state: { type: 'string', description: 'Only clear ready | reserved | delayed jobs' },
-    yes: { type: 'boolean', alias: 'y', description: 'Skip confirmation', default: false },
+    yes: {
+      type: 'boolean',
+      alias: 'y',
+      description: 'Skip confirmation',
+      default: false,
+    },
   },
   async run({ args }) {
     const { target, tables } = context(args as SharedArgs)
     const state = parseState(args.state)
-    const scope = [args.state, args.queue ? `"${args.queue}"` : 'all queues'].filter(Boolean).join(' jobs in ')
+    const scope = [
+      args.state,
+      args.queue
+        ? `"${args.queue}"`
+        : 'all queues',
+    ].filter(Boolean).join(' jobs in ')
     if (!(await confirm(`Clear ${scope} (${target.remote ? 'remote' : 'local'})?`, args.yes)))
       return
     await execD1(target, clearSql({ queue: args.queue, state }, tables))
@@ -293,7 +392,12 @@ const prune = defineCommand({
     'completed-hours': { type: 'string', description: 'Completed-jobs retention in hours', default: '24' },
     'failed-hours': { type: 'string', description: 'Failed-jobs retention in hours', default: '168' },
     'batches-hours': { type: 'string', description: 'Finished-batches retention in hours', default: '72' },
-    'yes': { type: 'boolean', alias: 'y', description: 'Skip confirmation', default: false },
+    'yes': {
+      type: 'boolean',
+      alias: 'y',
+      description: 'Skip confirmation',
+      default: false,
+    },
   },
   async run({ args }) {
     const { target, tables } = context(args as SharedArgs)
@@ -319,7 +423,12 @@ const migrate = defineCommand({
   meta: { name: 'migrate', description: 'Create the job tables/indexes in D1' },
   args: {
     ...sharedArgs,
-    yes: { type: 'boolean', alias: 'y', description: 'Skip confirmation', default: false },
+    yes: {
+      type: 'boolean',
+      alias: 'y',
+      description: 'Skip confirmation',
+      default: false,
+    },
   },
   async run({ args }) {
     const { target } = context(args as SharedArgs)
@@ -361,7 +470,9 @@ const schedule = defineCommand({
         data.map(d => [
           d.name,
           color.cyan(d.cron),
-          d.nextRun ? `${d.nextRun.replace('.000Z', 'Z')} ${color.dim(`(${relativeTime(Math.floor(Date.parse(d.nextRun) / 1000), now)})`)}` : color.red('unparseable'),
+          d.nextRun
+            ? `${d.nextRun.replace('.000Z', 'Z')} ${color.dim(`(${relativeTime(Math.floor(Date.parse(d.nextRun) / 1000), now)})`)}`
+            : color.red('unparseable'),
         ]),
       )
     })
@@ -379,7 +490,12 @@ const tasks = defineCommand({
         return color.dim(`No tasks under ${args['tasks-dir']}.`)
       return table(
         ['TASK', 'CRONS'],
-        discovered.map(t => [t.name, t.crons.length ? color.cyan(t.crons.join(', ')) : color.dim('on-demand')]),
+        discovered.map(t => [
+          t.name,
+          t.crons.length
+            ? color.cyan(t.crons.join(', '))
+            : color.dim('on-demand'),
+        ]),
       )
     })
   },
@@ -427,7 +543,9 @@ export interface WorkerDashboardState {
 function formatRate(rate: number): string {
   if (rate >= 10)
     return String(Math.round(rate))
-  return Number.isInteger(rate) ? String(rate) : rate.toFixed(1)
+  return Number.isInteger(rate)
+    ? String(rate)
+    : rate.toFixed(1)
 }
 
 /** Compact job duration: 142ms, 1.2s, 45s. */
@@ -436,7 +554,9 @@ export function formatMs(ms: number | null): string {
     return '—'
   if (ms < 1000)
     return `${Math.round(ms)}ms`
-  return `${(ms / 1000).toFixed(ms < 10_000 ? 1 : 0)}s`
+  return `${(ms / 1000).toFixed(ms < 10_000
+    ? 1
+    : 0)}s`
 }
 
 /**
@@ -455,7 +575,9 @@ export function renderWorkerDashboard(s: WorkerDashboardState): string {
     s.host,
     `up ${humanizeSeconds(s.uptimeSeconds)}`,
     `${s.sessionProcessed} done`,
-    failedTotal > 0 ? color.red(`${failedTotal} failed`) : '0 failed',
+    failedTotal > 0
+      ? color.red(`${failedTotal} failed`)
+      : '0 failed',
     `~${formatRate(s.ratePerSec)}/s`,
   ].join(` ${color.dim('·')} `))
   lines.push('')
@@ -465,16 +587,28 @@ export function renderWorkerDashboard(s: WorkerDashboardState): string {
   }
   else {
     lines.push(table(
-      ['QUEUE', 'READY', 'LANES', 'DONE', 'FAIL'],
+      [
+        'QUEUE',
+        'READY',
+        'LANES',
+        'DONE',
+        'FAIL',
+      ],
       s.snapshot.map((q) => {
         const lanes = s.inflight[q.queue] ?? 0
         const budget = q.maxConcurrency ?? 1
         return [
           q.queue,
-          q.ready > 0 ? color.yellow(q.ready) : '0',
-          lanes > 0 ? color.cyan(`${lanes}/${budget}`) : color.dim(`0/${budget}`),
+          q.ready > 0
+            ? color.yellow(q.ready)
+            : '0',
+          lanes > 0
+            ? color.cyan(`${lanes}/${budget}`)
+            : color.dim(`0/${budget}`),
           q.completed,
-          q.failed > 0 ? color.red(q.failed) : '0',
+          q.failed > 0
+            ? color.red(q.failed)
+            : '0',
         ]
       }),
       [false, true, true, true, true],
@@ -488,9 +622,17 @@ export function renderWorkerDashboard(s: WorkerDashboardState): string {
   }
   else {
     lines.push(table(
-      ['', 'JOB', 'QUEUE', 'AGO', 'TOOK / ERROR'],
+      [
+        '',
+        'JOB',
+        'QUEUE',
+        'AGO',
+        'TOOK / ERROR',
+      ],
       s.recent.map(j => [
-        j.outcome === 'completed' ? color.green('✓') : color.red('✗'),
+        j.outcome === 'completed'
+          ? color.green('✓')
+          : color.red('✗'),
         truncate(j.type, 24),
         truncate(j.queue, 14),
         relativeTime(j.at, s.nowSeconds),
@@ -559,8 +701,22 @@ export function selectNewTerminalJobs(recent: RecentJob[], seen: ReadonlySet<str
 export function formatWatchEvent(job: RecentJob): string {
   const ts = new Date(job.at * 1000).toISOString()
   return job.outcome === 'completed'
-    ? JSON.stringify({ ts, event: 'completed', id: job.id, queue: job.queue, type: job.type, durationMs: job.durationMs })
-    : JSON.stringify({ ts, event: 'failed', id: job.id, queue: job.queue, type: job.type, error: job.error })
+    ? JSON.stringify({
+        ts,
+        event: 'completed',
+        id: job.id,
+        queue: job.queue,
+        type: job.type,
+        durationMs: job.durationMs,
+      })
+    : JSON.stringify({
+        ts,
+        event: 'failed',
+        id: job.id,
+        queue: job.queue,
+        type: job.type,
+        error: job.error,
+      })
 }
 
 const TRAILING_SLASH_RE = /\/+$/
@@ -596,7 +752,9 @@ async function fetchTick(url: string, opts: { signal?: AbortSignal, timeoutMs?: 
     controller.abort()
   else
     signal?.addEventListener('abort', onAbort, { once: true })
-  const timer = timeoutMs > 0 ? setTimeout(() => controller.abort(), timeoutMs) : undefined
+  const timer = timeoutMs > 0
+    ? setTimeout(() => controller.abort(), timeoutMs)
+    : undefined
   timer?.unref?.()
   return await fetch(url, { method: 'POST', signal: controller.signal })
     .then(r => r.json() as Promise<WorkTickResult>)
@@ -676,17 +834,27 @@ function openLocalD1(path: string): { db: D1DatabaseLike, close: () => void } {
     bind: (...values: unknown[]) => statement<T>(query, values),
     run: async () => {
       const r = sqlite.prepare(query).run(...(bound as never[]))
-      return { success: true, meta: { changes: Number(r.changes) } }
+      return {
+        success: true,
+        meta: {
+          changes: Number(r.changes),
+        },
+      }
     },
     first: async <R = T>() => (sqlite.prepare(query).get(...(bound as never[])) as R | undefined) ?? null,
-    all: async <R = T>() => ({ results: sqlite.prepare(query).all(...(bound as never[])) as R[] }),
+    all: async <R = T>() => ({
+      results: sqlite.prepare(query).all(...(bound as never[])) as R[],
+    }),
   })
 
   const db: D1DatabaseLike = {
     exec: async (query: string) => sqlite.exec(query),
     prepare: <T>(query: string) => statement<T>(query, []),
   }
-  return { db, close: () => sqlite.close() }
+  return {
+    db,
+    close: () => sqlite.close(),
+  }
 }
 
 interface SchedulerContext {
@@ -742,7 +910,10 @@ async function readLocalSnapshot(
     recentTerminalJobs(db, { limit: recentLimit, sinceSeconds }),
   ])
   return {
-    snapshot: queues.map(q => ({ ...q, ...sizing.get(q.queue) })),
+    snapshot: queues.map(q => ({
+      ...q,
+      ...sizing.get(q.queue),
+    })),
     recent,
   }
 }
@@ -807,7 +978,10 @@ async function runScheduler(ctx: SchedulerContext): Promise<void> {
   // back empty (or errors); the snapshot loop reopens it if the queue refills.
   const openLane = (queue: string, batchSize: number) => {
     inflight[queue] = (inflight[queue] ?? 0) + 1
-    const params: Record<string, string> = { queue, limit: String(batchSize) }
+    const params: Record<string, string> = {
+      queue,
+      limit: String(batchSize),
+    }
     if (ctx.db)
       params.db = ctx.db
     const url = buildUrl(ctx.base, params)
@@ -822,7 +996,10 @@ async function runScheduler(ctx: SchedulerContext): Promise<void> {
             break
           if (res.processed > 0) {
             sessionProcessed += res.processed
-            rateWindow.push({ t: Date.now(), n: res.processed })
+            rateWindow.push({
+              t: Date.now(),
+              n: res.processed,
+            })
             if (!ctx.watch && !ctx.json)
               process.stdout.write(`${color.green('✓')} ${queue} ran ${res.processed}\n`)
           }
@@ -894,7 +1071,9 @@ async function runScheduler(ctx: SchedulerContext): Promise<void> {
         process.stdout.write(`${JSON.stringify({ sessionProcessed, inflight, snapshot })}\n`)
       }
 
-      const readySum = snapshot.reduce((n, q) => n + (ctx.onlyQueue && q.queue !== ctx.onlyQueue ? 0 : q.ready), 0)
+      const readySum = snapshot.reduce((n, q) => n + (ctx.onlyQueue && q.queue !== ctx.onlyQueue
+        ? 0
+        : q.ready), 0)
       const lanes = Object.values(inflight).reduce((a, b) => a + b, 0)
 
       if (ctx.once) {
@@ -915,7 +1094,9 @@ async function runScheduler(ctx: SchedulerContext): Promise<void> {
       // — no busy-spinning an empty system. The watch dashboard keeps the base
       // cadence so uptime/relative-time stay live to the eye.
       const active = readySum > 0 || lanes > 0
-      idle = active ? ctx.interval : Math.min(maxIdleInterval, idle * 2)
+      idle = active
+        ? ctx.interval
+        : Math.min(maxIdleInterval, idle * 2)
       await sleep(ctx.watch ? ctx.interval : idle)
     }
   }
@@ -1095,7 +1276,21 @@ const main: CommandDef = defineCommand({
     description: 'Inspect and manage nuxt-cf-jobs durable jobs in Cloudflare D1',
   },
   args: sharedArgs,
-  subCommands: { status, jobs, failed, retry, forget, flush, clear, prune, migrate, schedule, tasks, work, watch },
+  subCommands: {
+    status,
+    jobs,
+    failed,
+    retry,
+    forget,
+    flush,
+    clear,
+    prune,
+    migrate,
+    schedule,
+    tasks,
+    work,
+    watch,
+  },
   async run({ args, rawArgs }) {
     // No subcommand → default to the status overview.
     if (rawArgs.length === 0 || rawArgs.every(a => a.startsWith('-')))
@@ -1121,7 +1316,9 @@ function isCliEntry(): boolean {
 
 if (isCliEntry()) {
   runMain(main).catch((error: unknown) => {
-    const message = error instanceof D1ResolutionError || error instanceof Error ? error.message : String(error)
+    const message = error instanceof D1ResolutionError || error instanceof Error
+      ? error.message
+      : String(error)
     process.stderr.write(`${color.red('✖')} ${message}\n`)
     process.exitCode = 1
   })

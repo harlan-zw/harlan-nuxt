@@ -45,7 +45,9 @@ const doctor = defineCommand({
       configPath: result.configPath,
       diagnostics: result.diagnostics,
       outcome: outcome._tag,
-      ...(outcome._tag === 'failed' ? { reason: outcome.reason } : {}),
+      ...(outcome._tag === 'failed'
+        ? { reason: outcome.reason }
+        : {}),
       schemaVersion: outcome.schemaVersion,
       sourceConfigPaths: result.sourceConfigPaths,
       strict: args.strict,

@@ -192,7 +192,9 @@ function normalizePrefix(prefix: string): string {
   const trimmed = prefix.trim()
   if (!trimmed)
     return ''
-  return trimmed.startsWith('/') ? trimmed : `/${trimmed}`
+  return trimmed.startsWith('/')
+    ? trimmed
+    : `/${trimmed}`
 }
 
 export function resolveFast404Policy(input: boolean | Fast404Options | undefined): Fast404Policy {
@@ -267,7 +269,9 @@ export function classifyFast404Request(
     return { _tag: 'pass' }
 
   const decoded = decodePathnameSafely(pathname).replace(/\/{2,}/g, '/')
-  const normalized = decoded.startsWith('/') ? decoded : `/${decoded}`
+  const normalized = decoded.startsWith('/')
+    ? decoded
+    : `/${decoded}`
   const segments = normalized.split('/').filter(Boolean)
 
   // Path traversal segments never bypass dotfile protection via an allowlisted prefix.
@@ -275,7 +279,10 @@ export function classifyFast404Request(
     return { _tag: 'not-found', reason: 'dotfile' }
 
   const allowPrefixes = options.allowPrefixes?.length
-    ? [...DEFAULT_FAST_404_ALLOW_PREFIXES, ...options.allowPrefixes]
+    ? [
+        ...DEFAULT_FAST_404_ALLOW_PREFIXES,
+        ...options.allowPrefixes,
+      ]
     : DEFAULT_FAST_404_ALLOW_PREFIXES
 
   for (const prefix of allowPrefixes) {
@@ -323,7 +330,9 @@ export function createFast404Response(
     ? `public, max-age=${Math.floor(edgeCacheTtlSeconds)}`
     : 'no-store'
 
-  return new Response(method.toUpperCase() === 'HEAD' ? null : 'Not Found', {
+  return new Response(method.toUpperCase() === 'HEAD'
+    ? null
+    : 'Not Found', {
     status: 404,
     statusText: 'Not Found',
     headers: {

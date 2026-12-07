@@ -58,13 +58,22 @@ export function matchMcpOAuthRoute(
   const verb = method.toUpperCase()
   const path = normalizeMcpPath(rawPath)
 
-  if (path === normalizeMcpPath(endpoints.resource))
-    return allow(verb, ['GET', 'HEAD', 'POST', 'DELETE', 'OPTIONS'], { _tag: 'ProtectedMcp' })
+  if (path === normalizeMcpPath(endpoints.resource)) {
+    return allow(verb, [
+      'GET',
+      'HEAD',
+      'POST',
+      'DELETE',
+      'OPTIONS',
+    ], { _tag: 'ProtectedMcp' })
+  }
 
   if (path === normalizeMcpPath(endpoints.authorize))
     return allow(verb, ['GET', 'POST', 'OPTIONS'], { _tag: 'OAuthProvider' })
 
-  const register = endpoints.register === null ? null : normalizeMcpPath(endpoints.register)
+  const register = endpoints.register === null
+    ? null
+    : normalizeMcpPath(endpoints.register)
   if (path === normalizeMcpPath(endpoints.token) || (register !== null && path === register))
     return allow(verb, ['POST', 'OPTIONS'], { _tag: 'OAuthProvider' })
 
@@ -99,5 +108,7 @@ function allow(
   methods: readonly string[],
   route: McpOAuthRouteDecision,
 ): McpOAuthRouteDecision {
-  return methods.includes(verb) ? route : { _tag: 'Ignore' }
+  return methods.includes(verb)
+    ? route
+    : { _tag: 'Ignore' }
 }

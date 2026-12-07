@@ -68,7 +68,10 @@ export function contentHookCollection(name: string, definition: CollectionDefini
     tableName: `_content_${name}`,
     private: false,
     source: definition.source,
-    fields: Object.fromEntries(Object.entries(content).map(([key, value]) => [key, fieldType(value)])),
+    fields: Object.fromEntries(Object.entries(content).map(([key, value]) => [
+      key,
+      fieldType(value),
+    ])),
     indexes: definition.indexes,
   }
 }

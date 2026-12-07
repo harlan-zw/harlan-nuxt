@@ -2,10 +2,21 @@ import type { LabMode, LabVariantMeta, LabWarning, ScannedExperiment, ScannedVar
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { basename, extname, join, relative } from 'pathe'
 
-const BASELINE_STEMS = new Set(['today', '00-today', 'baseline', '00-baseline', 'current'])
+const BASELINE_STEMS = new Set([
+  'today',
+  '00-today',
+  'baseline',
+  '00-baseline',
+  'current',
+])
 const PIECE_LETTER_RE = /^(\d+)([a-z])(?:[-_](.+))?$/i
 const SINGLE_LETTER_RE = /^([a-z])(?:[-_](.+))?$/i
-const CONFIG_CANDIDATES = ['lab.ts', 'lab.mts', 'lab.mjs', 'lab.js'] as const
+const CONFIG_CANDIDATES = [
+  'lab.ts',
+  'lab.mts',
+  'lab.mjs',
+  'lab.js',
+] as const
 const STYLE_TAG_RE = /<style\b([^>]*)>/gi
 const CHANGED_ATTR_RE = /\bdata-lab-changed\b/g
 const VARIANT_META_RE = /\bdefineLabVariant\s*\(|\blab\s*:\s*\{/
@@ -54,7 +65,9 @@ export function parseVariantFilename(filename: string): ParsedVariantFilename {
     return {
       id: `${piece}${letter}`,
       slug: lower,
-      title: rest ? titleizeSlug(rest) : `Variant ${piece}${letter}`,
+      title: rest
+        ? titleizeSlug(rest)
+        : `Variant ${piece}${letter}`,
       isBaseline: false,
       order: piece * 100 + letterOffset,
       piece,
@@ -69,7 +82,9 @@ export function parseVariantFilename(filename: string): ParsedVariantFilename {
     return {
       id: letter,
       slug: lower,
-      title: rest ? titleizeSlug(rest) : `Variant ${letter}`,
+      title: rest
+        ? titleizeSlug(rest)
+        : `Variant ${letter}`,
       isBaseline: false,
       order: letterOffset,
     }
@@ -94,13 +109,17 @@ export interface VariantSourceAnalysis {
 function readStaticStringProp(block: string, key: string): string | undefined {
   const re = new RegExp(`\\b${key}\\s*:\\s*(['"\`])((?:\\\\.|(?!\\1)[\\s\\S])*)\\1`)
   const match = re.exec(block)
-  return match ? match[2]!.replace(/\\(['"`\\])/g, '$1') : undefined
+  return match
+    ? match[2]!.replace(/\\(['"`\\])/g, '$1')
+    : undefined
 }
 
 function readStaticBooleanProp(block: string, key: string): boolean | undefined {
   const re = new RegExp(`\\b${key}\\s*:\\s*(true|false)\\b`)
   const match = re.exec(block)
-  return match ? match[1] === 'true' : undefined
+  return match
+    ? match[1] === 'true'
+    : undefined
 }
 
 /** Extracts literal fields from `defineLabVariant({ ... })` so SSR renders groups and notes with zero async flicker. */
@@ -131,7 +150,9 @@ export function extractStaticVariantMeta(source: string): LabVariantMeta | undef
     meta.group = group
   if (pick !== undefined)
     meta.pick = pick
-  return Object.keys(meta).length > 0 ? meta : undefined
+  return Object.keys(meta).length > 0
+    ? meta
+    : undefined
 }
 
 /** Pure static analysis of a variant `.vue` file for agent guardrails. */
@@ -145,7 +166,9 @@ export function analyzeVariantSource(source: string): VariantSourceAnalysis {
     }
   }
 
-  const changedCount = [...source.matchAll(CHANGED_ATTR_RE)].length
+  const changedCount = [
+    ...source.matchAll(CHANGED_ATTR_RE),
+  ].length
   const hasVariantMeta = VARIANT_META_RE.test(source)
   const staticMeta = extractStaticVariantMeta(source)
 
@@ -287,7 +310,9 @@ export function scanLabDirectory(labDir: string, rootDir: string = labDir): Scan
       .map(candidate => join(dirPath, candidate))
       .find(candidate => existsSync(candidate))
 
-    const detectedMode = configFile ? detectLabMode(readFileSync(configFile, 'utf8')) : undefined
+    const detectedMode = configFile
+      ? detectLabMode(readFileSync(configFile, 'utf8'))
+      : undefined
 
     const variantsSubdir = join(dirPath, 'variants')
     const vueFiles = existsSync(variantsSubdir) && statSync(variantsSubdir).isDirectory()

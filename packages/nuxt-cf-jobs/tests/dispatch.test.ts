@@ -127,9 +127,16 @@ describe('nuxt-cf-jobs dispatch kernel', () => {
       fail: vi.fn(),
     })
 
-    await dispatchRegisteredJob({ registry, job, createContext: context, traceMarker: true })
+    await dispatchRegisteredJob({
+      registry,
+      job,
+      createContext: context,
+      traceMarker: true,
+    })
     expect(lines).toEqual(['cfjob:crawl/slice'])
-    expect(jobNameFromTraceLogs([{ message: lines }])).toBe('crawl/slice')
+    expect(jobNameFromTraceLogs([
+      { message: lines },
+    ])).toBe('crawl/slice')
 
     // Off by default: an app that consumes no traces pays nothing.
     lines.length = 0
@@ -141,11 +148,21 @@ describe('nuxt-cf-jobs dispatch kernel', () => {
   it('recovers the job that was running from a batch that logged several markers', () => {
     // A batch delivers many messages to one invocation; the kill belongs to the last.
     expect(jobNameFromTraceLogs([
-      { message: ['cfjob:crawl/slice'] },
-      { message: ['some job output'] },
-      { message: ['cfjob:assess/generate'] },
+      {
+        message: ['cfjob:crawl/slice'],
+      },
+      {
+        message: ['some job output'],
+      },
+      {
+        message: ['cfjob:assess/generate'],
+      },
     ])).toBe('assess/generate')
-    expect(jobNameFromTraceLogs([{ message: ['nothing to see'] }])).toBeNull()
+    expect(jobNameFromTraceLogs([
+      {
+        message: ['nothing to see'],
+      },
+    ])).toBeNull()
     expect(jobNameFromTraceLogs(undefined)).toBeNull()
   })
 
@@ -155,9 +172,18 @@ describe('nuxt-cf-jobs dispatch kernel', () => {
 
     await expect(dispatchRegisteredJob({
       registry,
-      job: { id: 'job_1', queue: 'default', attempts: 1, batchId: null, payload: {} },
+      job: {
+        id: 'job_1',
+        queue: 'default',
+        attempts: 1,
+        batchId: null,
+        payload: {},
+      },
       createContext,
-    })).resolves.toMatchObject({ success: false, error: { _tag: 'no-task', message: 'No _task in payload' } })
+    })).resolves.toMatchObject({
+      success: false,
+      error: { _tag: 'no-task', message: 'No _task in payload' },
+    })
 
     await expect(dispatchRegisteredJob({
       registry,
@@ -169,7 +195,10 @@ describe('nuxt-cf-jobs dispatch kernel', () => {
         payload: buildJobPayload('missing/task', {}),
       },
       createContext,
-    })).resolves.toMatchObject({ success: false, error: { _tag: 'handler-not-found', task: 'missing/task', message: 'No handler for task: missing/task' } })
+    })).resolves.toMatchObject({
+      success: false,
+      error: { _tag: 'handler-not-found', task: 'missing/task', message: 'No handler for task: missing/task' },
+    })
 
     expect(createContext).not.toHaveBeenCalled()
   })
@@ -179,7 +208,10 @@ describe('nuxt-cf-jobs dispatch kernel', () => {
       safeParse(payload: unknown) {
         return payload && typeof payload === 'object' && typeof (payload as { message?: unknown }).message === 'string'
           ? { success: true as const, data: payload as { message: string } }
-          : { success: false as const, error: new Error('message is required') }
+          : {
+              success: false as const,
+              error: new Error('message is required'),
+            }
       },
     }
     const registry = defineJobRegistry([
@@ -471,7 +503,9 @@ describe('nuxt-cf-jobs dispatch kernel', () => {
       env: {},
     }, {
       registry,
-      queues: { default: { binding: 'QUEUE_DEFAULT', queueName: 'cf-default' } },
+      queues: {
+        default: { binding: 'QUEUE_DEFAULT', queueName: 'cf-default' },
+      },
       createContext: ({ job, message }) => ({
         env: {},
         db: {},
@@ -509,7 +543,9 @@ describe('nuxt-cf-jobs dispatch kernel', () => {
       env: {},
     }, {
       registry,
-      queues: { default: { binding: 'QUEUE_DEFAULT', queueName: 'cf-default' } },
+      queues: {
+        default: { binding: 'QUEUE_DEFAULT', queueName: 'cf-default' },
+      },
       retryDelaySeconds: () => 42,
       onDispatchError,
       createContext: ({ job, message }) => ({
@@ -526,7 +562,9 @@ describe('nuxt-cf-jobs dispatch kernel', () => {
 
     expect(onDispatchError).toHaveBeenCalledWith(expect.objectContaining({ error, taskName: 'demo/fail' }))
     expect(batch.messages[0]?.acked).toBe(false)
-    expect(batch.messages[0]?.retries).toEqual([{ delaySeconds: 42 }])
+    expect(batch.messages[0]?.retries).toEqual([
+      { delaySeconds: 42 },
+    ])
   })
 
   it('retries registered queue messages when handlers release', async () => {
@@ -548,7 +586,9 @@ describe('nuxt-cf-jobs dispatch kernel', () => {
       env: {},
     }, {
       registry,
-      queues: { default: { binding: 'QUEUE_DEFAULT', queueName: 'cf-default' } },
+      queues: {
+        default: { binding: 'QUEUE_DEFAULT', queueName: 'cf-default' },
+      },
       createContext: ({ control, job, message }) => ({
         env: {},
         db: {},
@@ -566,7 +606,9 @@ describe('nuxt-cf-jobs dispatch kernel', () => {
     })
 
     expect(batch.messages[0]?.acked).toBe(false)
-    expect(batch.messages[0]?.retries).toEqual([{ delaySeconds: 17 }])
+    expect(batch.messages[0]?.retries).toEqual([
+      { delaySeconds: 17 },
+    ])
   })
 
   it('does not dedup registered queue redeliveries until a message is terminally acked', async () => {
@@ -584,7 +626,9 @@ describe('nuxt-cf-jobs dispatch kernel', () => {
     ])
     const opts = {
       registry,
-      queues: { default: { binding: 'QUEUE_DEFAULT', queueName: 'cf-default' } },
+      queues: {
+        default: { binding: 'QUEUE_DEFAULT', queueName: 'cf-default' },
+      },
       retryDelaySeconds: () => 1,
       createContext: ({ job, message }: { job: { id: string }, message: { attempts: number } }) => ({
         env: {},
@@ -597,13 +641,23 @@ describe('nuxt-cf-jobs dispatch kernel', () => {
         fail: vi.fn(),
       }),
     }
-    const first = createQueueBatch('cf-default', [buildJobPayload('demo/flaky-once', {})], { ids: ['same-id'] })
+    const first = createQueueBatch('cf-default', [
+      buildJobPayload('demo/flaky-once', {}),
+    ], {
+      ids: ['same-id'],
+    })
     await processRegisteredQueueBatch({ batch: first, env: {} }, opts as never)
     expect(calls).toBe(1)
     expect(first.messages[0]?.acked).toBe(false)
-    expect(first.messages[0]?.retries).toEqual([{ delaySeconds: 1 }])
+    expect(first.messages[0]?.retries).toEqual([
+      { delaySeconds: 1 },
+    ])
 
-    const second = createQueueBatch('cf-default', [buildJobPayload('demo/flaky-once', {})], { ids: ['same-id'] })
+    const second = createQueueBatch('cf-default', [
+      buildJobPayload('demo/flaky-once', {}),
+    ], {
+      ids: ['same-id'],
+    })
     second.messages[0]!.attempts = 2
     await processRegisteredQueueBatch({ batch: second, env: {} }, opts as never)
 
@@ -634,7 +688,9 @@ describe('nuxt-cf-jobs dispatch kernel', () => {
       env: {},
     }, {
       registry,
-      queues: { default: { binding: 'QUEUE_DEFAULT', queueName: 'cf-default' } },
+      queues: {
+        default: { binding: 'QUEUE_DEFAULT', queueName: 'cf-default' },
+      },
       onDispatchError,
       createContext: ({ control, job, message }) => ({
         env: {},
@@ -652,9 +708,14 @@ describe('nuxt-cf-jobs dispatch kernel', () => {
       }),
     })
 
-    expect(onDispatchError).toHaveBeenCalledWith(expect.objectContaining({ taskName: 'demo/fail-control', error: expect.any(Error) }))
+    expect(onDispatchError).toHaveBeenCalledWith(expect.objectContaining({
+      taskName: 'demo/fail-control',
+      error: expect.any(Error),
+    }))
     expect(failed).toHaveBeenCalledOnce()
-    expect(failed).toHaveBeenCalledWith({}, expect.objectContaining({ jobId: expect.any(String) }), expect.objectContaining({ message: 'bad order' }))
+    expect(failed).toHaveBeenCalledWith({}, expect.objectContaining({
+      jobId: expect.any(String),
+    }), expect.objectContaining({ message: 'bad order' }))
     expect(batch.messages[0]?.acked).toBe(true)
     expect(batch.messages[0]?.retries).toEqual([])
   })
@@ -674,11 +735,15 @@ describe('nuxt-cf-jobs dispatch kernel', () => {
         },
       }),
     ])
-    const batch = createQueueBatch('cf-default', [buildJobPayload('demo/fail-hook-defect', {})])
+    const batch = createQueueBatch('cf-default', [
+      buildJobPayload('demo/fail-hook-defect', {}),
+    ])
 
     await processRegisteredQueueBatch({ batch, env: {} }, {
       registry,
-      queues: { default: { binding: 'QUEUE_DEFAULT', queueName: 'cf-default' } },
+      queues: {
+        default: { binding: 'QUEUE_DEFAULT', queueName: 'cf-default' },
+      },
       onDispatchError,
       createContext: ({ control, job, message }) => ({
         env: {},
@@ -716,11 +781,15 @@ describe('nuxt-cf-jobs dispatch kernel', () => {
         },
       }),
     ])
-    const batch = createQueueBatch('cf-default', [buildJobPayload('demo/fail-hook-stderr', {})])
+    const batch = createQueueBatch('cf-default', [
+      buildJobPayload('demo/fail-hook-stderr', {}),
+    ])
 
     await processRegisteredQueueBatch({ batch, env: {} }, {
       registry,
-      queues: { default: { binding: 'QUEUE_DEFAULT', queueName: 'cf-default' } },
+      queues: {
+        default: { binding: 'QUEUE_DEFAULT', queueName: 'cf-default' },
+      },
       createContext: ({ control, job, message }) => ({
         env: {},
         db: {},
@@ -763,11 +832,15 @@ describe('nuxt-cf-jobs dispatch kernel', () => {
         },
       }),
     ])
-    const batch = createQueueBatch('cf-default', [buildJobPayload('demo/fail-hook-observer-defect', {})])
+    const batch = createQueueBatch('cf-default', [
+      buildJobPayload('demo/fail-hook-observer-defect', {}),
+    ])
 
     await processRegisteredQueueBatch({ batch, env: {} }, {
       registry,
-      queues: { default: { binding: 'QUEUE_DEFAULT', queueName: 'cf-default' } },
+      queues: {
+        default: { binding: 'QUEUE_DEFAULT', queueName: 'cf-default' },
+      },
       onDispatchError,
       createContext: ({ control, job, message }) => ({
         env: {},
@@ -804,7 +877,10 @@ describe('nuxt-cf-jobs dispatch kernel', () => {
           safeParse(payload: unknown) {
             return payload && typeof payload === 'object' && typeof (payload as { id?: unknown }).id === 'string'
               ? { success: true as const, data: payload as { id: string } }
-              : { success: false as const, error: new Error('id is required') }
+              : {
+                  success: false as const,
+                  error: new Error('id is required'),
+                }
           },
         },
         async handle() {},
@@ -820,7 +896,9 @@ describe('nuxt-cf-jobs dispatch kernel', () => {
       env: {},
     }, {
       registry,
-      queues: { default: { binding: 'QUEUE_DEFAULT', queueName: 'cf-default' } },
+      queues: {
+        default: { binding: 'QUEUE_DEFAULT', queueName: 'cf-default' },
+      },
       onInvalidPayload,
       createContext: vi.fn(),
     })
@@ -935,7 +1013,10 @@ describe('nuxt-cf-jobs dispatch kernel', () => {
         safeParse(payload: unknown) {
           return payload && typeof payload === 'object' && typeof (payload as { id?: unknown }).id === 'string'
             ? { success: true as const, data: payload as { id: string } }
-            : { success: false as const, error: new Error('id is required') }
+            : {
+                success: false as const,
+                error: new Error('id is required'),
+              }
         },
       },
       async handle() {},
@@ -947,7 +1028,12 @@ describe('nuxt-cf-jobs dispatch kernel', () => {
 
     await expect(queue.send({ id: 'scan_1' }, { delaySeconds: 3 })).resolves.toBe(true)
     await expect(queue.send({} as { id: string })).rejects.toThrow('Invalid payload for task: demo/queue-publish')
-    expect(fake.messages).toEqual([{ body: { _task: 'demo/queue-publish', id: 'scan_1' }, opts: { delaySeconds: 3 } }])
+    expect(fake.messages).toEqual([
+      {
+        body: { _task: 'demo/queue-publish', id: 'scan_1' },
+        opts: { delaySeconds: 3 },
+      },
+    ])
   })
 
   it('reports unavailable queue bindings through the publisher hook', async () => {
@@ -959,7 +1045,10 @@ describe('nuxt-cf-jobs dispatch kernel', () => {
     const onUnavailable = vi.fn()
     const queue = createJobQueue({}, { default: 'QUEUE_DEFAULT' }, job, { onUnavailable })
 
-    await expect(queue.sendBatch([{ id: '1' }, { id: '2' }] as never)).resolves.toBe(false)
+    await expect(queue.sendBatch([
+      { id: '1' },
+      { id: '2' },
+    ] as never)).resolves.toBe(false)
 
     expect(onUnavailable).toHaveBeenCalledWith({
       job,
@@ -979,30 +1068,50 @@ describe('nuxt-cf-jobs dispatch kernel', () => {
     const fake = createFakeQueueEnv<{ _task: 'demo/queue-batch', id: string }>('QUEUE_DEFAULT')
     const queue = createJobQueue(fake.env, { default: 'QUEUE_DEFAULT' }, job)
 
-    await expect(queue.sendBatch([{ id: '1' }, { id: '2' }], { delaySeconds: 7 })).resolves.toBe(true)
+    await expect(queue.sendBatch([
+      { id: '1' },
+      { id: '2' },
+    ], { delaySeconds: 7 })).resolves.toBe(true)
 
     expect(fake.messages).toEqual([
-      { body: { _task: 'demo/queue-batch', id: '1' }, opts: { delaySeconds: 7 } },
-      { body: { _task: 'demo/queue-batch', id: '2' }, opts: { delaySeconds: 7 } },
+      {
+        body: { _task: 'demo/queue-batch', id: '1' },
+        opts: { delaySeconds: 7 },
+      },
+      {
+        body: { _task: 'demo/queue-batch', id: '2' },
+        opts: { delaySeconds: 7 },
+      },
     ])
   })
 
   it('uses current Cloudflare batch options and splits batches by byte size', async () => {
     const sendBatch = vi.fn(async () => ({
-      metadata: { metrics: { backlogCount: 0, backlogBytes: 0 } },
+      metadata: {
+        metrics: { backlogCount: 0, backlogBytes: 0 },
+      },
     }))
     const queue = {
-      send: vi.fn(async () => ({ metadata: { metrics: { backlogCount: 0, backlogBytes: 0 } } })),
+      send: vi.fn(async () => ({
+        metadata: {
+          metrics: { backlogCount: 0, backlogBytes: 0 },
+        },
+      })),
       sendBatch,
     }
-    const messages = [1, 2, 3].map(id => ({ id, data: 'x'.repeat(86_000) }))
+    const messages = [1, 2, 3].map(id => ({
+      id,
+      data: 'x'.repeat(86_000),
+    }))
 
     await sendBatchChunked(queue, messages, { delaySeconds: 7, contentType: 'json' })
 
     expect(sendBatch).toHaveBeenCalledTimes(2)
     expect(sendBatch.mock.calls[0]?.[1]).toEqual({ delaySeconds: 7 })
     expect(sendBatch.mock.calls[0]?.[0]).toEqual(messages.slice(0, 2).map(body => ({ body, contentType: 'json' })))
-    expect(sendBatch.mock.calls[1]?.[0]).toEqual([{ body: messages[2], contentType: 'json' }])
+    expect(sendBatch.mock.calls[1]?.[0]).toEqual([
+      { body: messages[2], contentType: 'json' },
+    ])
   })
 
   it('keeps the Cloudflare Queue 128KB limit for direct messages', async () => {
@@ -1011,7 +1120,11 @@ describe('nuxt-cf-jobs dispatch kernel', () => {
       sendBatch: vi.fn(async () => undefined),
     }
 
-    await expect(sendBatchChunked(queue, [{ huge: 'x'.repeat(130_000) }]))
+    await expect(sendBatchChunked(queue, [
+      {
+        huge: 'x'.repeat(130_000),
+      },
+    ]))
       .rejects
       .toThrow(/maximum is 128000 bytes/)
 
@@ -1032,7 +1145,9 @@ describe('nuxt-cf-jobs dispatch kernel', () => {
     expect(resolveJobBackoff([10, 30, 90], 2)).toBe(30)
     expect(resolveJobBackoff([10, 30, 90], 10)).toBe(90)
     expect(resolveJobBackoff(attempt => attempt * 5, 4)).toBe(20)
-    expect(resolveJobRetryDelay({ backoff: [5, 15] }, 2)).toBe(15)
+    expect(resolveJobRetryDelay({
+      backoff: [5, 15],
+    }, 2)).toBe(15)
     expect(resolveJobRetryDelay(undefined, 3, { baseSeconds: 10 })).toBe(40)
     expect(createJobTraceId()).toMatch(/^job_/)
   })
@@ -1089,7 +1204,10 @@ describe('nuxt-cf-jobs dispatch kernel', () => {
           safeParse(payload: unknown) {
             return payload && typeof payload === 'object' && typeof (payload as { id?: unknown }).id === 'string'
               ? { success: true as const, data: payload as { id: string } }
-              : { success: false as const, error: new Error('id is required') }
+              : {
+                  success: false as const,
+                  error: new Error('id is required'),
+                }
           },
         },
         async handle() {},
@@ -1135,17 +1253,35 @@ describe('nuxt-cf-jobs dispatch kernel', () => {
       route: { queue: 'default', jobType: 'sync' },
       now: 100,
       continuations: {
-        then: [{ name: 'demo/after', payload: { source: 'job_1' } }],
-        catch: [{ name: 'demo/catch', payload: { source: 'job_1' }, delaySeconds: 30 }],
+        then: [
+          {
+            name: 'demo/after',
+            payload: { source: 'job_1' },
+          },
+        ],
+        catch: [
+          {
+            name: 'demo/catch',
+            payload: { source: 'job_1' },
+            delaySeconds: 30,
+          },
+        ],
       },
     })
     const payload = JSON.parse(record.payload)
 
     expect(getDurableJobContinuationsForStage(payload, 'then')).toEqual([
-      { name: 'demo/after', payload: { source: 'job_1' } },
+      {
+        name: 'demo/after',
+        payload: { source: 'job_1' },
+      },
     ])
     expect(getDurableJobContinuationsForStage(payload, 'catch')).toEqual([
-      { name: 'demo/catch', payload: { source: 'job_1' }, delaySeconds: 30 },
+      {
+        name: 'demo/catch',
+        payload: { source: 'job_1' },
+        delaySeconds: 30,
+      },
     ])
 
     await dispatchRegisteredJob({
@@ -1169,11 +1305,17 @@ describe('nuxt-cf-jobs dispatch kernel', () => {
       }),
     })
 
-    expect(seen).toEqual([{ message: 'hello' }])
+    expect(seen).toEqual([
+      { message: 'hello' },
+    ])
   })
 
   it('serializes, parses, and dispatches named continuations', async () => {
-    const continuation = { name: 'demo/after', payload: { jobId: 'job_1' }, delaySeconds: 5 }
+    const continuation = {
+      name: 'demo/after',
+      payload: { jobId: 'job_1' },
+      delaySeconds: 5,
+    }
     const serialized = serializeDurableJobContinuation(continuation)
 
     expect(parseDurableJobContinuation(serialized)).toEqual(continuation)
@@ -1195,12 +1337,16 @@ describe('nuxt-cf-jobs dispatch kernel', () => {
       { jobId: 'job_1', queue: 'default' },
       { jobId: 'job_2', queue: 'default' },
     ])
-    expect(grouped.get('slow')).toEqual([{ jobId: 'job_3', queue: 'slow' }])
+    expect(grouped.get('slow')).toEqual([
+      { jobId: 'job_3', queue: 'slow' },
+    ])
   })
 
   it('provides queue publisher and durable enqueue seams', async () => {
     const fake = createFakeQueueEnv<{ jobId: string, queue: 'default' }>('QUEUE_DEFAULT')
-    const publisher = createQueuePublisher(fake.env, (queue: 'default') => queue === 'default' ? 'QUEUE_DEFAULT' : undefined)
+    const publisher = createQueuePublisher(fake.env, (queue: 'default') => queue === 'default'
+      ? 'QUEUE_DEFAULT'
+      : undefined)
     const inserted: unknown[] = []
     const record = await prepareDurableJob({
       id: 'job_1',
@@ -1218,13 +1364,20 @@ describe('nuxt-cf-jobs dispatch kernel', () => {
     }, publisher, record)).resolves.toEqual({ status: 'enqueued' })
 
     expect(inserted).toEqual([record])
-    expect(fake.messages).toEqual([{ body: { jobId: 'job_1', queue: 'default' }, opts: undefined }])
+    expect(fake.messages).toEqual([
+      {
+        body: { jobId: 'job_1', queue: 'default' },
+        opts: undefined,
+      },
+    ])
   })
 
   it('dispatches durable job batches through queue publisher seams', async () => {
     const fake = createFakeQueueEnv<{ jobId: string, queue: 'default' | 'slow' }>('QUEUE_DEFAULT')
     fake.env.QUEUE_SLOW = fake.queue
-    const publisher = createQueuePublisher(fake.env, (queue: 'default' | 'slow') => queue === 'default' ? 'QUEUE_DEFAULT' : 'QUEUE_SLOW')
+    const publisher = createQueuePublisher(fake.env, (queue: 'default' | 'slow') => queue === 'default'
+      ? 'QUEUE_DEFAULT'
+      : 'QUEUE_SLOW')
 
     await expect(dispatchDurableJobBatch(publisher, [
       { id: 'job_1', queue: 'default' },
@@ -1236,9 +1389,18 @@ describe('nuxt-cf-jobs dispatch kernel', () => {
     ])
 
     expect(fake.messages).toEqual([
-      { body: { jobId: 'job_1', queue: 'default' }, opts: undefined },
-      { body: { jobId: 'job_2', queue: 'default' }, opts: undefined },
-      { body: { jobId: 'job_3', queue: 'slow' }, opts: undefined },
+      {
+        body: { jobId: 'job_1', queue: 'default' },
+        opts: undefined,
+      },
+      {
+        body: { jobId: 'job_2', queue: 'default' },
+        opts: undefined,
+      },
+      {
+        body: { jobId: 'job_3', queue: 'slow' },
+        opts: undefined,
+      },
     ])
   })
 
@@ -1262,11 +1424,22 @@ describe('nuxt-cf-jobs dispatch kernel', () => {
   })
 
   it('provides durable lifecycle seams for claim, completion, failure, and release', async () => {
-    const job = { id: 'job_1', queue: 'default', attempts: 1, maxAttempts: 3 }
+    const job = {
+      id: 'job_1',
+      queue: 'default',
+      attempts: 1,
+      maxAttempts: 3,
+    }
     const lifecycle = {
-      claimJob: vi.fn(async (id: string) => id === job.id ? job : null),
+      claimJob: vi.fn(async (id: string) => id === job.id
+        ? job
+        : null),
       resolveClaimMiss: vi.fn(async () => 'in-flight' as const),
-      completeJob: vi.fn(async (_job: typeof job, result?: unknown) => ({ durationMs: result === 'ok' ? 25 : 0 })),
+      completeJob: vi.fn(async (_job: typeof job, result?: unknown) => ({
+        durationMs: result === 'ok'
+          ? 25
+          : 0,
+      })),
       failJob: vi.fn(async () => {}),
       releaseJob: vi.fn(async () => {}),
     }
@@ -1336,7 +1509,10 @@ describe('nuxt-cf-jobs dispatch kernel', () => {
         },
       }),
       completeResult: () => 'ok',
-    })).resolves.toMatchObject({ status: 'completed', dispatch: { success: true } })
+    })).resolves.toMatchObject({
+      status: 'completed',
+      dispatch: { success: true },
+    })
 
     expect(handled).toEqual(['stored'])
     expect(message.acked).toBe(true)
@@ -1379,7 +1555,16 @@ describe('nuxt-cf-jobs dispatch kernel', () => {
         lifecycle,
         registry,
         toDispatchableJob: job => job,
-        createJobContext: ({ job }) => ({ env: {}, db: {}, log: {}, jobId: job.id, batchId: null, attempt: job.attempts, release: vi.fn(), fail: vi.fn() }),
+        createJobContext: ({ job }) => ({
+          env: {},
+          db: {},
+          log: {},
+          jobId: job.id,
+          batchId: null,
+          attempt: job.attempts,
+          release: vi.fn(),
+          fail: vi.fn(),
+        }),
         maxAttemptsOf: () => 2,
         onTerminalFailure: terminal,
       })
@@ -1543,7 +1728,16 @@ describe('nuxt-cf-jobs dispatch kernel', () => {
     expect(db.queries.some(query => query.includes('created_at <= ?'))).toBe(true)
     // now, createdBefore x2, staleReleasedBefore x2, redispatchedBefore x2, limit.
     // The redispatch pair is what stops the sweep re-sending the same rows every tick.
-    expect(db.bindings).toContainEqual([300, 200, 200, null, null, null, null, 5])
+    expect(db.bindings).toContainEqual([
+      300,
+      200,
+      200,
+      null,
+      null,
+      null,
+      null,
+      5,
+    ])
   })
 
   it('exports Drizzle schema for persisted job stores', () => {
@@ -1624,9 +1818,19 @@ describe('nuxt-cf-jobs dispatch kernel', () => {
 
     const db = createFakeD1()
     const repository = createD1DurableJobRepository(db)
-    const record = await prepareDurableJob({ name: 'x', payload: { a: 1 }, route: { queue: 'q', jobType: 't' } })
+    const record = await prepareDurableJob({
+      name: 'x',
+      payload: { a: 1 },
+      route: { queue: 'q', jobType: 't' },
+    })
     await repository.insertJob(record)
-    await repository.recordFailure({ queue: 'q', jobType: 't', payload: '{}', exception: 'boom', attempts: 1 })
+    await repository.recordFailure({
+      queue: 'q',
+      jobType: 't',
+      payload: '{}',
+      exception: 'boom',
+      attempts: 1,
+    })
 
     const schemaColumns = {
       jobs: new Set(getTableConfig(cfJobs).columns.map(c => c.name)),
@@ -1709,7 +1913,9 @@ describe('nuxt-cf-jobs dispatch kernel', () => {
 
   it('clamps configured backoff delay to the Cloudflare 86400s ceiling', () => {
     expect(resolveJobBackoff(99_999, 1)).toBe(86400)
-    expect(resolveJobRetryDelay({ backoff: () => 99_999 }, 1)).toBe(86400)
+    expect(resolveJobRetryDelay({
+      backoff: () => 99_999,
+    }, 1)).toBe(86400)
   })
 
   it('preserves the original handler error when failed hook itself throws', async () => {
@@ -1728,7 +1934,13 @@ describe('nuxt-cf-jobs dispatch kernel', () => {
 
     await expect(dispatchRegisteredJob({
       registry,
-      job: { id: 'job_1', queue: 'default', attempts: 1, batchId: null, payload: buildJobPayload('demo/failed-throws', {}) },
+      job: {
+        id: 'job_1',
+        queue: 'default',
+        attempts: 1,
+        batchId: null,
+        payload: buildJobPayload('demo/failed-throws', {}),
+      },
       createContext: () => ({
         env: {},
         db: {},
@@ -1763,12 +1975,19 @@ describe('nuxt-cf-jobs dispatch kernel', () => {
 
     await expect(sweepDispatchableDurableJobs(repository, publisher)).resolves.toEqual({
       swept: 2,
-      dispatched: [{ queue: 'default', status: 'sent' }],
+      dispatched: [
+        { queue: 'default', status: 'sent' },
+      ],
     })
-    expect(sent).toEqual([{ queue: 'default', messages: [
-      { jobId: 'job_1', queue: 'default' },
-      { jobId: 'job_2', queue: 'default' },
-    ] }])
+    expect(sent).toEqual([
+      {
+        queue: 'default',
+        messages: [
+          { jobId: 'job_1', queue: 'default' },
+          { jobId: 'job_2', queue: 'default' },
+        ],
+      },
+    ])
   })
 
   it('uses the shouldSendToDlq helper to decide when attempts exhausted', async () => {
@@ -1780,7 +1999,12 @@ describe('nuxt-cf-jobs dispatch kernel', () => {
     const fake = createFakeQueue<{ id: string }>()
     const dlq = createDlqPublisher({ DLQ: fake.queue }, 'DLQ')
     await expect(dlq.send({ id: 'job_1' })).resolves.toBe(true)
-    expect(fake.messages).toEqual([{ body: { id: 'job_1' }, opts: undefined }])
+    expect(fake.messages).toEqual([
+      {
+        body: { id: 'job_1' },
+        opts: undefined,
+      },
+    ])
   })
 
   it('retries an unknown logical queue rather than silently dropping messages', async () => {
@@ -1794,7 +2018,9 @@ describe('nuxt-cf-jobs dispatch kernel', () => {
       env: {},
     }, {
       registry: defineJobRegistry([]),
-      queues: { default: { binding: 'QUEUE_DEFAULT', queueName: 'cf-default' } },
+      queues: {
+        default: { binding: 'QUEUE_DEFAULT', queueName: 'cf-default' },
+      },
       onMissingQueue,
       createContext: vi.fn(),
       unknownQueueRetryDelaySeconds: 30,
@@ -1802,7 +2028,9 @@ describe('nuxt-cf-jobs dispatch kernel', () => {
 
     expect(onMissingQueue).toHaveBeenCalledOnce()
     expect(batch.messages[0]?.acked).toBe(false)
-    expect(batch.retriedAll).toEqual([{ delaySeconds: 30 }])
+    expect(batch.retriedAll).toEqual([
+      { delaySeconds: 30 },
+    ])
   })
 
   it('forwards exhausted messages to the configured DLQ binding on dispatch failure', async () => {
@@ -1853,7 +2081,9 @@ describe('nuxt-cf-jobs dispatch kernel', () => {
 
     expect(onDlq).toHaveBeenCalledOnce()
     expect(failed).toHaveBeenCalledOnce()
-    expect(failed).toHaveBeenCalledWith({ id: 'x' }, expect.objectContaining({ jobId: expect.any(String) }), expect.objectContaining({ message: 'boom' }))
+    expect(failed).toHaveBeenCalledWith({ id: 'x' }, expect.objectContaining({
+      jobId: expect.any(String),
+    }), expect.objectContaining({ message: 'boom' }))
     expect(fake.messages).toHaveLength(1)
     expect(batch.messages[0]?.acked).toBe(true)
     expect(batch.messages[0]?.retries).toEqual([])
@@ -1872,7 +2102,9 @@ describe('nuxt-cf-jobs dispatch kernel', () => {
     ])
     const opts = {
       registry,
-      queues: { default: { binding: 'QUEUE_DEFAULT', queueName: 'cf-default' } },
+      queues: {
+        default: { binding: 'QUEUE_DEFAULT', queueName: 'cf-default' },
+      },
       createContext: ({ job }: { job: { id: string } }) => ({
         env: {},
         db: {},
@@ -1884,9 +2116,17 @@ describe('nuxt-cf-jobs dispatch kernel', () => {
         fail: vi.fn(),
       }),
     }
-    const first = createQueueBatch('cf-default', [buildJobPayload('demo/idempotent', { n: 1 })], { ids: ['msg-1'] })
+    const first = createQueueBatch('cf-default', [
+      buildJobPayload('demo/idempotent', { n: 1 }),
+    ], {
+      ids: ['msg-1'],
+    })
     await processRegisteredQueueBatch({ batch: first, env: {} }, opts as never)
-    const second = createQueueBatch('cf-default', [buildJobPayload('demo/idempotent', { n: 1 })], { ids: ['msg-1'] })
+    const second = createQueueBatch('cf-default', [
+      buildJobPayload('demo/idempotent', { n: 1 }),
+    ], {
+      ids: ['msg-1'],
+    })
     await processRegisteredQueueBatch({ batch: second, env: {} }, opts as never)
 
     expect(handled).toEqual([1])
@@ -1963,8 +2203,12 @@ describe('nuxt-cf-jobs dispatch kernel', () => {
     const { crossCheckWrangler } = await import('../src/wrangler')
     const wrangler = {
       path: 'wrangler.toml',
-      producers: [{ binding: 'Q', queue: 'cf-q' }],
-      consumers: [{ queue: 'cf-q', maxRetries: 2 }],
+      producers: [
+        { binding: 'Q', queue: 'cf-q' },
+      ],
+      consumers: [
+        { queue: 'cf-q', maxRetries: 2 },
+      ],
     }
     expect(crossCheckWrangler(wrangler, [
       { logical: 'default', binding: 'Q', cfQueueName: 'cf-q' },
@@ -1978,7 +2222,12 @@ describe('nuxt-cf-jobs dispatch kernel', () => {
     ])
 
     expect(crossCheckWrangler(wrangler, [
-      { logical: 'default', binding: 'Q', cfQueueName: 'cf-q', maxRetries: 5 },
+      {
+        logical: 'default',
+        binding: 'Q',
+        cfQueueName: 'cf-q',
+        maxRetries: 5,
+      },
     ])).toEqual([
       expect.objectContaining({ reason: 'max-retries-too-low' }),
     ])
@@ -2002,7 +2251,9 @@ describe('nuxt-cf-jobs dispatch kernel', () => {
     ].join('\n'))
     const parsed = parseWranglerConfig(tmp)
     fs.unlinkSync(tmp)
-    expect(parsed.producers).toEqual([{ binding: 'Q1', queue: 'queue-one' }])
+    expect(parsed.producers).toEqual([
+      { binding: 'Q1', queue: 'queue-one' },
+    ])
     expect(parsed.consumers[0]).toMatchObject({ queue: 'queue-one', maxRetries: 3, maxBatchSize: 10 })
   })
 
@@ -2016,19 +2267,34 @@ describe('nuxt-cf-jobs dispatch kernel', () => {
     const queue = createJobQueue(fake.env, { default: 'QUEUE_DEFAULT' }, job)
 
     await expect(queue.sendBatchMessages([
-      { payload: { i: 1 }, delaySeconds: 10 },
-      { payload: { i: 2 }, delaySeconds: 20 },
+      {
+        payload: { i: 1 },
+        delaySeconds: 10,
+      },
+      {
+        payload: { i: 2 },
+        delaySeconds: 20,
+      },
     ])).resolves.toBe(true)
 
     expect(fake.messages).toEqual([
-      { body: { _task: 'demo/per-msg', i: 1 }, opts: { delaySeconds: 10 } },
-      { body: { _task: 'demo/per-msg', i: 2 }, opts: { delaySeconds: 20 } },
+      {
+        body: { _task: 'demo/per-msg', i: 1 },
+        opts: { delaySeconds: 10 },
+      },
+      {
+        body: { _task: 'demo/per-msg', i: 2 },
+        opts: { delaySeconds: 20 },
+      },
     ])
   })
 
   it('d1 repo insertJobs batches and reports per-chunk results', async () => {
     const db = createFakeD1()
-    db.nextRun = { success: true, meta: { changes: 1 } }
+    db.nextRun = {
+      success: true,
+      meta: { changes: 1 },
+    }
     const repository = createD1DurableJobRepository(db)
     const records = await Promise.all([1, 2, 3].map(i => prepareDurableJob({
       id: `job_${i}`,
@@ -2052,7 +2318,10 @@ describe('nuxt-cf-jobs dispatch kernel', () => {
     }
     db.batch = async (stmts) => {
       calls.push(stmts.length)
-      return stmts.map(() => ({ success: true, meta: { changes: 1 } }))
+      return stmts.map(() => ({
+        success: true,
+        meta: { changes: 1 },
+      }))
     }
     const repository = createD1DurableJobRepository(db)
     const records = await Promise.all([1, 2, 3, 4].map(i => prepareDurableJob({
@@ -2121,8 +2390,18 @@ describe('nuxt-cf-jobs dispatch kernel', () => {
     await repository.completeJob(claimed!)
     await repository.releaseJob(claimed!)
     await repository.failJob(claimed!, 'oops')
-    expect(events.map(e => e.type)).toEqual(['claimed', 'completed', 'released', 'failed'])
-    expect(observerErrors).toEqual(['claimed', 'completed', 'released', 'failed'])
+    expect(events.map(e => e.type)).toEqual([
+      'claimed',
+      'completed',
+      'released',
+      'failed',
+    ])
+    expect(observerErrors).toEqual([
+      'claimed',
+      'completed',
+      'released',
+      'failed',
+    ])
   })
 
   it('d1 repo recordFailure persists DLQ messages without touching jobs row', async () => {
@@ -2164,8 +2443,17 @@ describe('nuxt-cf-jobs dispatch kernel', () => {
     await processRegisteredQueueBatch({ env: {}, batch }, {
       registry,
       queues: { sync: 'QUEUE_SYNC' },
-      createContext: () => ({ env: {}, db: {}, log: console, jobId: '', batchId: null, attempt: 0 }) as never,
-      dlqQueues: { 'sync-dlq': { persist: true } },
+      createContext: () => ({
+        env: {},
+        db: {},
+        log: console,
+        jobId: '',
+        batchId: null,
+        attempt: 0,
+      }) as never,
+      dlqQueues: {
+        'sync-dlq': { persist: true },
+      },
       dlqRepository,
     })
     expect(failures).toHaveLength(1)
@@ -2182,12 +2470,20 @@ describe('nuxt-cf-jobs dispatch kernel', () => {
 
     const run = processRegisteredQueueBatch({ env: {}, batch }, {
       registry: defineJobRegistry([
-        defineJob({ name: 'demo/dlq', queue: 'sync', async handle() {} }),
+        defineJob({
+          name: 'demo/dlq',
+          queue: 'sync',
+          async handle() {},
+        }),
       ]),
       queues: { sync: 'QUEUE_SYNC' },
       createContext: () => ({}) as never,
-      dlqQueues: { 'sync-dlq': { persist: true } },
-      dlqRepository: { recordFailure: vi.fn().mockRejectedValue(error) },
+      dlqQueues: {
+        'sync-dlq': { persist: true },
+      },
+      dlqRepository: {
+        recordFailure: vi.fn().mockRejectedValue(error),
+      },
       onDispatchError,
     })
 
@@ -2205,7 +2501,9 @@ describe('nuxt-cf-jobs dispatch kernel', () => {
       registry: defineJobRegistry([]),
       queues: { sync: 'QUEUE_SYNC' },
       createContext: () => ({}) as never,
-      dlqQueues: { 'sync-dlq': { persist: true } },
+      dlqQueues: {
+        'sync-dlq': { persist: true },
+      },
     })).rejects.toThrow('requires dlqRepository')
     expect(batch.ackedAll).toBe(false)
   })
@@ -2226,7 +2524,10 @@ function createFakeD1() {
     queries: [] as string[],
     bindings: [] as unknown[][],
     nextFirst: null as unknown,
-    nextRun: { success: true, meta: { changes: 1 } },
+    nextRun: {
+      success: true,
+      meta: { changes: 1 },
+    },
     async exec(query: string) {
       this.execStatements.push(query)
     },

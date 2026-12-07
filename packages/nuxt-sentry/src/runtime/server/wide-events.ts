@@ -43,7 +43,9 @@ export function decideWideEventLog(
   if (!policy.levels.includes(level))
     return { _tag: 'skip' }
 
-  const name = typeof record.name === 'string' && record.name ? record.name : 'wide-event'
+  const name = typeof record.name === 'string' && record.name
+    ? record.name
+    : 'wide-event'
   const attributes: Record<string, unknown> = {}
   for (const [key, value] of Object.entries(record)) {
     if (key === 'level' || key === 'name')
@@ -51,7 +53,12 @@ export function decideWideEventLog(
     if (value === null || ['string', 'number', 'boolean'].includes(typeof value))
       attributes[key] = value
   }
-  return { _tag: 'log', level, message: name, attributes }
+  return {
+    _tag: 'log',
+    level,
+    message: name,
+    attributes,
+  }
 }
 
 /** The Wide Event fields this module populates. Must match the build hook declaration. */

@@ -107,7 +107,10 @@ describe('nuxt module integration', () => {
   it('keeps every server import and stops output when the module is disabled', async () => {
     await runNuxt(['build', 'tests/fixtures/basic'], { NUXT_WIDE_EVENTS_DISABLED: 'true' })
 
-    expect(await requestDisabledFixture()).toEqual({ logs: [], response: { recorded: true } })
+    expect(await requestDisabledFixture()).toEqual({
+      logs: [],
+      response: { recorded: true },
+    })
   }, 60_000)
 
   it('drains request and background Wide Events through one hook', async () => {
@@ -119,7 +122,12 @@ describe('nuxt module integration', () => {
     expect(result.d1).toEqual([
       expect.objectContaining({ 'kind': 'request', 'path': '/api/record', 'user.id': 'user_1' }),
       expect.objectContaining({ 'kind': 'background', 'user.id': 'standalone_1' }),
-      expect.objectContaining({ kind: 'request', level: 'error', path: '/api/standalone', status: 500 }),
+      expect.objectContaining({
+        kind: 'request',
+        level: 'error',
+        path: '/api/standalone',
+        status: 500,
+      }),
     ])
     expect(result.sentry).toEqual(result.d1)
   }, 60_000)
@@ -280,7 +288,10 @@ async function requestDisabledFixture(): Promise<{ logs: Record<string, unknown>
     const response = await fetch(`http://127.0.0.1:${port}/api/record`).then(value => value.json())
     await fetch(`http://127.0.0.1:${port}/api/standalone`)
     await new Promise(resolve => setTimeout(resolve, 250))
-    return { logs: eventLogs(output), response }
+    return {
+      logs: eventLogs(output),
+      response,
+    }
   }
   finally {
     child.kill('SIGTERM')
@@ -336,7 +347,11 @@ async function runRequest(
     .then(value => value.status)
   await fetch(`http://127.0.0.1:${port}/api/created`, { method: 'POST' })
   await waitFor(() => eventLogs(output()).length === 3, child, output)
-  return { logs: eventLogs(output()), missingStatus, response }
+  return {
+    logs: eventLogs(output()),
+    missingStatus,
+    response,
+  }
 }
 
 function eventLogs(output: string): Record<string, unknown>[] {
@@ -400,7 +415,9 @@ function availablePort(): Promise<number> {
         reject(new Error('Could not reserve a local port.'))
         return
       }
-      server.close(error => error ? reject(error) : resolve(address.port))
+      server.close(error => error
+        ? reject(error)
+        : resolve(address.port))
     })
   })
 }

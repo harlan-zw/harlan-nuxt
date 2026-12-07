@@ -9,7 +9,9 @@ function literalName(node: any): string | undefined {
     if (property.type !== 'Property' || property.key?.name !== 'name')
       continue
     const value = property.value
-    return value?.type === 'Literal' && typeof value.value === 'string' ? value.value : undefined
+    return value?.type === 'Literal' && typeof value.value === 'string'
+      ? value.value
+      : undefined
   }
   return undefined
 }
@@ -23,7 +25,11 @@ export function extractPluginName(file: string, source: string): string | undefi
   let name: string | undefined
   try {
     const ast = parseSync(file, source, {
-      lang: file.endsWith('.tsx') ? 'tsx' : file.endsWith('.jsx') ? 'jsx' : 'ts',
+      lang: file.endsWith('.tsx')
+        ? 'tsx'
+        : file.endsWith('.jsx')
+          ? 'jsx'
+          : 'ts',
       sourceType: 'module',
     })
     new Visitor({

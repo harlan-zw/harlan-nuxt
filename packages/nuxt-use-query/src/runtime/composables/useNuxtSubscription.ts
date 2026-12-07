@@ -209,7 +209,9 @@ export function createSubscriptionController<TResync = void>(deps: SubscriptionC
     if (isPromiseLike(result)) {
       result.then(
         (resolved) => {
-          const fn = typeof resolved === 'function' ? resolved : undefined
+          const fn = typeof resolved === 'function'
+            ? resolved
+            : undefined
           // Resolved into a stale epoch: the subscription was disabled/disposed
           // mid-connect. Tear the just-established connection straight back down.
           if (epoch !== myEpoch) {
@@ -223,7 +225,9 @@ export function createSubscriptionController<TResync = void>(deps: SubscriptionC
       )
     }
     else {
-      cleanup = typeof result === 'function' ? result : undefined
+      cleanup = typeof result === 'function'
+        ? result
+        : undefined
       deps.setStatus('active')
     }
   }

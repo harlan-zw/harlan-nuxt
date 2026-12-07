@@ -20,7 +20,9 @@ describe('nuxt integration', () => {
       const globalTypeFiles = nuxt.options.vite.vue?.script?.globalTypeFiles ?? []
       const nuxtTypeReferences: string[] = []
       nuxt.hook('prepare:types', ({ references }) => {
-        nuxtTypeReferences.push(...references.flatMap(reference => 'path' in reference ? reference.path : []))
+        nuxtTypeReferences.push(...references.flatMap(reference => 'path' in reference
+          ? reference.path
+          : []))
       })
 
       expect(globalTypeFiles.some(bindingTypePath)).toBe(false)
@@ -43,7 +45,15 @@ describe('nuxt integration', () => {
       dev: true,
       ready: false,
       overrides: {
-        modules: [[cloudflareModule, { requiredSecrets: ['SESSION_PASSWORD'], sourceMaps: false }]],
+        modules: [
+          [
+            cloudflareModule,
+            {
+              requiredSecrets: ['SESSION_PASSWORD'],
+              sourceMaps: false,
+            },
+          ],
+        ],
         nitro: {
           storage: {
             cache: { driver: 'cloudflare-kv-binding', binding: 'CACHE' },
@@ -59,7 +69,9 @@ describe('nuxt integration', () => {
     expect(nitro.cloudflare?.wrangler).toMatchObject({
       cache: { enabled: true, cross_version_cache: false },
       compatibility_flags: ['nodejs_compat', 'no_nodejs_compat_v2'],
-      secrets: { required: ['SESSION_PASSWORD'] },
+      secrets: {
+        required: ['SESSION_PASSWORD'],
+      },
       upload_source_maps: false,
       version_metadata: { binding: 'CF_VERSION_METADATA' },
     })

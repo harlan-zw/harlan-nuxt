@@ -102,17 +102,27 @@ export function useNuxtRpcQuery<
   let requestStartedAt: number | undefined
   const query = (useNuxtQuery as any)(() => resolved().path, {
     ...queryOptions,
-    key: () => request.value._tag === 'ok' ? request.value.request.key : request.value.key,
-    method: computed(() => request.value._tag === 'ok' ? request.value.request.method : request.value.method),
+    key: () => request.value._tag === 'ok'
+      ? request.value.request.key
+      : request.value.key,
+    method: computed(() => request.value._tag === 'ok'
+      ? request.value.request.method
+      : request.value.method),
     query: computed(() => resolved().query),
-    body: computed(() => request.value._tag === 'ok' ? request.value.request.body : undefined),
+    body: computed(() => request.value._tag === 'ok'
+      ? request.value.request.body
+      : undefined),
     onRequest: [
       () => {
         requestStartedAt = Date.now()
         if (request.value._tag === 'err')
           throw request.value.error
       },
-      ...(Array.isArray(userOnRequest) ? userOnRequest : userOnRequest == null ? [] : [userOnRequest]),
+      ...(Array.isArray(userOnRequest)
+        ? userOnRequest
+        : userOnRequest == null
+          ? []
+          : [userOnRequest]),
     ],
     // Same parse-and-normalize the imperative client uses, so a successful
     // payload that fails its schema surfaces an identical `NuxtRpcError`.
@@ -132,7 +142,9 @@ export function useNuxtRpcQuery<
       mode: resolveNuxtRpcResponseValidation(resolved().responseValidation, scopeResponseValidation, scopeIsDev),
       path: resolved().path,
       onMismatch: (error) => {
-        const durationMs = requestStartedAt == null ? undefined : Date.now() - requestStartedAt
+        const durationMs = requestStartedAt == null
+          ? undefined
+          : Date.now() - requestStartedAt
         requestStartedAt = undefined
         reportRecoveredQueryMismatch(onError, {
           durationMs,
@@ -168,7 +180,9 @@ export function useNuxtRpcQuery<
       rawError.value = normalized
   }, { flush: 'sync', immediate: true })
   query.error = computed({
-    get: () => (rawError.value == null ? undefined : normalizeNuxtRpcQueryError(rawError.value, request.value)),
+    get: () => (rawError.value == null
+      ? undefined
+      : normalizeNuxtRpcQueryError(rawError.value, request.value)),
     set: value => void (rawError.value = value),
   }) as typeof query.error
 
@@ -212,7 +226,9 @@ function useQueryErrorReporter(
     if (reported.has(value))
       return
     reported.add(value)
-    const durationMs = startedAt == null ? undefined : Date.now() - startedAt
+    const durationMs = startedAt == null
+      ? undefined
+      : Date.now() - startedAt
     startedAt = undefined
     onError({
       durationMs,
@@ -226,7 +242,9 @@ function describeQueryOperation(operation: NuxtRpcQueryOperation<NuxtRpcSchema, 
   return {
     kind: 'query',
     key: operation.key,
-    method: operation.method === 'POST' ? 'POST' : 'GET',
+    method: operation.method === 'POST'
+      ? 'POST'
+      : 'GET',
     path: operation.path,
   }
 }
@@ -304,7 +322,9 @@ function resolveQueryRequestState(
       _tag: 'err' as const,
       error: normalized,
       key: serializeInvalidNuxtRpcQueryKey(operation, normalized),
-      method: operation.method === 'POST' ? 'POST' as const : 'GET' as const,
+      method: operation.method === 'POST'
+        ? 'POST' as const
+        : 'GET' as const,
     }
   }
 }
@@ -333,7 +353,9 @@ export function useNuxtRpc(options: UseNuxtRpcOptions = {}) {
   // like `useToast` / `useRoute` inside `onError` without
   // "inject() can only be used inside setup()" warnings.
   const withContext = <TEvent>(cb?: (event: TEvent) => void | Promise<void>) =>
-    cb ? (event: TEvent) => nuxtApp.runWithContext(() => cb(event)) : undefined
+    cb
+      ? (event: TEvent) => nuxtApp.runWithContext(() => cb(event))
+      : undefined
   return createNuxtRpcClient({
     fetch: options.fetch ?? resolveNuxtRpcFetch(nuxtApp),
     onError: withContext(options.onError),

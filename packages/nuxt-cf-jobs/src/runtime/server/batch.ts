@@ -159,7 +159,7 @@ export function createD1DurableBatchStore(
 
     async insertBatchWithJobs(input, records) {
       if (typeof db.batch !== 'function')
-        throw new Error('Atomic job batch creation requires D1Database.batch')
+        throw new TypeError('Atomic job batch creation requires D1Database.batch')
 
       const memberRows = records.map(record => ({
         id: record.id,
@@ -174,7 +174,9 @@ export function createD1DurableBatchStore(
         payload: record.payload,
         attempts: record.attempts,
         maxAttempts: record.maxAttempts,
-        backoff: record.backoff ? JSON.stringify(record.backoff) : null,
+        backoff: record.backoff
+          ? JSON.stringify(record.backoff)
+          : null,
         availableAt: record.availableAt,
         createdAt: record.createdAt,
       }))
@@ -255,7 +257,9 @@ export function createD1DurableBatchStore(
       if (ids.length === 0)
         return 0
       const at = failureOpts?.at ?? Math.floor(Date.now() / 1000)
-      const error = cause instanceof Error ? `${cause.name}: ${cause.message}` : String(cause)
+      const error = cause instanceof Error
+        ? `${cause.name}: ${cause.message}`
+        : String(cause)
       const result = await db.prepare(`
         UPDATE ${jobs}
         SET last_dispatched_at = ?,
@@ -298,7 +302,9 @@ export function createD1DurableBatchStore(
           intermediateStmt as D1PreparedStatementLike<unknown>,
         ])
         const row = (finalResult?.results?.[0] ?? intermediateResult?.results?.[0]) as Record<string, unknown> | undefined
-        return row ? parseDurableBatchRow(row) : null
+        return row
+          ? parseDurableBatchRow(row)
+          : null
       }
       const row = await db.prepare<Record<string, unknown>>(`
         UPDATE ${batches}
@@ -309,7 +315,9 @@ export function createD1DurableBatchStore(
         WHERE id = ? AND pending_jobs > 0
         RETURNING ${returningColumns}
       `).bind(failedDelta, batchId).first<Record<string, unknown>>()
-      return row ? parseDurableBatchRow(row) : null
+      return row
+        ? parseDurableBatchRow(row)
+        : null
     },
 
     async getJobBatchId(jobId) {
@@ -362,7 +370,9 @@ export function createD1DurableBatchStore(
           AND ${orphanedBatchPredicate(batches, jobs, failedJobs)}
         RETURNING id, name, parent_batch_id, total_jobs, pending_jobs, failed_jobs, on_finish, allow_failures, site_id, user_id, finished_at
       `).bind(now, now, batchId).first<Record<string, unknown>>()
-      return row ? parseDurableBatchRow(row) : null
+      return row
+        ? parseDurableBatchRow(row)
+        : null
     },
 
     async finishOrphanedBatches(query) {
@@ -431,7 +441,9 @@ export async function createJobBatch<
     return { batchId: '', jobIds: [], dispatched: [] }
 
   const batchId = opts.batchId ?? crypto.randomUUID()
-  const records = opts.jobs.map(job => (job.batchId === batchId ? job : { ...job, batchId }))
+  const records = opts.jobs.map(job => (job.batchId === batchId
+    ? job
+    : { ...job, batchId }))
 
   const batchInput: InsertDurableBatchInput = {
     id: batchId,
@@ -440,7 +452,9 @@ export async function createJobBatch<
     totalJobs: records.length,
     pendingJobs: records.length,
     failedJobs: 0,
-    onFinish: opts.onFinish ? serializeDurableJobContinuation(opts.onFinish) : null,
+    onFinish: opts.onFinish
+      ? serializeDurableJobContinuation(opts.onFinish)
+      : null,
     allowFailures: opts.allowFailures ?? false,
     siteId: opts.siteId ?? null,
     userId: opts.userId ?? null,
@@ -454,7 +468,9 @@ export async function createJobBatch<
         opts.store as DurableBatchStore & DurableJobPublicationRepository,
         opts.publisher,
         records,
-        opts.delaySeconds ? { delaySeconds: opts.delaySeconds } : undefined,
+        opts.delaySeconds
+          ? { delaySeconds: opts.delaySeconds }
+          : undefined,
       )).map((result): DispatchDurableJobBatchResult<Queue> => {
         if (result.status === 'published')
           return { queue: result.queue, status: 'sent' }
@@ -465,10 +481,16 @@ export async function createJobBatch<
     : await dispatchDurableJobBatch(
         opts.publisher,
         records,
-        opts.delaySeconds ? { delaySeconds: opts.delaySeconds } : undefined,
+        opts.delaySeconds
+          ? { delaySeconds: opts.delaySeconds }
+          : undefined,
       )
 
-  return { batchId, jobIds: records.map(r => r.id), dispatched }
+  return {
+    batchId,
+    jobIds: records.map(r => r.id),
+    dispatched,
+  }
 }
 
 // ============================================
@@ -602,8 +624,19 @@ export async function recoverOrphanedBatches<
   Payload extends object = Record<string, unknown>,
   Queue extends string = string,
 >(opts: RecoverOrphanedBatchesOptions<Name, Payload, Queue>): Promise<RecoverOrphanedBatchesResult> {
-  if (!opts.store.findOrphanedBatches || !opts.store.finishOrphanedBatch)
-    return { scanned: 0, recovered: 0, onFinishDispatched: 0, onFinishFailed: 0, skipped: 0, unrecoverable: 0, batches: [], unrecoverableBatches: [], errors: [] }
+  if (!opts.store.findOrphanedBatches || !opts.store.finishOrphanedBatch) {
+    return {
+      scanned: 0,
+      recovered: 0,
+      onFinishDispatched: 0,
+      onFinishFailed: 0,
+      skipped: 0,
+      unrecoverable: 0,
+      batches: [],
+      unrecoverableBatches: [],
+      errors: [],
+    }
+  }
 
   const candidates = await opts.store.findOrphanedBatches({
     before: opts.before,
@@ -663,7 +696,9 @@ export async function settleBatchMember<
   Payload extends object = Record<string, unknown>,
   Queue extends string = string,
 >(opts: SettleBatchMemberOptions<Name, Payload, Queue>): Promise<SettleBatchMemberResult> {
-  const batchId = opts.batchId ?? (opts.jobId ? await opts.store.getJobBatchId(opts.jobId) : null)
+  const batchId = opts.batchId ?? (opts.jobId
+    ? await opts.store.getJobBatchId(opts.jobId)
+    : null)
   if (!batchId)
     return { batchComplete: false, onFinishDispatched: false }
 
@@ -704,7 +739,9 @@ export async function createParentJobBatch<
     totalJobs: 0,
     pendingJobs: 0,
     failedJobs: 0,
-    onFinish: opts.onFinish ? serializeDurableJobContinuation(opts.onFinish) : null,
+    onFinish: opts.onFinish
+      ? serializeDurableJobContinuation(opts.onFinish)
+      : null,
     allowFailures: opts.allowFailures ?? false,
     siteId: opts.siteId ?? null,
     userId: opts.userId ?? null,
@@ -752,7 +789,9 @@ function orphanedBatchPredicate(
       WHERE child_batches.parent_batch_id = ${batches}.id
         AND child_batches.finished_at IS NULL
     )`,
-    `${terminalEvidence} ${evidence === 'recoverable' ? '>=' : '<'} total_jobs`,
+    `${terminalEvidence} ${evidence === 'recoverable'
+      ? '>='
+      : '<'} total_jobs`,
   ].filter(Boolean)
   return clauses.join('\n          AND ')
 }

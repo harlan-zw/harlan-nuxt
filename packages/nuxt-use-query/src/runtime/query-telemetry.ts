@@ -69,12 +69,16 @@ export function useQueryTelemetry(): QueryTelemetry {
       return state
     },
     finish(input) {
-      const state = input._tag === 'started' ? input.state : undefined
+      const state = input._tag === 'started'
+        ? input.state
+        : undefined
       if (state?.finished)
         return
       if (state)
         state.finished = true
-      const descriptor = input._tag === 'started' ? input.state : input.descriptor
+      const descriptor = input._tag === 'started'
+        ? input.state
+        : input.descriptor
       const endedAt = Date.now()
       const startedAt = state?.startedAt ?? endedAt
       const eventBase = {
@@ -88,7 +92,12 @@ export function useQueryTelemetry(): QueryTelemetry {
         startedAt,
       }
       const event: QueryTelemetryFinishEvent = input.status === 'deferred'
-        ? { ...eventBase, deadline: input.deadline, reason: input.reason, status: input.status }
+        ? {
+            ...eventBase,
+            deadline: input.deadline,
+            reason: input.reason,
+            status: input.status,
+          }
         : { ...eventBase, status: input.status }
       callTelemetryHook(hooks, NUXT_USE_QUERY_TELEMETRY_HOOKS.queryFinish, event)
     },

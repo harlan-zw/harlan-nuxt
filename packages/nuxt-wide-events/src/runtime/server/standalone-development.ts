@@ -7,7 +7,9 @@ import { createBackgroundWideEvent } from './standalone-core'
 /** Create one development Wide Event for a background operation. */
 export function createWideEvent(initialFields?: WideEventFields): BackgroundWideEvent {
   return createBackgroundWideEvent(initialFields, {
-    ...(config.console ? { output: writeDevelopmentWideEvent } : {}),
+    ...(config.console
+      ? { output: writeDevelopmentWideEvent }
+      : {}),
     service: config.service,
   })
 }

@@ -45,11 +45,20 @@ export function defaultJobDataPoint(event: JobMetricsEvent): AnalyticsEngineData
   // Narrow rather than guess: only a completed run has stats, and only a
   // failed/released one has an error. `cause` is an arbitrary thrown object and is
   // deliberately never written (blobs total ≤5120 bytes).
-  const stats = event.status === 'completed' ? event.stats : undefined
-  const error = event.status === 'completed' ? null : event.error ?? null
+  const stats = event.status === 'completed'
+    ? event.stats
+    : undefined
+  const error = event.status === 'completed'
+    ? null
+    : event.error ?? null
   return {
     indexes: [event.queue],
-    blobs: [event.queue, event.jobType, event.status, error],
+    blobs: [
+      event.queue,
+      event.jobType,
+      event.status,
+      error,
+    ],
     // doubles are positional — keep this order stable (the AE SQL API references
     // double1..double6). duration, attempts, then the reported execution stats.
     doubles: [

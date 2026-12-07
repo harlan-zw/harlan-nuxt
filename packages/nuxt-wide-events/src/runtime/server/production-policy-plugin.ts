@@ -65,7 +65,9 @@ function isExcluded(event: WideEventLike): boolean {
     return cached
   const path = event.path ?? ''
   const query = path.indexOf('?')
-  const excluded = config.exclude?.test(query === -1 ? path : path.slice(0, query)) ?? false
+  const excluded = config.exclude?.test(query === -1
+    ? path
+    : path.slice(0, query)) ?? false
   context[EXCLUDED_KEY] = excluded
   return excluded
 }
@@ -79,5 +81,7 @@ function errorStatus(error: unknown): number {
     return 500
   const input = error as Record<string, unknown>
   const status = input.statusCode ?? input.status
-  return typeof status === 'number' && Number.isInteger(status) ? status : 500
+  return typeof status === 'number' && Number.isInteger(status)
+    ? status
+    : 500
 }

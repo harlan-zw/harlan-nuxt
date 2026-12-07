@@ -13,7 +13,9 @@ export function defineD1Check(options: D1CheckOptions): Check {
   return defineCheck({
     id: options.id,
     async run({ event, collect }) {
-      const env = event ? resolveCloudflareBindings<Record<string, unknown>>(event) : undefined
+      const env = event
+        ? resolveCloudflareBindings<Record<string, unknown>>(event)
+        : undefined
       const db = env?.[options.binding] as { prepare?: (sql: string) => { first: () => Promise<unknown> } } | undefined
       if (typeof db?.prepare !== 'function')
         return unavailable('D1 binding is unavailable.')

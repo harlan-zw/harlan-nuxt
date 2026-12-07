@@ -14,7 +14,12 @@ describe('inspection target', () => {
     expect(resolveInspectionTarget('https://example.com/about')).toBe('https://example.com/about')
   })
 
-  it.each(['//example.com', 'file:///etc/passwd', 'javascript:alert(1)', '/\\example.com'])('rejects unsafe targets: %s', (target) => {
+  it.each([
+    '//example.com',
+    'file:///etc/passwd',
+    'javascript:alert(1)',
+    '/\\example.com',
+  ])('rejects unsafe targets: %s', (target) => {
     expect(() => resolveInspectionTarget(target, 'http://localhost:3000/')).toThrow()
   })
 
@@ -24,7 +29,12 @@ describe('inspection target', () => {
 
   it('parses server metadata and rejects invalid process IDs and URLs', () => {
     expect(parseDevServer({ pid: 123, url: 'http://localhost:4317/app/' })).toEqual({ pid: 123, url: 'http://localhost:4317/app/' })
-    for (const value of [null, {}, { pid: -1, url: 'http://localhost/' }, { pid: 1, url: 'file:///tmp' }])
+    for (const value of [
+      null,
+      {},
+      { pid: -1, url: 'http://localhost/' },
+      { pid: 1, url: 'file:///tmp' },
+    ])
       expect(() => parseDevServer(value)).toThrow('server metadata')
   })
 

@@ -70,7 +70,10 @@ describe('resolveLayerFile', () => {
     const root = await mkdtemp(join(tmpdir(), 'domain-events-layer-'))
     const result = resolveLayerFile('./server/observer', [root])
     expect(result._tag).toBe('err')
-    if (result._tag === 'err')
-      expect(result.searched).toEqual([join(root, 'server/observer')])
+    if (result._tag === 'err') {
+      expect(result.searched).toEqual([
+        join(root, 'server/observer'),
+      ])
+    }
   })
 })

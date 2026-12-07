@@ -52,7 +52,11 @@ describe('useNuxtSubscription · nuxt-env (in-process Nuxt)', () => {
     useNuxtSubscription<{ n: number }>({
       source: (c) => { ctx = c },
       // A schema with a `.parse` method (Zod-shaped) coerces the frame.
-      schema: { parse: (raw: any) => ({ n: Number(raw.n) }) },
+      schema: {
+        parse: (raw: any) => ({
+          n: Number(raw.n),
+        }),
+      },
       onMessage,
     })
     await ready()
@@ -212,7 +216,11 @@ describe('useNuxtSubscription · nuxt-env (in-process Nuxt)', () => {
     const cleanup = vi.fn()
     const source = vi.fn(() => cleanup)
     const enabled = ref(true)
-    useNuxtSubscription({ source, onMessage: () => {}, enabled })
+    useNuxtSubscription({
+      source,
+      onMessage: () => {},
+      enabled,
+    })
     await ready()
     expect(source).toHaveBeenCalledTimes(1)
 
@@ -229,7 +237,10 @@ describe('useNuxtSubscription · nuxt-env (in-process Nuxt)', () => {
     const source = vi.fn()
     const scope = effectScope()
     scope.run(() => {
-      useNuxtSubscription({ source, onMessage: () => {} })
+      useNuxtSubscription({
+        source,
+        onMessage: () => {},
+      })
     })
     // Unmount before the idle callback that establishes the source.
     scope.stop()

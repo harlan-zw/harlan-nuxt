@@ -45,10 +45,18 @@ export default defineNuxtPlugin({
     Sentry.init({
       dsn: target.dsn,
       environment,
-      ...(target.release ? { release: target.release } : {}),
+      ...(target.release
+        ? { release: target.release }
+        : {}),
       tracesSampleRate: resolveTracesSampleRate(target.tracesSampleRate, environment),
       ...createSentryInitOptions({ sdkVersion: Sentry.SDK_VERSION, dataCollection: policy.dataCollection, logs: false }),
-      ...(target.app ? { initialScope: { tags: { app: target.app } } } : {}),
+      ...(target.app
+        ? {
+            initialScope: {
+              tags: { app: target.app },
+            },
+          }
+        : {}),
       ignoreErrors: noise.ignoreErrors,
       denyUrls: noise.denyUrls,
       beforeSend: createBeforeSend(policy),

@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { preparePublicSponsors, toGitHubSponsorsResponse } from '../src/runtime/server/github'
 
-const tiers = [{ key: 'top', minimumMonthlyDollars: 50 }]
+const tiers = [
+  { key: 'top', minimumMonthlyDollars: 50 },
+]
 const empty = preparePublicSponsors([], tiers).collection
 
 describe('toGitHubSponsorsResponse', () => {
@@ -38,13 +40,24 @@ describe('toGitHubSponsorsResponse', () => {
 describe('preparePublicSponsors override reporting', () => {
   it('reports override keys that matched no sponsor', () => {
     const prepared = preparePublicSponsors(
-      [{
-        monthlyDollars: 50,
-        privacyLevel: 'PUBLIC',
-        sponsor: { avatarUrl: 'https://a.example.com/x', linkUrl: 'https://github.com/MassiveMonster', login: 'MassiveMonster', name: 'Massive Monster', websiteUrl: null },
-      }],
+      [
+        {
+          monthlyDollars: 50,
+          privacyLevel: 'PUBLIC',
+          sponsor: {
+            avatarUrl: 'https://a.example.com/x',
+            linkUrl: 'https://github.com/MassiveMonster',
+            login: 'MassiveMonster',
+            name: 'Massive Monster',
+            websiteUrl: null,
+          },
+        },
+      ],
       tiers,
-      { 'MassiveMonster': { name: 'Kintell' }, 'Kintell-labs': { name: 'Kintell' } },
+      {
+        'MassiveMonster': { name: 'Kintell' },
+        'Kintell-labs': { name: 'Kintell' },
+      },
     )
     expect(prepared.unmatchedOverrides).toEqual(['Kintell-labs'])
     expect(prepared.collection.sponsors[0]?.name).toBe('Kintell')
@@ -52,13 +65,23 @@ describe('preparePublicSponsors override reporting', () => {
 
   it('reports no unmatched keys when every override matched', () => {
     const prepared = preparePublicSponsors(
-      [{
-        monthlyDollars: 50,
-        privacyLevel: 'PUBLIC',
-        sponsor: { avatarUrl: 'https://a.example.com/x', linkUrl: 'https://github.com/x', login: 'x', name: 'X', websiteUrl: null },
-      }],
+      [
+        {
+          monthlyDollars: 50,
+          privacyLevel: 'PUBLIC',
+          sponsor: {
+            avatarUrl: 'https://a.example.com/x',
+            linkUrl: 'https://github.com/x',
+            login: 'x',
+            name: 'X',
+            websiteUrl: null,
+          },
+        },
+      ],
       tiers,
-      { x: { name: 'Ex' } },
+      {
+        x: { name: 'Ex' },
+      },
     )
     expect(prepared.unmatchedOverrides).toEqual([])
   })

@@ -21,22 +21,56 @@ const base: JobMetricsEventBase = {
 
 // ── JobMetricsEvent: discriminated on `status` ──────────────────────────────
 
-const completed: JobMetricsEvent = { ...base, status: 'completed', durationMs: 1, stats: { rowsFetched: 3 } }
-const failed: JobMetricsEvent = { ...base, status: 'failed', durationMs: 1, error: 'TypeError: x', cause: new TypeError('x') }
-const released: JobMetricsEvent = { ...base, status: 'released', durationMs: null, error: 'rate-limited' }
+const completed: JobMetricsEvent = {
+  ...base,
+  status: 'completed',
+  durationMs: 1,
+  stats: { rowsFetched: 3 },
+}
+const failed: JobMetricsEvent = {
+  ...base,
+  status: 'failed',
+  durationMs: 1,
+  error: 'TypeError: x',
+  cause: new TypeError('x'),
+}
+const released: JobMetricsEvent = {
+  ...base,
+  status: 'released',
+  durationMs: null,
+  error: 'rate-limited',
+}
 void completed
 void failed
 void released
 
 // A completed run has no error and no thrown cause.
 // @ts-expect-error `cause` is not on the completed variant
-void ({ ...base, status: 'completed', durationMs: 1, stats: {}, cause: new Error('x') } satisfies JobMetricsEvent)
+void ({
+  ...base,
+  status: 'completed',
+  durationMs: 1,
+  stats: {},
+  cause: new Error('x'),
+} satisfies JobMetricsEvent)
 // @ts-expect-error `error` is not on the completed variant
-void ({ ...base, status: 'completed', durationMs: 1, stats: {}, error: 'boom' } satisfies JobMetricsEvent)
+void ({
+  ...base,
+  status: 'completed',
+  durationMs: 1,
+  stats: {},
+  error: 'boom',
+} satisfies JobMetricsEvent)
 
 // A failed run carries a headline and no stats.
 // @ts-expect-error `stats` is not on the failed variant
-void ({ ...base, status: 'failed', durationMs: 1, error: 'x', stats: {} } satisfies JobMetricsEvent)
+void ({
+  ...base,
+  status: 'failed',
+  durationMs: 1,
+  error: 'x',
+  stats: {},
+} satisfies JobMetricsEvent)
 // @ts-expect-error `error` is required on the failed variant
 void ({ ...base, status: 'failed', durationMs: 1 } satisfies JobMetricsEvent)
 
@@ -48,15 +82,22 @@ void ({ ...base, status: 'released', durationMs: 42 } satisfies JobMetricsEvent)
 function readsOnlyWhatExists(event: JobMetricsEvent): number {
   if (event.status === 'completed')
     return event.stats.rowsFetched ?? 0
-  if (event.status === 'failed')
-    return event.cause instanceof Error ? 1 : 0
+  if (event.status === 'failed') {
+    return event.cause instanceof Error
+      ? 1
+      : 0
+  }
   return event.error ? 1 : 0
 }
 void readsOnlyWhatExists
 
 // ── CfJobsLogEvent: `stage` is a closed union, not `string` ─────────────────
 
-const log: CfJobsLogEvent = { stage: 'unexpected', error: 'boom', cause: new Error('boom') }
+const log: CfJobsLogEvent = {
+  stage: 'unexpected',
+  error: 'boom',
+  cause: new Error('boom'),
+}
 void log
 
 // @ts-expect-error an unknown stage must not compile

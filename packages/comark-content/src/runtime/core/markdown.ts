@@ -22,15 +22,31 @@ function stripHighlight(node: Node): Node {
     return node
   const [tag, attributes, ...children] = node
   if (tag !== 'pre') {
-    return [tag, attributes, ...children.map(stripHighlight)] as Node
+    return [
+      tag,
+      attributes,
+      ...children.map(stripHighlight),
+    ] as Node
   }
   const classes = String(attributes.class ?? '').split(/\s+/).filter(Boolean)
   if (!classes.some(value => highlightClasses.has(value)))
     return node
   const { class: _class, style: _style, ...rest } = attributes
-  const language = typeof rest.language === 'string' ? rest.language : undefined
+  const language = typeof rest.language === 'string'
+    ? rest.language
+    : undefined
   const code = children.map(child => textContent(child as Node)).join('')
-  return ['pre', rest, ['code', language ? { class: `language-${language}` } : {}, code]] as Node
+  return [
+    'pre',
+    rest,
+    [
+      'code',
+      language
+        ? { class: `language-${language}` }
+        : {},
+      code,
+    ],
+  ] as Node
 }
 
 /**
@@ -46,7 +62,12 @@ function stripHighlight(node: Node): Node {
 export function renderPageMarkdown(body: PageCollectionItemBase['body'], options: RenderPageMarkdownOptions = {}): Promise<string> {
   return renderMarkdown(
     options.frontmatter
-      ? { ...body, nodes: body.nodes.map(stripHighlight) }
-      : { nodes: body.nodes.map(stripHighlight) },
+      ? {
+          ...body,
+          nodes: body.nodes.map(stripHighlight),
+        }
+      : {
+          nodes: body.nodes.map(stripHighlight),
+        },
   )
 }

@@ -40,7 +40,12 @@ function nuxtWithCapturedHooks(dev: boolean, serverSourceMaps = false): {
       hooks.push(name)
       callbacks[name] = callback
     },
-    options: { dev, nitro: {}, runtimeConfig: {}, sourcemap: { server: serverSourceMaps } },
+    options: {
+      dev,
+      nitro: {},
+      runtimeConfig: {},
+      sourcemap: { server: serverSourceMaps },
+    },
   } as unknown as Nuxt
   return { callbacks, hooks, nuxt }
 }
@@ -101,7 +106,11 @@ describe('configureNitroCloudflare', () => {
 
     expect(nitro.cloudflare?.wrangler?.find_additional_modules).toBe(true)
     expect(nitro.cloudflare?.wrangler?.rules).toEqual([
-      { type: 'ESModule', globs: ['**/*.mjs'], fallthrough: true },
+      {
+        type: 'ESModule',
+        globs: ['**/*.mjs'],
+        fallthrough: true,
+      },
     ])
   })
 
@@ -196,12 +205,19 @@ describe('authored Wrangler config', () => {
     const authoredFlags = ['nodejs_compat', 'global_fetch_strictly_public']
     const rootDir = projectWithWranglerConfig(JSON.stringify({ compatibility_flags: authoredFlags }))
     const nitro: NitroCloudflareShape = {
-      cloudflare: { wrangler: { compatibility_flags: ['global_fetch_strictly_public', 'enable_nodejs_http_modules'] } },
+      cloudflare: {
+        wrangler: {
+          compatibility_flags: ['global_fetch_strictly_public', 'enable_nodejs_http_modules'],
+        },
+      },
     }
 
     configureNitroCloudflare(nitro, {}, { rootDir, nitroVersion: 3 })
 
-    const written = [...nitro.cloudflare!.wrangler!.compatibility_flags!, ...authoredFlags]
+    const written = [
+      ...nitro.cloudflare!.wrangler!.compatibility_flags!,
+      ...authoredFlags,
+    ]
     expect(written.toSorted()).toEqual([
       'enable_nodejs_http_modules',
       'global_fetch_strictly_public',
@@ -212,7 +228,9 @@ describe('authored Wrangler config', () => {
 
   it('keeps authored observability and source maps over module defaults', () => {
     const rootDir = projectWithWranglerConfig(JSON.stringify({
-      observability: { logs: { head_sampling_rate: 1 } },
+      observability: {
+        logs: { head_sampling_rate: 1 },
+      },
       upload_source_maps: true,
     }))
     const nitro: NitroCloudflareShape = {}
@@ -251,7 +269,12 @@ describe('setupCloudflareModule', () => {
 
   it.each<{ devStorage: NonNullable<NitroCloudflareShape['storage']>, expectedDriver: string }>([
     { devStorage: {}, expectedDriver: 'memory' },
-    { devStorage: { cache: { driver: 'fs', base: '/tmp/custom-prerender-cache' } }, expectedDriver: 'fs' },
+    {
+      devStorage: {
+        cache: { driver: 'fs', base: '/tmp/custom-prerender-cache' },
+      },
+      expectedDriver: 'fs',
+    },
   ])('resolves the Nitro 3 prerender cache to $expectedDriver and keeps Worker KV', ({ devStorage, expectedDriver }) => {
     interface PrerenderOptions {
       preset: string
@@ -260,10 +283,19 @@ describe('setupCloudflareModule', () => {
       devStorage: NitroCloudflareShape['storage']
     }
     const { callbacks, nuxt } = nuxtWithCapturedHooks(false)
-    setupCloudflareModule({ bindingTypes: false, enabled: true, kvCache: { binding: 'CACHE' } }, nuxt)
+    setupCloudflareModule({
+      bindingTypes: false,
+      enabled: true,
+      kvCache: { binding: 'CACHE' },
+    }, nuxt)
 
     const hook = vi.fn<(name: string, handler: (prerenderer: { options: PrerenderOptions }) => void) => void>()
-    Reflect.apply(callbacks['nitro:init']!, undefined, [{ hooks: { hook }, options: { preset: 'cloudflare-module' } }])
+    Reflect.apply(callbacks['nitro:init']!, undefined, [
+      {
+        hooks: { hook },
+        options: { preset: 'cloudflare-module' },
+      },
+    ])
     const prerender = hook.mock.calls.find(([name]) => name === 'prerender:init')![1]
     const worker = {
       preset: 'cloudflare-module',
@@ -271,14 +303,20 @@ describe('setupCloudflareModule', () => {
       storage: (nuxt.options.nitro as NitroCloudflareShape).storage!,
       devStorage,
     }
-    const options = { ...worker, preset: 'nitro-prerender', storage: { ...worker.storage } }
+    const options = {
+      ...worker,
+      preset: 'nitro-prerender',
+      storage: { ...worker.storage },
+    }
 
     prerender({ options })
 
     const mounts = resolveStorageMounts(options)
     expect(mounts.find((mount: { path: string }) => mount.path === 'cache')).toMatchObject({
       name: expectedDriver,
-      options: expectedDriver === 'fs' ? { base: '/tmp/custom-prerender-cache' } : {},
+      options: expectedDriver === 'fs'
+        ? { base: '/tmp/custom-prerender-cache' }
+        : {},
     })
     expect(resolveStorageMounts(worker).find((mount: { path: string }) => mount.path === 'cache')).toMatchObject({
       name: expect.stringMatching(/\/src\/storage\.ts$/),
@@ -314,7 +352,9 @@ describe('setupCloudflareModule', () => {
 
   it('blocks a production build with a populated runtime secret default', () => {
     const { callbacks, nuxt } = nuxtWithCapturedHooks(false)
-    Object.assign(nuxt.options.runtimeConfig, { oauth: { clientSecret: 'oauth-sentinel' } })
+    Object.assign(nuxt.options.runtimeConfig, {
+      oauth: { clientSecret: 'oauth-sentinel' },
+    })
     vi.stubEnv('NUXT_OAUTH_CLIENT_SECRET', 'oauth-sentinel')
 
     setupCloudflareModule({ bindingTypes: false, enabled: true }, nuxt)
@@ -335,7 +375,9 @@ describe('setupCloudflareModule', () => {
     // include one declared by another package's augmentation.
     const fire = callbacks['wide-events:fields'] as unknown as
       (registry: { add: (moduleName: string, fields: readonly string[]) => void }) => void
-    fire({ add: (m, f) => void added.push([m, f]) })
+    fire({
+      add: (m, f) => void added.push([m, f]),
+    })
 
     expect(added).toHaveLength(1)
     const [moduleName, fields] = added[0]!
@@ -374,7 +416,12 @@ describe('setupCloudflareModule', () => {
 
     setupCloudflareModule({ bindingTypes: false, enabled: true }, nuxt)
 
-    expect(hooks).toEqual(['wide-events:fields', 'modules:done', 'nitro:config', 'nitro:init'])
+    expect(hooks).toEqual([
+      'wide-events:fields',
+      'modules:done',
+      'nitro:config',
+      'nitro:init',
+    ])
   })
 
   it('uses Nuxt server source maps as the upload policy', () => {
@@ -395,7 +442,10 @@ describe('setupCloudflareModule', () => {
       bindingTypes: false,
       enabled: true,
       workersCache: { _tag: 'disabled' },
-      fast404: { allowPrefixes: ['/feed.xml'], edgeCacheTtlSeconds: 600 },
+      fast404: {
+        allowPrefixes: ['/feed.xml'],
+        edgeCacheTtlSeconds: 600,
+      },
       static404Fallback: { assetPath: '/errors/404.html' },
     }, nuxt)
 

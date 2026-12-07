@@ -10,24 +10,26 @@ function runtimeApp(): RuntimeApp {
   const hooks = useNitroHooks()
   const state = hooks as typeof hooks & { [DISPATCH]?: ReturnType<typeof createParallelHookCaller> }
   const dispatch = state[DISPATCH] ??= createParallelHookCaller(hooks as Parameters<typeof createParallelHookCaller>[0], 'wide-events:emit')
-  return { hooks: {
-    hook(name, handler) {
-      if (name === 'request')
-        hooks.hook('request', event => handler(requestEvent(event)))
-      else if (name === 'response')
-        hooks.hook('response', (response, event) => handler(response, requestEvent(event)))
-      else if (name === 'error')
-        hooks.hook('error', (error, context) => handler(error, { ...context, event: context.event && requestEvent(context.event) }))
-      else
-        hooks.hook(name as never, handler as never)
+  return {
+    hooks: {
+      hook(name, handler) {
+        if (name === 'request')
+          hooks.hook('request', event => handler(requestEvent(event)))
+        else if (name === 'response')
+          hooks.hook('response', (response, event) => handler(response, requestEvent(event)))
+        else if (name === 'error')
+          hooks.hook('error', (error, context) => handler(error, { ...context, event: context.event && requestEvent(context.event) }))
+        else
+          hooks.hook(name as never, handler as never)
+      },
+      callHookParallel: async (name, ...args) => {
+        if (name !== 'wide-events:emit')
+          throw new Error('Parallel dispatch supports only wide-events:emit.')
+        await dispatch(...args)
+      },
+      callHook: async (name, ...args) => { await hooks.callHook(name as never, ...args as never) },
     },
-    callHookParallel: async (name, ...args) => {
-      if (name !== 'wide-events:emit')
-        throw new Error('Parallel dispatch supports only wide-events:emit.')
-      await dispatch(...args)
-    },
-    callHook: async (name, ...args) => { await hooks.callHook(name as never, ...args as never) },
-  } }
+  }
 }
 
 function requestEvent(event: Parameters<NitroRuntimeHooks['request']>[0]) {
@@ -49,7 +51,9 @@ function requestEvent(event: Parameters<NitroRuntimeHooks['request']>[0]) {
       if (key === 'context')
         return context
       const value = Reflect.get(target, key, target)
-      return typeof value === 'function' ? value.bind(target) : value
+      return typeof value === 'function'
+        ? value.bind(target)
+        : value
     },
   })
 }

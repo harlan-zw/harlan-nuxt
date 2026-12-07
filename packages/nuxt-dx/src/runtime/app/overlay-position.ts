@@ -60,11 +60,19 @@ export function overlayPositionFromPoint(point: Point, viewport: Size): OverlayP
     ? point.x / viewport.width
     : point.y / viewport.height
 
-  return { _tag: edge, offset: snapOffset(clamp(axisValue * 100, 0, 100)) }
+  return {
+    _tag: edge,
+    offset: snapOffset(clamp(axisValue * 100, 0, 100)),
+  }
 }
 
 export function defaultOverlayPosition(position: 'bottom-left' | 'bottom-right'): OverlayPosition {
-  return { _tag: 'bottom', offset: position === 'bottom-left' ? 0 : 100 }
+  return {
+    _tag: 'bottom',
+    offset: position === 'bottom-left'
+      ? 0
+      : 100,
+  }
 }
 
 export function parseOverlayPosition(raw: string): OverlayPosition {
@@ -78,7 +86,10 @@ export function parseOverlayPosition(raw: string): OverlayPosition {
     && typeof value.offset === 'number'
     && Number.isFinite(value.offset)
   ) {
-    return { _tag: value._tag as OverlayEdge, offset: clamp(value.offset, 0, 100) }
+    return {
+      _tag: value._tag as OverlayEdge,
+      offset: clamp(value.offset, 0, 100),
+    }
   }
   throw new Error('Saved Nuxt DX overlay position is invalid.')
 }

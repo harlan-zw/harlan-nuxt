@@ -83,7 +83,9 @@ export async function recoverDurableJobs<
   const terminalizedJobs = await failStaleReservedDurableJobs(repository, {
     now: nowSeconds,
     staleBefore,
-    error: opts.staleError ? `${opts.staleError}: exhausted retries` : 'exhausted retries',
+    error: opts.staleError
+      ? `${opts.staleError}: exhausted retries`
+      : 'exhausted retries',
     limit,
   })
   if (terminalizedJobs.length > 0)
@@ -140,8 +142,12 @@ export async function recoverDurableJobs<
     ? await findDispatchableDurableJobs(repository, {
         now: nowSeconds,
         createdBefore: nowSeconds - orphanedSeconds,
-        ...(redeliveryGraceSeconds > 0 ? { staleReleasedBefore: nowSeconds - redeliveryGraceSeconds } : {}),
-        ...(redispatchGraceSeconds > 0 ? { redispatchedBefore: nowSeconds - redispatchGraceSeconds } : {}),
+        ...(redeliveryGraceSeconds > 0
+          ? { staleReleasedBefore: nowSeconds - redeliveryGraceSeconds }
+          : {}),
+        ...(redispatchGraceSeconds > 0
+          ? { redispatchedBefore: nowSeconds - redispatchGraceSeconds }
+          : {}),
         publication: 'published',
         limit: orphanLimit,
       })
@@ -149,8 +155,17 @@ export async function recoverDurableJobs<
 
   const releasedIds = new Set(stale.slice(0, released).map(job => job.id))
   const dispatchable = uniqueJobs(redeliveryGraceSeconds > 0
-    ? [...unpublished, ...staleReleased, ...orphaned.filter(job => !releasedIds.has(job.id))]
-    : [...unpublished, ...stale.slice(0, released), ...staleReleased, ...orphaned]).slice(0, limit)
+    ? [
+        ...unpublished,
+        ...staleReleased,
+        ...orphaned.filter(job => !releasedIds.has(job.id)),
+      ]
+    : [
+        ...unpublished,
+        ...stale.slice(0, released),
+        ...staleReleased,
+        ...orphaned,
+      ]).slice(0, limit)
   const publicationRepository = repository as DurableJobRecoveryRepository<Queue, Record> & Partial<DurableJobPublicationRepository>
   const dispatchResults: Array<DispatchDurableJobBatchResult<Queue>> = publicationRepository.markJobsPublished && publicationRepository.noteJobsDispatchFailure
     ? (await publishDurableJobBatch(

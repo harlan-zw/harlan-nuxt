@@ -89,7 +89,10 @@ describe('broadcast playground', async () => {
     const client = await createWsClient('/__cf-jobs/ws')
     try {
       await client.waitFor('ready', message => message.channel === 'system' && message.event === 'ready')
-      client.send({ event: 'subscribe', channels: ['site:blocked'] })
+      client.send({
+        event: 'subscribe',
+        channels: ['site:blocked'],
+      })
 
       const subscribed = await client.waitFor<{ channels: string[], rejected: string[] }>(
         'blocked subscription result',

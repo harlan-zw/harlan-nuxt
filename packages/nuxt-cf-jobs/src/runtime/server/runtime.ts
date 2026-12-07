@@ -154,7 +154,10 @@ export async function runDurableJobBatchMessage<
       await opts.onBatchProgress(progress)
     if (ack)
       opts.message.ack()
-    return { run, settled: { batchComplete: false, onFinishDispatched: false, progress } }
+    return {
+      run,
+      settled: { batchComplete: false, onFinishDispatched: false, progress },
+    }
   }
 
   const jobId = opts.getJobId?.(opts.message.body) ?? opts.message.body.jobId
@@ -167,7 +170,10 @@ export async function runDurableJobBatchMessage<
   if (knownBatchId === null && !finish) {
     if (ack)
       opts.message.ack()
-    return { run, settled: { batchComplete: false, onFinishDispatched: false } }
+    return {
+      run,
+      settled: { batchComplete: false, onFinishDispatched: false },
+    }
   }
 
   const { settled, settlementDeferral } = await settleDurableJobBatch({
@@ -175,12 +181,19 @@ export async function runDurableJobBatchMessage<
     jobId,
     batchId: knownBatchId,
     finish,
-    failed: run.status === 'settlement-recovered' ? run.settlement.status !== 'completed' : run.status !== 'completed',
+    failed: run.status === 'settlement-recovered'
+      ? run.settlement.status !== 'completed'
+      : run.status !== 'completed',
   })
   if (ack)
     opts.message.ack()
 
-  return { run: settlementDeferral ? { ...run, settlementDeferral } as RunDurableJobMessageResult : run, settled }
+  return {
+    run: settlementDeferral
+      ? { ...run, settlementDeferral } as RunDurableJobMessageResult
+      : run,
+    settled,
+  }
 }
 
 async function settleDurableJobBatch(opts: {
@@ -224,7 +237,9 @@ async function settleDurableJobBatch(opts: {
     : await settleBatchMember({
         store,
         jobId: opts.jobId,
-        ...(typeof opts.batchId === 'string' ? { batchId: opts.batchId } : {}),
+        ...(typeof opts.batchId === 'string'
+          ? { batchId: opts.batchId }
+          : {}),
         failed: opts.failed,
         dispatchOnFinish: finish && opts.dispatchOnFinish
           ? async (input) => {
@@ -318,10 +333,20 @@ export async function runLightweightMessage<Env, Db, Logger>(
 ): Promise<RunLightweightMessageResult> {
   const { message, registry, createJobContext, traceMarker } = opts
   const body = (message.body ?? {}) as Record<string, unknown>
-  const taskName = typeof body._task === 'string' ? body._task : ''
-  const definition = taskName ? registry.getJobDefinition?.(taskName) : undefined
+  const taskName = typeof body._task === 'string'
+    ? body._task
+    : ''
+  const definition = taskName
+    ? registry.getJobDefinition?.(taskName)
+    : undefined
   if (!definition) {
-    opts.onLog?.({ stage: 'invalid_payload', taskName, error: taskName ? `No handler for task: ${taskName}` : 'No _task in payload' })
+    opts.onLog?.({
+      stage: 'invalid_payload',
+      taskName,
+      error: taskName
+        ? `No handler for task: ${taskName}`
+        : 'No _task in payload',
+    })
     opts.markDuplicate?.(message.id)
     message.ack()
     return { status: 'invalid' }
@@ -333,13 +358,19 @@ export async function runLightweightMessage<Env, Db, Logger>(
   }
 
   const job: DispatchableJob = {
-    id: `${taskName}:${typeof body.jobId === 'string' ? body.jobId : crypto.randomUUID()}`,
+    id: `${taskName}:${typeof body.jobId === 'string'
+      ? body.jobId
+      : crypto.randomUUID()}`,
     queue: definition.queue ?? '',
     payload: body,
     attempts: message.attempts,
     batchId: null,
-    siteId: typeof body.siteId === 'string' ? body.siteId : null,
-    userId: typeof body.userId === 'number' ? body.userId : null,
+    siteId: typeof body.siteId === 'string'
+      ? body.siteId
+      : null,
+    userId: typeof body.userId === 'number'
+      ? body.userId
+      : null,
   }
 
   try {
@@ -348,7 +379,13 @@ export async function runLightweightMessage<Env, Db, Logger>(
       job,
       traceMarker,
       createContext: async ({ control }) => {
-        const ctx = await createJobContext({ job, storedJob: job, taskName, payload: job.payload, control })
+        const ctx = await createJobContext({
+          job,
+          storedJob: job,
+          taskName,
+          payload: job.payload,
+          control,
+        })
         return {
           ...ctx,
           async release(delaySeconds) {
@@ -367,7 +404,13 @@ export async function runLightweightMessage<Env, Db, Logger>(
       },
     })
     if (!dispatch.success) {
-      opts.onLog?.({ stage: 'invalid_payload', taskName, error: dispatch.error ? formatJobError(dispatch.error) : 'invalid payload' })
+      opts.onLog?.({
+        stage: 'invalid_payload',
+        taskName,
+        error: dispatch.error
+          ? formatJobError(dispatch.error)
+          : 'invalid payload',
+      })
       opts.markDuplicate?.(message.id)
       message.ack()
       return { status: 'dispatch-failed' }
@@ -389,7 +432,13 @@ export async function runLightweightMessage<Env, Db, Logger>(
   catch (error) {
     // Rely on CF max_retries → DLQ for terminal exhaustion.
     const delaySeconds = resolveJobRetryDelay(definition, message.attempts)
-    opts.onLog?.({ stage: 'unexpected', taskName, error: describeCause(error), stack: describeCauseWithStack(error), cause: error })
+    opts.onLog?.({
+      stage: 'unexpected',
+      taskName,
+      error: describeCause(error),
+      stack: describeCauseWithStack(error),
+      cause: error,
+    })
     message.retry({ delaySeconds })
     return { status: 'errored' }
   }
@@ -479,7 +528,13 @@ export function resolveStoredJobRetryDelay(
 function createStoredJobRetryDelay(onLog: ((event: CfJobsLogEvent) => void) | undefined) {
   return ({ job }: { error: unknown, job: D1DurableJobRecord }): number => resolveStoredJobRetryDelay(job, ({ jobId, cause }) => {
     if (onLog) {
-      onLog({ stage: 'unexpected', jobId, error: describeCause(cause), stack: describeCauseWithStack(cause), cause })
+      onLog({
+        stage: 'unexpected',
+        jobId,
+        error: describeCause(cause),
+        stack: describeCauseWithStack(cause),
+        cause,
+      })
       return
     }
     console.error('[nuxt-cf-jobs] invalid stored backoff', { jobId, cause })
@@ -491,7 +546,9 @@ function reportRunDiagnostics(
   onLog: ((event: CfJobsLogEvent) => void) | undefined,
   jobId: string | undefined,
 ): void {
-  const settlementDeferral = 'settlementDeferral' in run ? run.settlementDeferral : undefined
+  const settlementDeferral = 'settlementDeferral' in run
+    ? run.settlementDeferral
+    : undefined
   if (settlementDeferral) {
     const { tries, cause } = settlementDeferral
     onLog?.({
@@ -526,7 +583,9 @@ function reportRunDiagnostics(
     })
     return
   }
-  const continuationFailures = 'continuationFailures' in run ? run.continuationFailures ?? [] : []
+  const continuationFailures = 'continuationFailures' in run
+    ? run.continuationFailures ?? []
+    : []
   for (const failure of continuationFailures) {
     onLog?.({
       stage: 'continuation-failed',
@@ -593,8 +652,12 @@ export async function consumeQueueBatch<Queue extends string, Env, Db, Logger>(
   if (isDlq(opts.batch.queue)) {
     for (const message of opts.batch.messages) {
       const body = (message.body ?? {}) as Record<string, unknown>
-      const jobId = typeof body.jobId === 'string' ? body.jobId : undefined
-      const taskName = typeof body._task === 'string' ? body._task : undefined
+      const jobId = typeof body.jobId === 'string'
+        ? body.jobId
+        : undefined
+      const taskName = typeof body._task === 'string'
+        ? body._task
+        : undefined
       try {
         let stage: Extract<CfJobsLogStage, 'dlq' | 'dlq-obsolete'> = 'dlq'
         if (jobId) {
@@ -622,10 +685,17 @@ export async function consumeQueueBatch<Queue extends string, Env, Db, Logger>(
             const noted = await opts.repository.noteDlqArrival(jobId, {
               messageAttempts: message.attempts,
             })
-            stage = noted._tag === 'recorded' ? 'dlq' : 'dlq-obsolete'
+            stage = noted._tag === 'recorded'
+              ? 'dlq'
+              : 'dlq-obsolete'
           }
         }
-        opts.onLog?.({ stage, queue: opts.batch.queue, taskName, jobId })
+        opts.onLog?.({
+          stage,
+          queue: opts.batch.queue,
+          taskName,
+          jobId,
+        })
         message.ack()
       }
       catch (error) {
@@ -657,8 +727,12 @@ export async function consumeQueueBatch<Queue extends string, Env, Db, Logger>(
     }
 
     const body = (message.body ?? {}) as Record<string, unknown>
-    const taskName = typeof body._task === 'string' ? body._task : undefined
-    const jobId = typeof body.jobId === 'string' ? body.jobId : undefined
+    const taskName = typeof body._task === 'string'
+      ? body._task
+      : undefined
+    const jobId = typeof body.jobId === 'string'
+      ? body.jobId
+      : undefined
     if (taskName) {
       await runLightweightMessage({
         message,
@@ -819,7 +893,9 @@ type D1LifecycleHooks<Queue extends string> = Pick<D1DurableJobRepositoryOptions
 function resolveBroadcastOptions(input: CfJobsRuntimeBroadcastOptions | undefined): CfJobsBroadcastOptions | null {
   if (!input)
     return null
-  return input === true ? {} : input
+  return input === true
+    ? {}
+    : input
 }
 
 function composeLifecycleHooks<Queue extends string>(
@@ -837,7 +913,9 @@ function composeHook<T>(hooks: Array<((input: T) => void | Promise<void>) | unde
   return async (input) => {
     const active = hooks.filter((hook): hook is (input: T) => void | Promise<void> => hook !== undefined)
     const outcomes = await Promise.allSettled(active.map(hook => Promise.resolve().then(() => hook(input))))
-    const failures = outcomes.flatMap(outcome => outcome.status === 'rejected' ? [outcome.reason] : [])
+    const failures = outcomes.flatMap(outcome => outcome.status === 'rejected'
+      ? [outcome.reason]
+      : [])
     if (failures.length === 1)
       throw failures[0]
     if (failures.length > 1)
@@ -854,7 +932,10 @@ function composeBatchProgress(
   if (!user)
     return broadcast
   return async (progress) => {
-    await Promise.all([broadcast(progress), user(progress)])
+    await Promise.all([
+      broadcast(progress),
+      user(progress),
+    ])
   }
 }
 
@@ -888,11 +969,17 @@ export function createDurableJobsRuntime<
 >(opts: CreateDurableJobsRuntimeOptions<Queue, Env, Db, Logger>): DurableJobsRuntime<Queue> {
   const broadcastOptions = resolveBroadcastOptions(opts.broadcast)
   const lifecycleHooks = composeLifecycleHooks(
-    opts.metricsSink ? metricsSinkToRepoHooks(opts.metricsSink) : undefined,
-    broadcastOptions ? createCfJobsBroadcastRepositoryHooks<Queue, Env, Db, Logger>(opts.env, broadcastOptions, { registry: opts.registry }) : undefined,
+    opts.metricsSink
+      ? metricsSinkToRepoHooks(opts.metricsSink)
+      : undefined,
+    broadcastOptions
+      ? createCfJobsBroadcastRepositoryHooks<Queue, Env, Db, Logger>(opts.env, broadcastOptions, { registry: opts.registry })
+      : undefined,
   )
   const onBatchProgress = composeBatchProgress(
-    broadcastOptions ? createCfJobsBroadcastBatchProgressHandler(opts.env, broadcastOptions) : undefined,
+    broadcastOptions
+      ? createCfJobsBroadcastBatchProgressHandler(opts.env, broadcastOptions)
+      : undefined,
     opts.onBatchProgress,
   )
   const repository = createD1DurableJobRepository<Queue>(opts.db, {
@@ -926,7 +1013,9 @@ export function createDurableJobsRuntime<
         repository,
         publisher,
         record as DurableJobRecord<Queue>,
-        c.delaySeconds ? { delaySeconds: c.delaySeconds } : undefined,
+        c.delaySeconds
+          ? { delaySeconds: c.delaySeconds }
+          : undefined,
       )
       if (result.status !== 'enqueued' && result.status !== 'duplicate') {
         opts.onLog?.({
@@ -938,12 +1027,21 @@ export function createDurableJobsRuntime<
       }
     }
     catch (error) {
-      opts.onLog?.({ stage: 'onfinish-failed', taskName: c.name, jobId: batch.id, error: describeCause(error), stack: describeCauseWithStack(error), cause: error })
+      opts.onLog?.({
+        stage: 'onfinish-failed',
+        taskName: c.name,
+        jobId: batch.id,
+        error: describeCause(error),
+        stack: describeCauseWithStack(error),
+        cause: error,
+      })
       throw error
     }
   })
 
-  const dedup = opts.dedup ? createMessageDedup(opts.dedup) : undefined
+  const dedup = opts.dedup
+    ? createMessageDedup(opts.dedup)
+    : undefined
 
   // A deferred write leaves the row reserved. A redelivery inside the
   // reservation window only misses the claim and spends a delivery, so wait

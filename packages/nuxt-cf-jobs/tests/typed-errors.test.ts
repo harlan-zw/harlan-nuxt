@@ -48,7 +48,10 @@ describe('result primitive (Either/Exit channel)', () => {
 
   it('folds both channels with matchResult', () => {
     const fold = (r: ReturnType<typeof ok<number>> | ReturnType<typeof err<string>>) =>
-      matchResult(r, { onOk: v => `ok:${v}`, onErr: e => `err:${e}` })
+      matchResult(r, {
+        onOk: v => `ok:${v}`,
+        onErr: e => `err:${e}`,
+      })
     expect(fold(ok(1))).toBe('ok:1')
     expect(fold(err('x'))).toBe('err:x')
   })
@@ -98,13 +101,18 @@ describe('prepareDurableJobResult returns typed failures instead of throwing', (
   it('returns no-route when a task cannot be routed', async () => {
     const result = await prepareDurableJobResult({ name: 'orphan', payload: {} })
     expect(isErr(result)).toBe(true)
-    expect(result).toMatchObject({ ok: false, error: { _tag: 'no-route', task: 'orphan' } })
+    expect(result).toMatchObject({
+      ok: false,
+      error: { _tag: 'no-route', task: 'orphan' },
+    })
   })
 
   it('accepts durable payloads larger than the Cloudflare Queue message limit', async () => {
     const result = await prepareDurableJobResult({
       name: 'demo/stored',
-      payload: { stored: 'x'.repeat(150_000) },
+      payload: {
+        stored: 'x'.repeat(150_000),
+      },
       route: { queue: 'default', jobType: 'demo' },
     })
     expect(isOk(result)).toBe(true)
@@ -113,7 +121,9 @@ describe('prepareDurableJobResult returns typed failures instead of throwing', (
   it('returns payload-too-large with the offending durable storage byte count', async () => {
     const result = await prepareDurableJobResult({
       name: 'demo/huge',
-      payload: { huge: 'x'.repeat(DURABLE_JOB_MAX_PAYLOAD_BYTES) },
+      payload: {
+        huge: 'x'.repeat(DURABLE_JOB_MAX_PAYLOAD_BYTES),
+      },
       route: { queue: 'default', jobType: 'demo' },
     })
     expect(result).toMatchObject({
@@ -145,27 +155,46 @@ describe('prepareDurableJobResult returns typed failures instead of throwing', (
   it('throwing wrapper re-raises the same typed error as a cause', async () => {
     await expect(prepareDurableJob({ name: 'orphan', payload: {} }))
       .rejects
-      .toMatchObject({ message: 'No route for task: orphan', jobError: { _tag: 'no-route' } })
+      .toMatchObject({
+        message: 'No route for task: orphan',
+        jobError: { _tag: 'no-route' },
+      })
   })
 })
 
 describe('validateDurableJobContinuations returns the first typed error', () => {
   const registry = defineJobRegistry([
-    defineJob({ name: 'a/known', queue: 'q1', async handle() {} }),
+    defineJob({
+      name: 'a/known',
+      queue: 'q1',
+      async handle() {},
+    }),
   ])
 
   it('flags an unknown continuation task', () => {
-    const error = validateDurableJobContinuations(registry, { then: [{ name: 'a/missing', payload: {} }] })
+    const error = validateDurableJobContinuations(registry, {
+      then: [
+        { name: 'a/missing', payload: {} },
+      ],
+    })
     expect(error).toMatchObject({ _tag: 'unknown-continuation', task: 'a/missing' })
   })
 
   it('flags a queue mismatch with expected/received', () => {
-    const error = validateDurableJobContinuations(registry, { then: [{ name: 'a/known', payload: {}, queue: 'q2' }] })
+    const error = validateDurableJobContinuations(registry, {
+      then: [
+        { name: 'a/known', payload: {}, queue: 'q2' },
+      ],
+    })
     expect(error).toMatchObject({ _tag: 'continuation-queue-mismatch', expected: 'q1', received: 'q2' })
   })
 
   it('returns undefined when continuations are valid', () => {
-    expect(validateDurableJobContinuations(registry, { then: [{ name: 'a/known', payload: {} }] })).toBeUndefined()
+    expect(validateDurableJobContinuations(registry, {
+      then: [
+        { name: 'a/known', payload: {} },
+      ],
+    })).toBeUndefined()
   })
 })
 
@@ -183,19 +212,29 @@ describe('enqueueDurableJob discriminated outcome', () => {
   }
 
   it('reports enqueued on insert + send', async () => {
-    const result = await enqueueDurableJob({ insertJob: async () => true }, { send: async () => true }, record)
+    const result = await enqueueDurableJob({
+      insertJob: async () => true,
+    }, {
+      send: async () => true,
+    }, record)
     expect(result).toEqual({ status: 'enqueued' })
   })
 
   it('reports duplicate when the row already exists', async () => {
     const send = vi.fn()
-    const result = await enqueueDurableJob({ insertJob: async () => false }, { send }, record)
+    const result = await enqueueDurableJob({
+      insertJob: async () => false,
+    }, { send }, record)
     expect(result).toEqual({ status: 'duplicate' })
     expect(send).not.toHaveBeenCalled()
   })
 
   it('reports not-dispatched when the binding is missing (send returns false)', async () => {
-    const result = await enqueueDurableJob({ insertJob: async () => true }, { send: async () => false }, record)
+    const result = await enqueueDurableJob({
+      insertJob: async () => true,
+    }, {
+      send: async () => false,
+    }, record)
     expect(result).toEqual({ status: 'not-dispatched' })
   })
 
@@ -204,13 +243,18 @@ describe('enqueueDurableJob discriminated outcome', () => {
     const send = async () => {
       throw cause
     }
-    const result = await enqueueDurableJob({ insertJob: async () => true }, { send }, record)
+    const result = await enqueueDurableJob({
+      insertJob: async () => true,
+    }, { send }, record)
     expect(result).toEqual({ status: 'dispatch-failed', cause })
   })
 })
 
 describe('dispatchDurableJobBatch discriminated per-queue outcome', () => {
-  const records = [{ id: 'job_1', queue: 'default' as const }, { id: 'job_2', queue: 'slow' as const }]
+  const records = [
+    { id: 'job_1', queue: 'default' as const },
+    { id: 'job_2', queue: 'slow' as const },
+  ]
 
   it('reports sent / not-dispatched / failed per queue', async () => {
     const cause = new Error('queue down')
@@ -229,8 +273,12 @@ describe('dispatchDurableJobBatch discriminated per-queue outcome', () => {
   })
 
   it('reports not-dispatched when the publisher returns false (binding missing)', async () => {
-    const result = await dispatchDurableJobBatch({ sendBatch: async () => false }, [records[0]!])
-    expect(result).toEqual([{ queue: 'default', status: 'not-dispatched' }])
+    const result = await dispatchDurableJobBatch({
+      sendBatch: async () => false,
+    }, [records[0]!])
+    expect(result).toEqual([
+      { queue: 'default', status: 'not-dispatched' },
+    ])
   })
 })
 
@@ -259,12 +307,27 @@ describe('runDurableJobMessage discriminated outcome', () => {
       lifecycle,
       registry,
       toDispatchableJob: (job: typeof storedJob) => job,
-      createJobContext: () => ({ env: {}, db: {}, log: {}, jobId: 'job_1', batchId: null, attempt: 1, release: vi.fn(), fail: vi.fn() }),
+      createJobContext: () => ({
+        env: {},
+        db: {},
+        log: {},
+        jobId: 'job_1',
+        batchId: null,
+        attempt: 1,
+        release: vi.fn(),
+        fail: vi.fn(),
+      }),
     }
   }
 
   it('returns errored carrying the defect as a handler-threw JobError, not released', async () => {
-    storedJob = { id: 'job_1', queue: 'default', payload: buildJobPayload('demo/run', { explode: true }), attempts: 1, batchId: null }
+    storedJob = {
+      id: 'job_1',
+      queue: 'default',
+      payload: buildJobPayload('demo/run', { explode: true }),
+      attempts: 1,
+      batchId: null,
+    }
     const result = await runDurableJobMessage(context())
     expect(result.status).toBe('errored')
     if (result.status === 'errored') {
@@ -274,7 +337,13 @@ describe('runDurableJobMessage discriminated outcome', () => {
   })
 
   it('returns dispatch-failed with a typed error for an unknown task', async () => {
-    storedJob = { id: 'job_1', queue: 'default', payload: buildJobPayload('demo/unknown', {}), attempts: 1, batchId: null }
+    storedJob = {
+      id: 'job_1',
+      queue: 'default',
+      payload: buildJobPayload('demo/unknown', {}),
+      attempts: 1,
+      batchId: null,
+    }
     const result = await runDurableJobMessage(context())
     expect(result.status).toBe('dispatch-failed')
     if (result.status === 'dispatch-failed')
@@ -443,7 +512,9 @@ describe('headlineOf', () => {
   })
 
   it('drops the cause chain', () => {
-    const rendered = describeCauseWithStack(new Error('outer', { cause: new Error('inner') }))
+    const rendered = describeCauseWithStack(new Error('outer', {
+      cause: new Error('inner'),
+    }))
     expect(headlineOf(rendered)).toBe('Error: outer')
     expect(headlineOf(rendered)).not.toContain('inner')
   })

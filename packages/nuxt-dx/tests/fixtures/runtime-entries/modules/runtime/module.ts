@@ -7,8 +7,15 @@ export default defineNuxtModule({
   setup() {
     const resolver = createResolver(import.meta.url)
     addPlugin(resolver.resolve('./nuxt-plugin'))
-    addRouteMiddleware({ name: 'fixture-runtime', path: resolver.resolve('./nuxt-middleware'), global: true })
+    addRouteMiddleware({
+      name: 'fixture-runtime',
+      path: resolver.resolve('./nuxt-middleware'),
+      global: true,
+    })
     addServerPlugin(resolver.resolve('./nitro-plugin'))
-    addServerHandler({ middleware: true, handler: resolver.resolve('./nitro-middleware') })
+    addServerHandler({
+      middleware: true,
+      handler: resolver.resolve('./nitro-middleware'),
+    })
   },
 })

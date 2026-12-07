@@ -33,6 +33,8 @@ export function createQueryGetCachedData(
     if (!nuxtApp.isHydrating && isQueryStale(cache, cacheKey, staleTime))
       return undefined
     const cached = readNuxtData(nuxtApp, cacheKey)
-    return isQuerySsrDeferredPayload(cached) ? undefined : cached
+    return isQuerySsrDeferredPayload(cached)
+      ? undefined
+      : cached
   }
 }

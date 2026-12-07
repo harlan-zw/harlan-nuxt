@@ -20,7 +20,9 @@ vi.mock('#app', () => ({
     lastUseFetchOpts = opts
     return fetchState
   },
-  useNuxtApp: () => ({ hooks: { callHook } }),
+  useNuxtApp: () => ({
+    hooks: { callHook },
+  }),
   useRuntimeConfig: () => {
     if (runtimeConfig instanceof Error)
       throw runtimeConfig
@@ -49,7 +51,10 @@ vi.mock('../src/runtime/composables/useQueryCache', async () => {
   const real = await vi.importActual<typeof import('../src/runtime/composables/useQueryCache')>(
     '../src/runtime/composables/useQueryCache',
   )
-  return { ...real, useQueryCache: () => cache }
+  return {
+    ...real,
+    useQueryCache: () => cache,
+  }
 })
 
 const { useNuxtQuery } = await import('@harlan-zw/nuxt-use-query/query')
@@ -60,9 +65,19 @@ beforeEach(async () => {
   cache.refCounts.clear()
   for (const t of cache.gcTimers.values()) clearTimeout(t)
   cache.gcTimers.clear()
-  fetchState = { data: ref<any>(undefined), status: ref('idle'), refresh: vi.fn(() => Promise.resolve()) }
+  fetchState = {
+    data: ref<any>(undefined),
+    status: ref('idle'),
+    refresh: vi.fn(() => Promise.resolve()),
+  }
   callHook = vi.fn(() => Promise.resolve())
-  runtimeConfig = { public: { nuxtUseQuery: { telemetry: { enabled: false } } } }
+  runtimeConfig = {
+    public: {
+      nuxtUseQuery: {
+        telemetry: { enabled: false },
+      },
+    },
+  }
   void nextTick
 })
 
@@ -125,13 +140,19 @@ describe('useNuxtQuery keepPreviousData', () => {
 
 describe('useNuxtQuery server deadline', () => {
   it('enables server fetching when a server deadline is configured', () => {
-    useNuxtQuery('/api/x', { key: 'q', server: { deadline: 50 } })
+    useNuxtQuery('/api/x', {
+      key: 'q',
+      server: { deadline: 50 },
+    })
 
     expect(lastUseFetchOpts.server).toBe(true)
   })
 
   it('rejects an invalid server deadline', () => {
-    expect(() => useNuxtQuery('/api/x', { key: 'q', server: { deadline: 0 } }))
+    expect(() => useNuxtQuery('/api/x', {
+      key: 'q',
+      server: { deadline: 0 },
+    }))
       .toThrow('Query server deadline must be a positive number or a function.')
   })
 })
@@ -195,7 +216,10 @@ describe('useNuxtQuery fetch stamping', () => {
     useNuxtQuery('/api/x', { key: 'q' })
 
     const error = new Error('server failed')
-    const context = { error, response: { ok: false, status: 500 } }
+    const context = {
+      error,
+      response: { ok: false, status: 500 },
+    }
     await lastUseFetchOpts.onRequest(context)
     await lastUseFetchOpts.onResponse(context)
     await lastUseFetchOpts.onResponseError(context)
@@ -212,7 +236,9 @@ describe('useNuxtQuery fetch stamping', () => {
     runtimeConfig.public.nuxtUseQuery.telemetry.enabled = true
     useNuxtQuery('/api/x', { ignoreResponseError: true, key: 'q' })
 
-    const context = { response: { ok: false, status: 404 } }
+    const context = {
+      response: { ok: false, status: 404 },
+    }
     await lastUseFetchOpts.onRequest(context)
     await lastUseFetchOpts.onResponse(context)
 
@@ -347,7 +373,13 @@ describe('useNuxtQuery staleTime default', () => {
   })
 
   it('returns cached data when staleTime is explicitly non-zero and within window', () => {
-    const nuxtApp: any = { payload: { data: { q: { hit: true } } } }
+    const nuxtApp: any = {
+      payload: {
+        data: {
+          q: { hit: true },
+        },
+      },
+    }
     useNuxtQuery('/api/x', { key: 'q', staleTime: 60_000 })
     cache.lastFetched.set('q', Date.now())
     const cached = lastUseFetchOpts.getCachedData('q', nuxtApp, { cause: 'initial' })

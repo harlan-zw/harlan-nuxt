@@ -131,7 +131,9 @@ export default defineNitroPlugin((nitroApp) => {
     const cdnEdge = getResponseHeader(event, 'cdn-cache-control') || undefined
     const browser = getResponseHeader(event, 'cache-control') || undefined
     // The floor is ours, so a response still carrying it has said nothing.
-    const appBrowser = browser === NO_STORE_BROWSER ? undefined : browser
+    const appBrowser = browser === NO_STORE_BROWSER
+      ? undefined
+      : browser
     const edge = cfEdge ?? cdnEdge
     const carrierHeader = cfEdge
       ? 'cloudflare-cdn-cache-control'
@@ -172,7 +174,9 @@ export default defineNitroPlugin((nitroApp) => {
       mode,
       guarantee: resolveHtmlCacheGuarantee(config.htmlCacheCapabilities),
       isDocument,
-      stated: statedPolicy(name => (name === 'cache-control' ? appBrowser : getResponseHeader(event, name))),
+      stated: statedPolicy(name => (name === 'cache-control'
+        ? appBrowser
+        : getResponseHeader(event, name))),
       requestedSeconds,
       status,
       authenticated,

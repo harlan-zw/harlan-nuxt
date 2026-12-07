@@ -22,8 +22,12 @@ export function inlineTemplateInNitroDev(nuxt: Nuxt, templatePath: string): void
 
   if (resolveServerVariant({ nitro2: false, nitro3: true })) {
     const nitro = nuxt.options.nitro as unknown as { noExternals?: boolean | (string | RegExp)[] }
-    if (nitro.noExternals !== true)
-      nitro.noExternals = [...(nitro.noExternals || []), templatePath]
+    if (nitro.noExternals !== true) {
+      nitro.noExternals = [
+        ...(nitro.noExternals || []),
+        templatePath,
+      ]
+    }
     return
   }
 
@@ -35,7 +39,11 @@ export function inlineTemplateInNitroDev(nuxt: Nuxt, templatePath: string): void
   const matchTemplate = (id: string) => normalizeImportId(id) === normalized
 
   nitro.externals.inline = [
-    ...(Array.isArray(inline) ? inline : inline ? [inline] : []),
+    ...(Array.isArray(inline)
+      ? inline
+      : inline
+        ? [inline]
+        : []),
     matchTemplate,
   ]
 }

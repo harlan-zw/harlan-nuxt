@@ -24,7 +24,9 @@ describe('readWranglerConfigFile', () => {
       _tag: 'loaded',
       config: {
         queues: {
-          producers: [{ binding: 'JOBS', queue: 'jobs' }],
+          producers: [
+            { binding: 'JOBS', queue: 'jobs' },
+          ],
         },
       },
       path,
@@ -66,7 +68,11 @@ describe('readAuthoredWranglerConfig', () => {
 
     expect(readAuthoredWranglerConfig(directory)).toEqual({
       _tag: 'authored',
-      config: { observability: { logs: { head_sampling_rate: 1 } } },
+      config: {
+        observability: {
+          logs: { head_sampling_rate: 1 },
+        },
+      },
       path,
     })
   })

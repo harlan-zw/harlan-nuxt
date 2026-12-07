@@ -57,7 +57,9 @@ function isPrivateCachePolicy(value: unknown): boolean {
 function resolveViolationSeverity(route: string, value: Record<string, unknown>): 'error' | 'warning' {
   const definitelyHtml = value.prerender === true
     || /\.html(?:$|[?*])/i.test(route)
-    || hasHtmlContentType(isRecord(value.headers) ? value.headers : undefined)
+    || hasHtmlContentType(isRecord(value.headers)
+      ? value.headers
+      : undefined)
   return definitelyHtml ? 'error' : 'warning'
 }
 
@@ -106,7 +108,9 @@ export function formatHtmlCacheRouteRuleViolations(
 ): string {
   return violations
     .map((violation) => {
-      const subject = violation.severity === 'error' ? 'HTML route' : 'Potential HTML route'
+      const subject = violation.severity === 'error'
+        ? 'HTML route'
+        : 'Potential HTML route'
       return `${violation.configPath}: ${subject} must remain private and no-store when Workers Cache is enabled.`
     })
     .join('\n')

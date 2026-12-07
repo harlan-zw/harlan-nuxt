@@ -83,7 +83,11 @@ function assertStatus(value: number): void {
 export function serializePattern(pattern: RegExp): SerializedPattern {
   // A global pattern keeps `lastIndex` between calls, so a reused instance
   // matches every other report. Strip the flag rather than let that through.
-  return { _tag: 'pattern', source: pattern.source, flags: pattern.flags.replace(/[gy]/g, '') }
+  return {
+    _tag: 'pattern',
+    source: pattern.source,
+    flags: pattern.flags.replace(/[gy]/g, ''),
+  }
 }
 
 export function parseMessagePatterns(input: ReadonlyArray<string | RegExp>): MessagePattern[] {
@@ -101,8 +105,12 @@ export interface ResolvePolicyInput {
 export function resolveReportPolicy(input: ResolvePolicyInput): ReportPolicy {
   const { options, scope } = input
   const browserNoise = options.browserNoise ?? true
-  const configured = scope === 'server' ? options.dropServerStatus : options.dropClientStatus
-  const fallback = scope === 'server' ? DEFAULT_SERVER_DROP_STATUS : DEFAULT_CLIENT_DROP_STATUS
+  const configured = scope === 'server'
+    ? options.dropServerStatus
+    : options.dropClientStatus
+  const fallback = scope === 'server'
+    ? DEFAULT_SERVER_DROP_STATUS
+    : DEFAULT_CLIENT_DROP_STATUS
   const dropStatus = configured === false
     ? []
     : parseStatusRanges(configured ?? fallback)
@@ -115,15 +123,21 @@ export function resolveReportPolicy(input: ResolvePolicyInput): ReportPolicy {
     ignoreErrors: [
       // Browser noise applies on both scopes. A server rendered page runs the
       // same application code, and a Nitro route can raise the same abort.
-      ...(browserNoise ? BROWSER_NOISE_MESSAGES : []),
+      ...(browserNoise
+        ? BROWSER_NOISE_MESSAGES
+        : []),
       ...parseMessagePatterns(options.ignoreErrors ?? []),
     ],
     dropStacklessErrors: parseMessagePatterns(options.dropStacklessErrors ?? []),
     dropBreadcrumbMessages: parseMessagePatterns(options.dropBreadcrumbMessages ?? []),
     denyUrls: [
-      ...(browserNoise ? BROWSER_EXTENSION_DENY_URLS : []),
+      ...(browserNoise
+        ? BROWSER_EXTENSION_DENY_URLS
+        : []),
       ...(options.denyUrls ?? []).map(serializePattern),
     ],
-    secretKeys: [...(options.secretKeys ?? [])],
+    secretKeys: [
+      ...(options.secretKeys ?? []),
+    ],
   }
 }

@@ -57,7 +57,10 @@ export async function dispatchRegisteredJob<Job extends DispatchableJob, Env, Db
   const taskName = payload._task
 
   if (typeof taskName !== 'string' || taskName.length === 0) {
-    return { success: false, error: jobErrors.noTask() }
+    return {
+      success: false,
+      error: jobErrors.noTask(),
+    }
   }
 
   // Prefer the fully-loaded definition (carries `input`/`middleware`/`failed`/
@@ -68,13 +71,19 @@ export async function dispatchRegisteredJob<Job extends DispatchableJob, Env, Db
     : opts.registry.getJobDefinition?.(taskName)
   const handler = definition?.handle ?? await opts.registry.getHandler(taskName)
   if (!handler) {
-    return { success: false, error: jobErrors.handlerNotFound(taskName) }
+    return {
+      success: false,
+      error: jobErrors.handlerNotFound(taskName),
+    }
   }
 
   const { _task, _continuations, _cfJobsSettlement, ...cleanPayload } = payload
   const parsedPayload = parseJobInput(definition as never, cleanPayload)
   if (!parsedPayload.success) {
-    return { success: false, error: jobErrors.invalidPayload(taskName, parsedPayload.error) }
+    return {
+      success: false,
+      error: jobErrors.invalidPayload(taskName, parsedPayload.error),
+    }
   }
 
   const control: JobControlResult = { handled: false }
@@ -109,7 +118,10 @@ export async function dispatchRegisteredJob<Job extends DispatchableJob, Env, Db
   }
 
   await opts.onComplete?.(input)
-  return { success: true, control: control.handled ? control : undefined }
+  return {
+    success: true,
+    control: control.handled ? control : undefined,
+  }
 }
 
 export async function runJobThroughMiddleware<Payload, Env, Db, Logger>(

@@ -41,7 +41,9 @@ describe('standalone Wide Event', () => {
   it('rejects a non-primitive Field before output', () => {
     const output = vi.spyOn(console, 'log').mockImplementation(() => undefined)
 
-    expect(() => createWideEvent({ 'job.data': { token: 'secret' } } as never)).toThrow(/must be a string/)
+    expect(() => createWideEvent({
+      'job.data': { token: 'secret' },
+    } as never)).toThrow(/must be a string/)
     expect(output).not.toHaveBeenCalled()
   })
 
@@ -136,14 +138,24 @@ describe('standalone Wide Event', () => {
     const output = vi.fn()
     const slow = createBackgroundWideEvent(undefined, {
       output,
-      sampling: { info: 0, keep: [{ duration: 0 }] },
+      sampling: {
+        info: 0,
+        keep: [
+          { duration: 0 },
+        ],
+      },
     })
 
     expect(slow.emit()).not.toBeNull()
 
     const dropped = createBackgroundWideEvent(undefined, {
       output,
-      sampling: { info: 0, keep: [{ status: 500 }] },
+      sampling: {
+        info: 0,
+        keep: [
+          { status: 500 },
+        ],
+      },
     })
 
     expect(dropped.emit()).toBeNull()

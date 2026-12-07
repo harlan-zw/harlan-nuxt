@@ -18,8 +18,14 @@ describe('createFakeQueue', () => {
     await queue.send({ id: 'b' }, { delaySeconds: 30 })
 
     expect(messages).toEqual([
-      { body: { id: 'a' }, opts: undefined },
-      { body: { id: 'b' }, opts: { delaySeconds: 30 } },
+      {
+        body: { id: 'a' },
+        opts: undefined,
+      },
+      {
+        body: { id: 'b' },
+        opts: { delaySeconds: 30 },
+      },
     ])
   })
 
@@ -27,13 +33,26 @@ describe('createFakeQueue', () => {
     const { queue, messages } = createFakeQueue<{ id: string }>()
 
     await queue.sendBatch(
-      [{ body: { id: 'a' } }, { body: { id: 'b' } }],
+      [
+        {
+          body: { id: 'a' },
+        },
+        {
+          body: { id: 'b' },
+        },
+      ],
       { delaySeconds: 10 },
     )
 
     expect(messages).toStrictEqual([
-      { body: { id: 'a' }, opts: { delaySeconds: 10 } },
-      { body: { id: 'b' }, opts: { delaySeconds: 10 } },
+      {
+        body: { id: 'a' },
+        opts: { delaySeconds: 10 },
+      },
+      {
+        body: { id: 'b' },
+        opts: { delaySeconds: 10 },
+      },
     ])
   })
 
@@ -42,9 +61,17 @@ describe('createFakeQueue', () => {
 
     await queue.sendBatch(
       [
-        { body: { id: 'a' }, delaySeconds: 5 },
-        { body: { id: 'b' }, contentType: 'json' },
-        { body: { id: 'c' } },
+        {
+          body: { id: 'a' },
+          delaySeconds: 5,
+        },
+        {
+          body: { id: 'b' },
+          contentType: 'json',
+        },
+        {
+          body: { id: 'c' },
+        },
       ],
       { delaySeconds: 99 },
     )
@@ -52,9 +79,18 @@ describe('createFakeQueue', () => {
     // A message specifying either field gets its own `{ delaySeconds, contentType }`
     // pair (the unspecified one is explicitly `undefined`); otherwise the batch opts win.
     expect(messages).toStrictEqual([
-      { body: { id: 'a' }, opts: { delaySeconds: 5, contentType: undefined } },
-      { body: { id: 'b' }, opts: { delaySeconds: undefined, contentType: 'json' } },
-      { body: { id: 'c' }, opts: { delaySeconds: 99 } },
+      {
+        body: { id: 'a' },
+        opts: { delaySeconds: 5, contentType: undefined },
+      },
+      {
+        body: { id: 'b' },
+        opts: { delaySeconds: undefined, contentType: 'json' },
+      },
+      {
+        body: { id: 'c' },
+        opts: { delaySeconds: 99 },
+      },
     ])
   })
 
@@ -76,7 +112,9 @@ describe('createFakeQueueEnv', () => {
 
     expect(env.QUEUE).toBe(queue)
     await env.QUEUE.send('hi')
-    expect(messages).toEqual([{ body: 'hi', opts: undefined }])
+    expect(messages).toEqual([
+      { body: 'hi', opts: undefined },
+    ])
   })
 
   it('honours a custom binding name', () => {
@@ -108,17 +146,28 @@ describe('createQueueMessage', () => {
     message.retry()
     message.retry({ delaySeconds: 15 })
 
-    expect(message.retries).toEqual([undefined, { delaySeconds: 15 }])
+    expect(message.retries).toEqual([
+      undefined,
+      { delaySeconds: 15 },
+    ])
   })
 })
 
 describe('createQueueBatch', () => {
   it('builds messages from bodies and maps optional ids positionally', () => {
-    const batch = createQueueBatch('critical', [{ n: 1 }, { n: 2 }], { ids: ['x', 'y'] })
+    const batch = createQueueBatch('critical', [
+      { n: 1 },
+      { n: 2 },
+    ], {
+      ids: ['x', 'y'],
+    })
 
     expect(batch.queue).toBe('critical')
     expect(batch.messages.map(m => m.id)).toEqual(['x', 'y'])
-    expect(batch.messages.map(m => m.body)).toEqual([{ n: 1 }, { n: 2 }])
+    expect(batch.messages.map(m => m.body)).toEqual([
+      { n: 1 },
+      { n: 2 },
+    ])
     expect(batch.messages.every(m => m.attempts === 0)).toBe(true)
   })
 
@@ -143,10 +192,16 @@ describe('createQueueBatch', () => {
 
     batch.retryAll({ delaySeconds: 20 })
 
-    expect(batch.retriedAll).toEqual([{ delaySeconds: 20 }])
+    expect(batch.retriedAll).toEqual([
+      { delaySeconds: 20 },
+    ])
     expect(batch.messages.map(m => m.retries)).toEqual([
-      [{ delaySeconds: 20 }],
-      [{ delaySeconds: 20 }],
+      [
+        { delaySeconds: 20 },
+      ],
+      [
+        { delaySeconds: 20 },
+      ],
     ])
   })
 })

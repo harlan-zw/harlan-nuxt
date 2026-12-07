@@ -19,13 +19,17 @@ function createNuxtStub(dev: boolean) {
       nitro: {} as { externals?: { inline?: unknown } },
       build: { templates: [] as unknown[] },
     },
-    hooks: { hook: () => {} },
+    hooks: {
+      hook: () => {},
+    },
   }
 }
 
 function inlineMatchers(nuxt: ReturnType<typeof createNuxtStub>): InlineMatcher[] {
   const inline = nuxt.options.nitro.externals?.inline
-  return (Array.isArray(inline) ? inline : []).filter((entry): entry is InlineMatcher => typeof entry === 'function')
+  return (Array.isArray(inline)
+    ? inline
+    : []).filter((entry): entry is InlineMatcher => typeof entry === 'function')
 }
 
 describe('reconcile context template', () => {

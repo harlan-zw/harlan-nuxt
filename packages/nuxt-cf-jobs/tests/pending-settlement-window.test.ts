@@ -22,13 +22,20 @@ function createSqliteD1() {
           return api
         },
         async run() {
-          return { success: true, meta: { changes: Number(stmt.run(...(entry.bound as never[])).changes) } }
+          return {
+            success: true,
+            meta: {
+              changes: Number(stmt.run(...(entry.bound as never[])).changes),
+            },
+          }
         },
         async first<Result = T>() {
           return (stmt.get(...(entry.bound as never[])) ?? null) as Result | null
         },
         async all<Result = T>() {
-          return { results: stmt.all(...(entry.bound as never[])) as Result[] }
+          return {
+            results: stmt.all(...(entry.bound as never[])) as Result[],
+          }
         },
       }
       return api
@@ -42,7 +49,16 @@ const HOUR = 3600
 const LEASE = 900
 
 function settlement(done: boolean, leaseUntil: number) {
-  return JSON.stringify({ _cfJobsSettlement: { status: 'completed', attempts: 1, token: 'initial:1', leaseUntil, batches: [], done } })
+  return JSON.stringify({
+    _cfJobsSettlement: {
+      status: 'completed',
+      attempts: 1,
+      token: 'initial:1',
+      leaseUntil,
+      batches: [],
+      done,
+    },
+  })
 }
 
 function seedCompleted(db: DatabaseSync, id: string, completedAt: number, done: boolean) {

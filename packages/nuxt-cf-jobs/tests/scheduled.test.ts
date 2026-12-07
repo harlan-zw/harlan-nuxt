@@ -11,17 +11,26 @@ const options = { tasksDir: 'server/tasks', tasksPattern: '**/*.ts' } as never
 describe('parseTaskSource (static, no execution)', () => {
   it('reads name + single string cron', () => {
     expect(parseTaskSource(`export default defineScheduledTask({ name: 'a:b', cron: '*/5 * * * *', run() {} })`))
-      .toEqual({ name: 'a:b', crons: ['*/5 * * * *'] })
+      .toEqual({
+        name: 'a:b',
+        crons: ['*/5 * * * *'],
+      })
   })
 
   it('reads an array of crons', () => {
     expect(parseTaskSource(`export default defineScheduledTask({ name: 'x', cron: ['0 3 * * *', '0 */6 * * *'], run() {} })`))
-      .toEqual({ name: 'x', crons: ['0 3 * * *', '0 */6 * * *'] })
+      .toEqual({
+        name: 'x',
+        crons: ['0 3 * * *', '0 */6 * * *'],
+      })
   })
 
   it('reads static template literal strings', () => {
     expect(parseTaskSource('export default defineScheduledTask({ name: `x`, cron: [`0 3 * * *`], run() {} })'))
-      .toEqual({ name: 'x', crons: ['0 3 * * *'] })
+      .toEqual({
+        name: 'x',
+        crons: ['0 3 * * *'],
+      })
   })
 
   it('reads name from a plain defineTask meta with no cron', () => {
@@ -31,12 +40,18 @@ describe('parseTaskSource (static, no execution)', () => {
 
   it('ignores commented-out declarations', () => {
     const src = `// cron: '9 9 9 9 9'\nexport default defineScheduledTask({ name: 'real', cron: '0 0 * * *', run() {} })`
-    expect(parseTaskSource(src)).toEqual({ name: 'real', crons: ['0 0 * * *'] })
+    expect(parseTaskSource(src)).toEqual({
+      name: 'real',
+      crons: ['0 0 * * *'],
+    })
   })
 
   it('returns no name when the name is computed (not a literal)', () => {
     expect(parseTaskSource(`const n = 'x'\nexport default defineScheduledTask({ name: n, cron: '* * * * *', run() {} })`))
-      .toEqual({ name: undefined, crons: ['* * * * *'] })
+      .toEqual({
+        name: undefined,
+        crons: ['* * * * *'],
+      })
   })
 
   it('ignores unrelated name and cron literals before the task call', () => {
@@ -48,7 +63,10 @@ describe('parseTaskSource (static, no execution)', () => {
         run() { logger.name }
       })
     `
-    expect(parseTaskSource(src)).toEqual({ name: 'real:task', crons: ['0 4 * * *'] })
+    expect(parseTaskSource(src)).toEqual({
+      name: 'real:task',
+      crons: ['0 4 * * *'],
+    })
   })
 })
 
@@ -81,8 +99,17 @@ describe('schedule derivation', () => {
 
   it('merges onto an existing scheduledTasks map', () => {
     const merged = buildScheduledTasks(
-      [{ name: 'b', crons: ['0 0 * * *'], file: '', handler: '' }],
-      { '0 0 * * *': ['a'] },
+      [
+        {
+          name: 'b',
+          crons: ['0 0 * * *'],
+          file: '',
+          handler: '',
+        },
+      ],
+      {
+        '0 0 * * *': ['a'],
+      },
     )
     expect(merged['0 0 * * *']).toEqual(['a', 'b'])
   })
@@ -94,8 +121,18 @@ describe('schedule derivation', () => {
 
   it('flags duplicate task names', () => {
     const dupes = findDuplicateTaskNames([
-      { name: 'x', crons: [], file: '/a.ts', handler: '/a' },
-      { name: 'x', crons: [], file: '/b.ts', handler: '/b' },
+      {
+        name: 'x',
+        crons: [],
+        file: '/a.ts',
+        handler: '/a',
+      },
+      {
+        name: 'x',
+        crons: [],
+        file: '/b.ts',
+        handler: '/b',
+      },
     ])
     expect(dupes).toHaveLength(1)
   })
@@ -103,12 +140,18 @@ describe('schedule derivation', () => {
 
 describe('crossCheckCrons', () => {
   it('reports the union as missing when the file declares no triggers', () => {
-    expect(crossCheckCrons(undefined, ['0 3 * * *'])).toEqual({ missing: ['0 3 * * *'], extra: [] })
+    expect(crossCheckCrons(undefined, ['0 3 * * *'])).toEqual({
+      missing: ['0 3 * * *'],
+      extra: [],
+    })
   })
 
   it('reports the drift in both directions', () => {
     expect(crossCheckCrons(['0 3 * * *', '9 9 * * *'], ['0 3 * * *', '0 */6 * * *']))
-      .toEqual({ missing: ['0 */6 * * *'], extra: ['9 9 * * *'] })
+      .toEqual({
+        missing: ['0 */6 * * *'],
+        extra: ['9 9 * * *'],
+      })
   })
 })
 

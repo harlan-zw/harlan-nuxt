@@ -196,7 +196,10 @@ describe('wide Event runtime', () => {
   })
 
   it('does not copy a custom HTTP method into a production record', () => {
-    const request = { ...event(), method: 'SECRET_METHOD_TOKEN' }
+    const request = {
+      ...event(),
+      method: 'SECRET_METHOD_TOKEN',
+    }
     startWideEvent(request, 'req_1', 10)
 
     const record = emitWideEvent(request, 200, undefined, undefined, 12, 'now')

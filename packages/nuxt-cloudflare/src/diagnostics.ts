@@ -31,7 +31,9 @@ const WRANGLER_SOURCE_CONFIG_NAMES = [
 export function discoverWranglerSourceConfigs(cwd: string, explicitConfig?: string): string[] {
   if (explicitConfig) {
     const path = resolve(cwd, explicitConfig)
-    return existsSync(path) ? [path] : []
+    return existsSync(path)
+      ? [path]
+      : []
   }
   let directory = resolve(cwd)
   while (true) {
@@ -49,12 +51,14 @@ export function discoverWranglerSourceConfigs(cwd: string, explicitConfig?: stri
 
 export function diagnoseWranglerSourceConfigs(paths: readonly string[]): WranglerDiagnostic[] {
   const diagnostics = paths.flatMap((path): WranglerDiagnostic[] => extname(path) === '.toml'
-    ? [{
-        _tag: 'info',
-        code: 'wrangler-jsonc-preferred',
-        message: 'Cloudflare recommends wrangler.jsonc for new projects; TOML remains supported.',
-        sourcePath: path,
-      }]
+    ? [
+        {
+          _tag: 'info',
+          code: 'wrangler-jsonc-preferred',
+          message: 'Cloudflare recommends wrangler.jsonc for new projects; TOML remains supported.',
+          sourcePath: path,
+        },
+      ]
     : [])
   if (paths.length > 1) {
     diagnostics.push({

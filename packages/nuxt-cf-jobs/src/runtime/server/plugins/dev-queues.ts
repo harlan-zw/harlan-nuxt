@@ -33,7 +33,10 @@ export default defineNitroPlugin((nitroApp: NitroAppLike) => {
       const baseEnv = resolveCloudflareBindings<Record<string, unknown>>() ?? {}
       await nitroApp.hooks.callHook('cloudflare:queue', {
         ...payload,
-        env: { ...baseEnv, ...(payload.env ?? {}) },
+        env: {
+          ...baseEnv,
+          ...(payload.env ?? {}),
+        },
       })
     },
     onError(error) {
@@ -71,7 +74,12 @@ export default defineNitroPlugin((nitroApp: NitroAppLike) => {
     // preserved: `runtime.env` only ever contains queue bindings.
     event.context.cloudflare = {
       ...(event.context.cloudflare ?? {}),
-      env: existing ? { ...existing, ...runtime.env } : runtime.env,
+      env: existing
+        ? {
+            ...existing,
+            ...runtime.env,
+          }
+        : runtime.env,
     }
     // Mirror nuxt-dev's NATIVE bindings (D1/KV/R2/…) onto the task-env shim too,
     // so the ASYNC queue consumer (`onBatch` → `cloudflare:queue`, which runs

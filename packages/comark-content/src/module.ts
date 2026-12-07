@@ -50,7 +50,12 @@ declare module '@nuxt/schema' {
   }
 }
 
-const contentConfigNames = ['content.config.ts', 'content.config.mts', 'content.config.js', 'content.config.mjs']
+const contentConfigNames = [
+  'content.config.ts',
+  'content.config.mts',
+  'content.config.js',
+  'content.config.mjs',
+]
 
 function layerRoot(layer: Record<string, unknown>) {
   const config = layer.config as Record<string, unknown> | undefined
@@ -135,15 +140,34 @@ export default defineNuxtModule<ModuleOptions>({
       scannedComponents = localized
     })
 
-    addComponent({ name: 'ContentRenderer', filePath: resolver.resolve('./runtime/components/ContentRenderer') })
+    addComponent({
+      name: 'ContentRenderer',
+      filePath: resolver.resolve('./runtime/components/ContentRenderer'),
+    })
     addImports([
-      { name: 'queryCollection', from: resolver.resolve('./runtime/client') },
-      { name: 'queryCollectionNavigation', from: resolver.resolve('./runtime/client') },
-      { name: 'queryCollectionItemSurroundings', from: resolver.resolve('./runtime/client') },
-      { name: 'queryCollectionSearchSections', from: resolver.resolve('./runtime/client') },
+      {
+        name: 'queryCollection',
+        from: resolver.resolve('./runtime/client'),
+      },
+      {
+        name: 'queryCollectionNavigation',
+        from: resolver.resolve('./runtime/client'),
+      },
+      {
+        name: 'queryCollectionItemSurroundings',
+        from: resolver.resolve('./runtime/client'),
+      },
+      {
+        name: 'queryCollectionSearchSections',
+        from: resolver.resolve('./runtime/client'),
+      },
     ])
     nuxt.options.alias['#comark-content/storage'] = resolveServerVariant({ nitro2: 'nitropack/runtime', nitro3: 'nitro/storage' })!
-    addServerHandler({ route: '/__comark_content/query', method: 'post', handler: resolver.resolve('./runtime/server/api/query.post') })
+    addServerHandler({
+      route: '/__comark_content/query',
+      method: 'post',
+      handler: resolver.resolve('./runtime/server/api/query.post'),
+    })
 
     nuxt.hook('nitro:config', (config: NitroConfig) => {
       config.serverAssets ||= []
@@ -175,12 +199,17 @@ export default defineNuxtModule<ModuleOptions>({
       componentTags.clear()
       for (const tag of result.value.componentTags)
         componentTags.add(tag)
-      if (initializedCollections)
-        await updateTemplates({ filter: template => template.dst === componentsTemplate.dst })
+      if (initializedCollections) {
+        await updateTemplates({
+          filter: template => template.dst === componentsTemplate.dst,
+        })
+      }
       initializedCollections = true
       // Dev rebuilds always carry a change, so they skip the revision hash and
       // rewrite the assets outright.
-      const revision = nuxt.options.dev ? 'dev' : createContentRevision(result.value.collections)
+      const revision = nuxt.options.dev
+        ? 'dev'
+        : createContentRevision(result.value.collections)
       const sync = await syncContentAssets({
         outputDir,
         revision,
@@ -191,7 +220,9 @@ export default defineNuxtModule<ModuleOptions>({
         }),
       })
       const files = Object.values(result.value.collections).reduce((sum, items) => sum + items.length, 0)
-      const assets = sync._tag === 'Reused' ? 'assets reused' : `${sync.assets} assets written`
+      const assets = sync._tag === 'Reused'
+        ? 'assets reused'
+        : `${sync.assets} assets written`
       logger.success(`Processed ${loaded.length} collections and ${files} files in ${(performance.now() - startedAt).toFixed(2)}ms (${result.value.cachedFiles} cached, ${result.value.parsedFiles} parsed, ${assets})`)
       return revision
     }
@@ -200,9 +231,21 @@ export default defineNuxtModule<ModuleOptions>({
       const contentRevision = await buildCollections({ _tag: 'Refresh' })
       nuxt.options.runtimeConfig.public.comarkContentRevision = contentRevision
       const contentRouteBase = `/__comark_content/${encodeURIComponent(contentRevision)}`
-      addServerHandler({ route: `${contentRouteBase}/navigation/:collection`, method: 'get', handler: resolver.resolve('./runtime/server/api/navigation.get') })
-      addServerHandler({ route: `${contentRouteBase}/search/:collection`, method: 'get', handler: resolver.resolve('./runtime/server/api/search.get') })
-      addServerHandler({ route: `${contentRouteBase}/surroundings/:collection`, method: 'get', handler: resolver.resolve('./runtime/server/api/surroundings.get') })
+      addServerHandler({
+        route: `${contentRouteBase}/navigation/:collection`,
+        method: 'get',
+        handler: resolver.resolve('./runtime/server/api/navigation.get'),
+      })
+      addServerHandler({
+        route: `${contentRouteBase}/search/:collection`,
+        method: 'get',
+        handler: resolver.resolve('./runtime/server/api/search.get'),
+      })
+      addServerHandler({
+        route: `${contentRouteBase}/surroundings/:collection`,
+        method: 'get',
+        handler: resolver.resolve('./runtime/server/api/surroundings.get'),
+      })
     })
     let rebuild = Promise.resolve()
     nuxt.hook('builder:watch', (event, path) => {

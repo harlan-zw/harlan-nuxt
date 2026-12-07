@@ -59,7 +59,9 @@ describe('apiLiteralOutsideQueryRule', () => {
     const ctx = makeCtx(
       'app/components/Foo.ts',
       'const x = "/api/public/sites"',
-      { apiPrefixes: ['/api/private'] },
+      {
+        apiPrefixes: ['/api/private'],
+      },
     )
     expect(runRule(apiLiteralOutsideQueryRule, ctx)).toBe(false)
   })
@@ -68,7 +70,9 @@ describe('apiLiteralOutsideQueryRule', () => {
     const ctx = makeCtx(
       'app/components/Foo.ts',
       'const x = "/api/sites"',
-      { apiPrefixes: ['/api/'] },
+      {
+        apiPrefixes: ['/api/'],
+      },
     )
     expect(runRule(apiLiteralOutsideQueryRule, ctx)).toBe(true)
   })

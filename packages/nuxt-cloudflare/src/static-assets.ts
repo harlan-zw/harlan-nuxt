@@ -27,7 +27,9 @@ export function resolveBuildStaticAssetDirectory(
   preset: string | undefined,
   output: { dir: string, publicDir: string },
 ): string {
-  return String(preset || '').includes('pages') ? output.dir : output.publicDir
+  return String(preset || '').includes('pages')
+    ? output.dir
+    : output.publicDir
 }
 
 /**
@@ -49,7 +51,10 @@ export function resolveConfigStaticAssetDirectory(
 /** The `_headers` and `_redirects` files in one directory, when present. */
 export function readStaticAssetRuleFiles(directory: string): StaticAssetRuleFiles {
   const files: StaticAssetRuleFiles = {}
-  for (const [key, name] of [['headers', '_headers'], ['redirects', '_redirects']] as const) {
+  for (const [key, name] of [
+    ['headers', '_headers'],
+    ['redirects', '_redirects'],
+  ] as const) {
     const path = join(directory, name)
     if (existsSync(path))
       files[key] = readFileSync(path, 'utf8')
@@ -65,14 +70,18 @@ function ruleLines(contents: string): string[] {
 /** `/guide/foo/bar` becomes `/guide/*`, so the count points at the module or route group that owns it. */
 function rulePrefix(route: string): string {
   const segments = route.split('/').filter(Boolean)
-  return segments.length > 1 ? `/${segments[0]}/*` : route
+  return segments.length > 1
+    ? `/${segments[0]}/*`
+    : route
 }
 
 function topPrefixes(routes: readonly string[], limit = 3): string {
   const counts = new Map<string, number>()
   for (const route of routes)
     counts.set(rulePrefix(route), (counts.get(rulePrefix(route)) ?? 0) + 1)
-  return [...counts.entries()]
+  return [
+    ...counts.entries(),
+  ]
     .sort((a, b) => b[1] - a[1])
     .slice(0, limit)
     .map(([prefix, count]) => `${prefix} (${count})`)

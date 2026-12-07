@@ -90,10 +90,19 @@ export default {
 
     if (request.method === 'POST' && url.pathname === '/dispatch') {
       const body = await request.json<{ task?: unknown, message?: unknown }>().catch(() => ({}))
-      const task = body.task === 'd1/fail' ? 'd1/fail' : 'd1/succeed'
-      const message = typeof body.message === 'string' ? body.message : 'd1'
+      const task = body.task === 'd1/fail'
+        ? 'd1/fail'
+        : 'd1/succeed'
+      const message = typeof body.message === 'string'
+        ? body.message
+        : 'd1'
       const record = await dispatch(env, task, message)
-      return json({ queued: true, id: record.id, traceId: record.traceId, uniqueKey: record.uniqueKey })
+      return json({
+        queued: true,
+        id: record.id,
+        traceId: record.traceId,
+        uniqueKey: record.uniqueKey,
+      })
     }
 
     if (request.method === 'GET' && url.pathname.startsWith('/jobs/')) {
@@ -159,7 +168,11 @@ export default {
         message.ack()
       }
       catch (error) {
-        await releaseDurableJob(lifecycle, job, { error: error instanceof Error ? error.message : String(error) })
+        await releaseDurableJob(lifecycle, job, {
+          error: error instanceof Error
+            ? error.message
+            : String(error),
+        })
         message.retry({ delaySeconds: 1 })
       }
     }

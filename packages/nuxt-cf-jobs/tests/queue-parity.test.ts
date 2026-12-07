@@ -34,12 +34,18 @@ describe('producer contract parity: fake queue vs dev polyfill', () => {
     await tick()
     dev.dispose()
 
-    expect(fake.messages.map(m => m.body)).toEqual([{ _task: 'a', n: 1 }])
+    expect(fake.messages.map(m => m.body)).toEqual([
+      { _task: 'a', n: 1 },
+    ])
     expect(delivered).toEqual(fake.messages.map(m => m.body))
   })
 
   it('sendBatch() fans out every message body in order', async () => {
-    const bodies = [{ _task: 'a' }, { _task: 'b' }, { _task: 'c' }]
+    const bodies = [
+      { _task: 'a' },
+      { _task: 'b' },
+      { _task: 'c' },
+    ]
 
     const fake = createFakeQueue<Record<string, unknown>>()
     await fake.queue.sendBatch(bodies.map(body => ({ body })))
@@ -60,7 +66,15 @@ describe('producer contract parity: fake queue vs dev polyfill', () => {
     // Fake: records the effective per-message delay (own delay, else batch delay).
     const fake = createFakeQueue<Record<string, unknown>>()
     await fake.queue.sendBatch(
-      [{ body: { _task: 'fast' }, delaySeconds: 1 }, { body: { _task: 'slow' } }],
+      [
+        {
+          body: { _task: 'fast' },
+          delaySeconds: 1,
+        },
+        {
+          body: { _task: 'slow' },
+        },
+      ],
       { delaySeconds: 10 },
     )
     expect(fake.messages.map(m => m.opts?.delaySeconds)).toEqual([1, 10])
@@ -69,7 +83,15 @@ describe('producer contract parity: fake queue vs dev polyfill', () => {
     const order: string[] = []
     const dev = devProducer(body => order.push((body as { _task: string })._task))
     await dev.queue.sendBatch(
-      [{ body: { _task: 'fast' }, delaySeconds: 1 }, { body: { _task: 'slow' } }],
+      [
+        {
+          body: { _task: 'fast' },
+          delaySeconds: 1,
+        },
+        {
+          body: { _task: 'slow' },
+        },
+      ],
       { delaySeconds: 10 },
     )
 

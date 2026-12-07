@@ -22,7 +22,9 @@ describe('planTaskReporting', () => {
   })
 
   it('gives the wrapper an id without the colon Nitro puts in a task name', () => {
-    const [plan] = planTaskReporting({ 'rate-limits:cleanup': { handler: '/site/server/tasks/rate-limits/cleanup.ts' } }, WRAPPER)
+    const [plan] = planTaskReporting({
+      'rate-limits:cleanup': { handler: '/site/server/tasks/rate-limits/cleanup.ts' },
+    }, WRAPPER)
 
     expect(plan!.id).toBe('#nuxt-sentry/tasks/rate-limits-cleanup')
     expect(isReportingHandler(plan!.id)).toBe(true)
@@ -33,8 +35,12 @@ describe('planTaskReporting', () => {
   })
 
   it('leaves a task alone once its handler is already a wrapper', () => {
-    const first = planTaskReporting({ 'a:b': { handler: '/site/a/b.ts' } }, WRAPPER)
-    const synced = { 'a:b': { handler: first[0]!.id } }
+    const first = planTaskReporting({
+      'a:b': { handler: '/site/a/b.ts' },
+    }, WRAPPER)
+    const synced = {
+      'a:b': { handler: first[0]!.id },
+    }
 
     expect(planTaskReporting(synced, WRAPPER)).toEqual([])
   })

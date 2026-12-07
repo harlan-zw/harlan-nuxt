@@ -185,8 +185,16 @@ function walk(value: unknown, depth: number, seen: WeakSet<object>, extraKeys: r
     return {
       name: value.name,
       message: redactText(value.message),
-      ...(value.stack ? { stack: redactText(value.stack) } : {}),
-      ...(cause === undefined ? {} : { cause: walk(cause, depth + 1, seen, extraKeys) }),
+      ...(value.stack
+        ? {
+            stack: redactText(value.stack),
+          }
+        : {}),
+      ...(cause === undefined
+        ? {}
+        : {
+            cause: walk(cause, depth + 1, seen, extraKeys),
+          }),
     }
   }
 
@@ -198,8 +206,11 @@ function walk(value: unknown, depth: number, seen: WeakSet<object>, extraKeys: r
   }
 
   const out: Record<string, unknown> = {}
-  for (const [key, child] of Object.entries(value as Record<string, unknown>))
-    out[key] = isSecretKey(key, extraKeys) ? REDACTED : walk(child, depth + 1, seen, extraKeys)
+  for (const [key, child] of Object.entries(value as Record<string, unknown>)) {
+    out[key] = isSecretKey(key, extraKeys)
+      ? REDACTED
+      : walk(child, depth + 1, seen, extraKeys)
+  }
   return out
 }
 
@@ -219,7 +230,10 @@ export function redactErrorReport<T extends ErrorReport>(report: T, extraKeys: r
     out.exception = {
       ...out.exception,
       values: out.exception.values.map(value => typeof value.value === 'string'
-        ? { ...value, value: redactText(value.value) }
+        ? {
+            ...value,
+            value: redactText(value.value),
+          }
         : value),
     }
   }
@@ -227,8 +241,16 @@ export function redactErrorReport<T extends ErrorReport>(report: T, extraKeys: r
   if (out.breadcrumbs) {
     out.breadcrumbs = out.breadcrumbs.map(crumb => ({
       ...crumb,
-      ...(typeof crumb.message === 'string' ? { message: redactText(crumb.message) } : {}),
-      ...(crumb.data ? { data: redactValue(crumb.data, extraKeys) as Record<string, unknown> } : {}),
+      ...(typeof crumb.message === 'string'
+        ? {
+            message: redactText(crumb.message),
+          }
+        : {}),
+      ...(crumb.data
+        ? {
+            data: redactValue(crumb.data, extraKeys) as Record<string, unknown>,
+          }
+        : {}),
     }))
   }
 

@@ -4,9 +4,13 @@ import { generatedTitle } from './path.ts'
 
 function navigationItem(page: NavigationCollectionItem, fields: string[]): ContentNavigationItem {
   const navigation = page.navigation
-  const metadata = typeof navigation === 'object' && navigation ? navigation : {}
+  const metadata = typeof navigation === 'object' && navigation
+    ? navigation
+    : {}
   return {
-    title: typeof navigation === 'string' ? navigation : String(metadata.title ?? page.title),
+    title: typeof navigation === 'string'
+      ? navigation
+      : String(metadata.title ?? page.title),
     path: page.path,
     ...Object.fromEntries(fields.map(field => [field, page[field]])),
     ...metadata,
@@ -15,7 +19,15 @@ function navigationItem(page: NavigationCollectionItem, fields: string[]): Conte
 
 export function createNavigationSource(page: PageCollectionItemBase): NavigationCollectionItem {
   return Object.fromEntries(
-    Object.entries(page).filter(([key]) => !['body', 'id', 'extension', '_source', 'seo', 'sitemap', 'robots'].includes(key)),
+    Object.entries(page).filter(([key]) => ![
+      'body',
+      'id',
+      'extension',
+      '_source',
+      'seo',
+      'sitemap',
+      'robots',
+    ].includes(key)),
   ) as NavigationCollectionItem
 }
 
@@ -66,7 +78,11 @@ export function createNavigation(pages: NavigationCollectionItem[], fields: stri
     .toSorted((left, right) => left._sort.localeCompare(right._sort))
     .map(({ _sort, children, ...item }) => ({
       ...item,
-      ...(children?.length ? { children: project(children) } : {}),
+      ...(children?.length
+        ? {
+            children: project(children),
+          }
+        : {}),
     }))
   return project(roots)
 }
@@ -77,7 +93,12 @@ export function createSurroundings(pages: NavigationCollectionItem[], path: stri
   const project = (page?: NavigationCollectionItem) => page
     ? navigationItem(page, fields)
     : null
-  return index === -1 ? [null, null] : [project(ordered[index - 1]), project(ordered[index + 1])]
+  return index === -1
+    ? [null, null]
+    : [
+        project(ordered[index - 1]),
+        project(ordered[index + 1]),
+      ]
 }
 
 function appendText(section: ContentSearchSection, value: string) {

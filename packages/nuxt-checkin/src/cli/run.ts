@@ -64,7 +64,7 @@ export async function runCli(args: readonly string[], dependencies: CliDependenc
       else {
         since = new Date(value)
         if (!Number.isFinite(since.getTime()))
-          throw new Error('Check start time is invalid.')
+          throw new TypeError('Check start time is invalid.')
       }
     }
     else if (argument === '--help') {
@@ -81,30 +81,49 @@ export async function runCli(args: readonly string[], dependencies: CliDependenc
     return 0
   }
   // Generated checks are imported only in Node. The server registry never enters this artifact.
-  const locator = artifact ? null : await readState(resolve(rootDir, 'node_modules/.cache/nuxt-checkin/artifact.json'))
-  const locatedArtifact = typeof locator?.path === 'string' ? locator.path : resolve(rootDir, '.nuxt/checkin/external.mjs')
+  const locator = artifact
+    ? null
+    : await readState(resolve(rootDir, 'node_modules/.cache/nuxt-checkin/artifact.json'))
+  const locatedArtifact = typeof locator?.path === 'string'
+    ? locator.path
+    : resolve(rootDir, '.nuxt/checkin/external.mjs')
   const loaded = await import(pathToFileURL(artifact ?? locatedArtifact).href) as { default: readonly Check<ExternalCheckEvent>[], options: ExternalOptions }
   const now = clock()
-  const directory = loaded.options.save ? resolve(rootDir, env[loaded.options.save.dirEnv ?? 'DAILY_CHECKIN_DIR'] || loaded.options.save.dir) : undefined
-  const statePath = directory && loaded.options.save?.stateFile ? resolve(directory, loaded.options.save.stateFile) : undefined
-  const previous = statePath ? await readState(statePath) : null
+  const directory = loaded.options.save
+    ? resolve(rootDir, env[loaded.options.save.dirEnv ?? 'DAILY_CHECKIN_DIR'] || loaded.options.save.dir)
+    : undefined
+  const statePath = directory && loaded.options.save?.stateFile
+    ? resolve(directory, loaded.options.save.stateFile)
+    : undefined
+  const previous = statePath
+    ? await readState(statePath)
+    : null
   const timestampKey = loaded.options.save?.timestampKey ?? 'observedAt'
   if (!since && previous) {
     const timestamp = previous[timestampKey]
     if (typeof timestamp !== 'string' || !Number.isFinite(Date.parse(timestamp)))
-      throw new Error('Saved check timestamp is invalid.')
+      throw new TypeError('Saved check timestamp is invalid.')
     since = new Date(timestamp)
   }
   if (since && since.getTime() > now.getTime())
     throw new Error('Check start time is in the future.')
-  const { report, exitCode } = await runExternalChecks(loaded.default, loaded.options, { rootDir, env, clock, now, since, previous })
+  const { report, exitCode } = await runExternalChecks(loaded.default, loaded.options, {
+    rootDir,
+    env,
+    clock,
+    now,
+    since,
+    previous,
+  })
   if (save) {
     if (!directory)
       throw new Error('Check archive directory is not configured.')
     await saveReport(directory, report)
     // Daily comparisons need the previous complete observation, even when unhealthy.
     // The latest policy keeps its existing last-passing-report contract.
-    const advance = loaded.options.save?.baseline === 'daily' ? report.coverage === 'complete' : exitCode === 0
+    const advance = loaded.options.save?.baseline === 'daily'
+      ? report.coverage === 'complete'
+      : exitCode === 0
     if (statePath && advance) {
       const sameDay = typeof previous?.[timestampKey] === 'string' && (previous[timestampKey] as string).slice(0, 10) === report.observedAt.slice(0, 10)
       if (loaded.options.save?.baseline !== 'daily' || !sameDay)

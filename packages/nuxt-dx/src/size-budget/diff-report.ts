@@ -19,7 +19,9 @@ function cell(text: string): string {
 }
 
 function plural(count: number, noun: string): string {
-  return `${count} ${noun}${count === 1 ? '' : 's'}`
+  return `${count} ${noun}${count === 1
+    ? ''
+    : 's'}`
 }
 
 /** Growth reads differently at 200 B and at 200 kB, so the share of the base goes beside it. */
@@ -27,7 +29,9 @@ function percent(deltaBytes: number, baseBytes: number): string {
   if (baseBytes <= 0)
     return ''
   const share = (deltaBytes / baseBytes) * 100
-  return ` (${share > 0 ? '+' : '-'}${Math.abs(share).toFixed(1)}%)`
+  return ` (${share > 0
+    ? '+'
+    : '-'}${Math.abs(share).toFixed(1)}%)`
 }
 
 function deltaCell(change: EntryChange): string {
@@ -43,7 +47,9 @@ function deltaCell(change: EntryChange): string {
 /** The owner rides under the target rather than in its own column, to keep the table narrow. */
 function targetCell(change: EntryChange): string {
   const target = `\`${cell(change.label)}\``
-  return change.owner === undefined ? target : `${target}<br><sub>${cell(change.owner)}</sub>`
+  return change.owner === undefined
+    ? target
+    : `${target}<br><sub>${cell(change.owner)}</sub>`
 }
 
 function row(change: EntryChange): string {
@@ -93,11 +99,18 @@ function verdict(diff: SnapshotDiff): string {
 function totals(diff: SnapshotDiff): string[] {
   const rows: string[] = ['| Bundle | Size | Δ |', '| --- | --- | --- |']
   for (const { bundle, baseBytes, headBytes, deltaBytes } of diff.bundleTotals) {
-    rows.push(`| **${bundle === 'client' ? 'Client' : 'Server'}** | ${formatBytes(baseBytes)} → ${formatBytes(headBytes)} | ${formatDelta(deltaBytes)} |`)
+    rows.push(`| **${bundle === 'client'
+      ? 'Client'
+      : 'Server'}** | ${formatBytes(baseBytes)} → ${formatBytes(headBytes)} | ${formatDelta(deltaBytes)} |`)
     for (const total of diff.scopeTotals.filter(total => SCOPE[total.scope].bundle === bundle))
       rows.push(`| <sub>${SCOPE[total.scope].plural}</sub> | <sub>${formatBytes(total.baseBytes)} → ${formatBytes(total.headBytes)}</sub> | <sub>${formatDelta(total.deltaBytes)}</sub> |`)
   }
-  return ['<details><summary>Bundle totals</summary>', '', ...rows, '</details>']
+  return [
+    '<details><summary>Bundle totals</summary>',
+    '',
+    ...rows,
+    '</details>',
+  ]
 }
 
 /**

@@ -384,7 +384,10 @@ if (previous)
 ```ts
 import { z } from 'zod'
 
-const jobEvent = z.object({ siteId: z.string(), status: z.string() })
+const jobEvent = z.object({
+  siteId: z.string(),
+  status: z.string()
+})
 
 useNuxtSubscription({
   // Inject the transport. Client-only, established after hydration. Wire
@@ -425,7 +428,10 @@ useNuxtSubscription({
 import { useDebounceFn } from '@vueuse/core'
 
 const sync = useDebounceFn(() => invalidateNuxtQueries(`sites:${id}`), 400)
-useNuxtSubscription({ source: connectSocket, onMessage: () => sync() })
+useNuxtSubscription({
+  source: connectSocket,
+  onMessage: () => sync()
+})
 ```
 
 ### WebSocket Source
@@ -656,7 +662,15 @@ export default defineNuxtConfig({
       requireServerContracts: true,
       serverApiDirs: ['server/api', 'layers/*/server/api'],
       // Directories the scanner walks, relative to the project root.
-      scanDirs: ['app', 'server', 'shared', 'modules', 'layers/**/app', 'layers/**/server', 'layers/**/shared'],
+      scanDirs: [
+        'app',
+        'server',
+        'shared',
+        'modules',
+        'layers/**/app',
+        'layers/**/server',
+        'layers/**/shared'
+      ],
       // Paths to skip, on top of the built-in ones (node_modules, .nuxt, ...).
       ignore: ['app/generated'],
     },

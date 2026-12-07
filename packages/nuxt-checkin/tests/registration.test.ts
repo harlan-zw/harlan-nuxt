@@ -7,7 +7,13 @@ const rootDir = fileURLToPath(new URL('./fixtures/basic', import.meta.url))
 describe('module registration errors', () => {
   it.each([
     { id: 'catalog.freshness', options: {}, error: 'Duplicate check ID' },
-    { id: 'other', options: { load: () => 'computed' }, error: 'JSON values' },
+    {
+      id: 'other',
+      options: {
+        load: () => 'computed',
+      },
+      error: 'JSON values',
+    },
   ])('rejects $error before server execution', async ({ id, options, error }) => {
     const nuxt = await loadNuxt({ cwd: rootDir, dev: false })
     try {

@@ -359,7 +359,12 @@ if (resolved._tag === 'missing')
 
 await withWorkerSecretsFile({
   secrets: resolved.secrets,
-  use: path => exec('pnpm', ['wrangler', 'deploy', '--secrets-file', path]),
+  use: path => exec('pnpm', [
+    'wrangler',
+    'deploy',
+    '--secrets-file',
+    path
+  ]),
 })
 ```
 

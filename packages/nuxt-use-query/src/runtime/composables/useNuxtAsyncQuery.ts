@@ -118,8 +118,20 @@ export function useNuxtAsyncQuery<ResT, DataT = ResT, ErrorT = unknown>(
         (error) => {
           const deadline = getQuerySsrDeadline(error)
           telemetry.finish(deadline == null
-            ? { _tag: 'started', error, state, status: 'error' }
-            : { _tag: 'started', deadline, error, reason: 'ssr-deadline', state, status: 'deferred' })
+            ? {
+                _tag: 'started',
+                error,
+                state,
+                status: 'error',
+              }
+            : {
+                _tag: 'started',
+                deadline,
+                error,
+                reason: 'ssr-deadline',
+                state,
+                status: 'deferred',
+              })
           throw error
         },
       )
@@ -137,7 +149,9 @@ export function useNuxtAsyncQuery<ResT, DataT = ResT, ErrorT = unknown>(
       transform: async (input: ResT) => {
         if (isQuerySsrDeferredValue(input))
           return createQuerySsrDeferredPayload() as DataT
-        return asyncOptions.transform ? await asyncOptions.transform(input) : input as unknown as DataT
+        return asyncOptions.transform
+          ? await asyncOptions.transform(input)
+          : input as unknown as DataT
       },
       dedupe: asyncOptions.dedupe ?? 'defer',
       getCachedData: createQueryGetCachedData(cache, staleTime, asyncOptions.getCachedData as QueryGetCachedData | undefined) as AsyncDataOptions<ResT, DataT>['getCachedData'],

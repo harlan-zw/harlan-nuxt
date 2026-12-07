@@ -16,9 +16,15 @@ export function resolveWideEventsRuntimeConfig(options: RuntimeOptions): WideEve
     // A drain owns the record, so console output would duplicate it.
     console: options.console ?? !drain,
     drain,
-    ...(options.service === undefined ? {} : { service: options.service }),
-    ...(exclude === undefined ? {} : { exclude }),
-    ...(sampling === undefined ? {} : { sampling }),
+    ...(options.service === undefined
+      ? {}
+      : { service: options.service }),
+    ...(exclude === undefined
+      ? {}
+      : { exclude }),
+    ...(sampling === undefined
+      ? {}
+      : { sampling }),
   }
 }
 
@@ -66,11 +72,21 @@ function resolveSampling(
   if (conditions.length === 0 && info === undefined && error === undefined && debug === undefined && warn === undefined)
     return undefined
   return {
-    ...(debug === undefined ? {} : { debug }),
-    ...(error === undefined ? {} : { error }),
-    ...(info === undefined ? {} : { info }),
-    ...(conditions.length === 0 ? {} : { keep: conditions }),
-    ...(warn === undefined ? {} : { warn }),
+    ...(debug === undefined
+      ? {}
+      : { debug }),
+    ...(error === undefined
+      ? {}
+      : { error }),
+    ...(info === undefined
+      ? {}
+      : { info }),
+    ...(conditions.length === 0
+      ? {}
+      : { keep: conditions }),
+    ...(warn === undefined
+      ? {}
+      : { warn }),
   }
 }
 
@@ -87,7 +103,11 @@ function parseCondition(condition: WideEventTailSamplingCondition, index: number
   if (condition.duration === undefined && condition.status === undefined)
     throw new TypeError(`wideEvents.sampling.keep[${index}] must set duration, status, or both.`)
   return {
-    ...(condition.duration === undefined ? {} : { duration: condition.duration }),
-    ...(condition.status === undefined ? {} : { status: condition.status }),
+    ...(condition.duration === undefined
+      ? {}
+      : { duration: condition.duration }),
+    ...(condition.status === undefined
+      ? {}
+      : { status: condition.status }),
   }
 }

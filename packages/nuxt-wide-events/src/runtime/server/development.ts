@@ -66,13 +66,20 @@ export function formatDevelopmentWideEvent(
     ? safeTerminalText(record.devMessage)
     : undefined
   const messageLines = message?.split('\n')
-  const scope = typeof record.scope === 'string' ? record.scope : undefined
+  const scope = typeof record.scope === 'string'
+    ? record.scope
+    : undefined
   const tag = safeTerminalText(record.service ?? scope ?? 'Wide Event')
   const level = record.level.toUpperCase()
   const request = record.kind === 'request'
   const header = options.includeLevel === false
-    ? [paint(`[${tag}]`, ANSI.mauve, colors)]
-    : [paint(level, levelColor(record.level), colors), paint(`[${tag}]`, ANSI.mauve, colors)]
+    ? [
+        paint(`[${tag}]`, ANSI.mauve, colors),
+      ]
+    : [
+        paint(level, levelColor(record.level), colors),
+        paint(`[${tag}]`, ANSI.mauve, colors),
+      ]
 
   if (request) {
     header.push(`${paint(safeTerminalText(record.method ?? ''), ANSI.blue, colors)} ${safeTerminalText(record.path ?? '')}`)
@@ -92,7 +99,9 @@ export function formatDevelopmentWideEvent(
     header.push(formatHeadlineField(cloudflare, colors))
   header.push(formatHeadlineField({ _tag: 'Value', key: 'requestId', value: record.requestId }, colors))
 
-  const lines = [header.join(' ')]
+  const lines = [
+    header.join(' '),
+  ]
   if (messageLines && messageLines.length > 1)
     lines.push(...indentMessageLines(messageLines.slice(1)))
 
@@ -106,7 +115,9 @@ export function formatDevelopmentWideEvent(
 
 /** Write through the app console at the record's level so Nuxt can attribute the log to its request. */
 export function writeDevelopmentWideEvent(record: DevelopmentWideEventRecord): void {
-  const target: 'stdout' | 'stderr' = record.level === 'warn' || record.level === 'error' ? 'stderr' : 'stdout'
+  const target: 'stdout' | 'stderr' = record.level === 'warn' || record.level === 'error'
+    ? 'stderr'
+    : 'stdout'
   const output = formatDevelopmentWideEvent(record, { includeLevel: false, target })
   switch (record.level) {
     case 'debug':
@@ -160,13 +171,24 @@ function groupFields(fields: Array<[string, string | number | boolean | null | u
     const group = key.slice(0, separator)
     const child = key.slice(separator + 1)
     const grouped = groups.get(group)
-    if (grouped)
+    if (grouped) {
       grouped.values.push({ key: child, value })
-    else
-      groups.set(group, { _tag: 'Group', key: group, values: [{ key: child, value }] })
+    }
+    else {
+      groups.set(group, {
+        _tag: 'Group',
+        key: group,
+        values: [
+          { key: child, value },
+        ],
+      })
+    }
   }
 
-  return [...groups.values(), ...values]
+  return [
+    ...groups.values(),
+    ...values,
+  ]
 }
 
 function formatDuration(durationMs: number): string {
@@ -227,7 +249,9 @@ function statusColor(status: number | undefined): string {
 }
 
 function paint(value: string, color: string, enabled: boolean): string {
-  return enabled ? `${color}${value}${ANSI.reset}` : value
+  return enabled
+    ? `${color}${value}${ANSI.reset}`
+    : value
 }
 
 function safeTerminalText(value: string): string {
@@ -246,7 +270,9 @@ function supportsColor(target: 'stdout' | 'stderr'): boolean {
   const process = runtimeProcess()
   if (process?.env.NO_COLOR !== undefined)
     return false
-  const stream = target === 'stderr' ? process?.stderr : process?.stdout
+  const stream = target === 'stderr'
+    ? process?.stderr
+    : process?.stdout
   return stream?.isTTY === true || stream?.write === undefined
 }
 

@@ -80,7 +80,9 @@ describe('resolveBuildStaticAssetDirectory', () => {
 
 describe('resolveConfigStaticAssetDirectory', () => {
   it('resolves a Worker assets directory against the config location', () => {
-    expect(resolveConfigStaticAssetDirectory('/site/.output/server/wrangler.json', { assets: { directory: '../public' } }))
+    expect(resolveConfigStaticAssetDirectory('/site/.output/server/wrangler.json', {
+      assets: { directory: '../public' },
+    }))
       .toBe('/site/.output/public')
   })
 
@@ -91,6 +93,8 @@ describe('resolveConfigStaticAssetDirectory', () => {
 
   it('has nothing to count when the config uploads no assets', () => {
     expect(resolveConfigStaticAssetDirectory('/site/wrangler.jsonc', {})).toBeUndefined()
-    expect(resolveConfigStaticAssetDirectory(undefined, { assets: { directory: 'public' } })).toBeUndefined()
+    expect(resolveConfigStaticAssetDirectory(undefined, {
+      assets: { directory: 'public' },
+    })).toBeUndefined()
   })
 })

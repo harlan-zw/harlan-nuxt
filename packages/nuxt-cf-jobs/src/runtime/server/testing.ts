@@ -255,7 +255,9 @@ export function createJobTestHarness<
     envelope: { _task?: string } & Record<string, unknown>,
     opts: InlineRunOptions<Env, Db, Logger> & { queue?: string } = {},
   ): Promise<InlineRunResult> {
-    const taskName = typeof envelope._task === 'string' ? envelope._task : '(unknown)'
+    const taskName = typeof envelope._task === 'string'
+      ? envelope._task
+      : '(unknown)'
     const control = { released: false, failed: false, delaySeconds: undefined as number | undefined }
     const result = await dispatchRegisteredJob({
       registry: registry as unknown as JobRegistryLike<Env, Db, Logger>,
@@ -290,11 +292,21 @@ export function createJobTestHarness<
     }).catch((error: unknown) => {
       // Record unhandled throws as a failed run so `assertFailed` sees them too,
       // then re-propagate (matching `dispatchSync`).
-      const failure: InlineRunResult = { success: false, released: false, failed: true, error: jobErrors.handlerThrew(error, taskName) }
+      const failure: InlineRunResult = {
+        success: false,
+        released: false,
+        failed: true,
+        error: jobErrors.handlerThrew(error, taskName),
+      }
       runLog.push({ name: taskName, result: failure })
       throw error
     })
-    const outcome: InlineRunResult = { ...result, released: control.released, failed: control.failed, delaySeconds: control.delaySeconds }
+    const outcome: InlineRunResult = {
+      ...result,
+      released: control.released,
+      failed: control.failed,
+      delaySeconds: control.delaySeconds,
+    }
     runLog.push({ name: taskName, result: outcome })
     return outcome
   }
@@ -324,8 +336,14 @@ export function createJobTestHarness<
             const before = fake.messages.length
             await inner.sendBatch(batch, sendOpts)
             const batchId = batchCounter++
-            for (const m of fake.messages.slice(before))
-              messages.push({ body: m.body as SentJobMessage['body'], opts: m.opts, binding, batch: batchId })
+            for (const m of fake.messages.slice(before)) {
+              messages.push({
+                body: m.body as SentJobMessage['body'],
+                opts: m.opts,
+                binding,
+                batch: batchId,
+              })
+            }
           },
         }
       }
@@ -370,10 +388,14 @@ export function createJobTestHarness<
         },
         assertSentWithDelay(name, delaySeconds) {
           const hits = matching(name).filter(m =>
-            delaySeconds === undefined ? m.opts?.delaySeconds !== undefined : m.opts?.delaySeconds === delaySeconds,
+            delaySeconds === undefined
+              ? m.opts?.delaySeconds !== undefined
+              : m.opts?.delaySeconds === delaySeconds,
           )
           if (hits.length === 0) {
-            const detail = delaySeconds === undefined ? 'with a delay' : `with a ${delaySeconds}s delay`
+            const detail = delaySeconds === undefined
+              ? 'with a delay'
+              : `with a ${delaySeconds}s delay`
             throw new Error(`Expected job '${name}' to have been sent ${detail}, but it was not.`)
           }
         },
@@ -409,7 +431,12 @@ export function createJobTestHarness<
     async drainOutbox(opts) {
       const parse = opts.parsePayload ?? ((record: any) => JSON.parse(record.payload))
       const max = opts.maxJobs ?? 1000
-      const summary: DrainOutboxResult = { processed: 0, completed: 0, released: 0, failed: 0 }
+      const summary: DrainOutboxResult = {
+        processed: 0,
+        completed: 0,
+        released: 0,
+        failed: 0,
+      }
 
       for (let i = 0; i < max; i++) {
         const record = await opts.next()
@@ -439,7 +466,9 @@ export function createJobTestHarness<
         }
         else {
           summary.failed++
-          await opts.onFailed?.(record, result.error ? formatJobError(result.error) : undefined, result)
+          await opts.onFailed?.(record, result.error
+            ? formatJobError(result.error)
+            : undefined, result)
         }
       }
 
@@ -569,7 +598,11 @@ export function createQueueTestHarness<
   const dlq: string[] = []
 
   const keyOf = (body: Record<string, unknown>): string =>
-    typeof body._task === 'string' ? body._task : typeof body.jobId === 'string' ? body.jobId : '(unknown)'
+    typeof body._task === 'string'
+      ? body._task
+      : typeof body.jobId === 'string'
+        ? body.jobId
+        : '(unknown)'
 
   function enqueue(cfQueue: string, body: Record<string, unknown>, delaySeconds: number, attempts: number, id?: string) {
     const info: QueuedMessageInfo = {
@@ -588,7 +621,9 @@ export function createQueueTestHarness<
   // matching CF queue name (what `batch.queue` carries for the consumer).
   const env = { ...(options.env as Env) } as Env & Record<string, CloudflareQueue<unknown>>
   for (const [logical, config] of Object.entries(queues)) {
-    const binding = typeof config === 'string' ? config : config?.binding
+    const binding = typeof config === 'string'
+      ? config
+      : config?.binding
     if (!binding)
       continue
     const cfQueue = resolveCloudflareQueueName(queues, logical)
@@ -685,8 +720,12 @@ export function createQueueTestHarness<
       queue.splice(queue.indexOf(d), 1)
 
     const groups = new Map<string, QueuedMessageInfo[]>()
-    for (const d of due)
-      groups.set(d.cfQueue, [...(groups.get(d.cfQueue) ?? []), d])
+    for (const d of due) {
+      groups.set(d.cfQueue, [
+        ...(groups.get(d.cfQueue) ?? []),
+        d,
+      ])
+    }
 
     const ackedBefore = ackedCount
     const retriedBefore = retries.length
@@ -773,8 +812,11 @@ export function createQueueTestHarness<
 /** Reverse-lookup the logical queue name for a binding (for `send(binding, …)`). */
 function bindingLogical(queues: QueueBindingsConfig, binding: string): string | undefined {
   for (const [logical, config] of Object.entries(queues)) {
-    if ((typeof config === 'string' ? config : config?.binding) === binding)
+    if ((typeof config === 'string'
+      ? config
+      : config?.binding) === binding) {
       return logical
+    }
   }
   return undefined
 }

@@ -1,7 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
 import { emitWideEvent, startWideEvent } from '../../nuxt-wide-events/src/runtime/server/index'
 
-vi.mock('nitropack/runtime', () => ({ defineNitroPlugin: (setup: unknown) => setup }))
+vi.mock('nitropack/runtime', () => ({
+  defineNitroPlugin: (setup: unknown) => setup,
+}))
 
 const addFields = vi.hoisted(() => vi.fn())
 

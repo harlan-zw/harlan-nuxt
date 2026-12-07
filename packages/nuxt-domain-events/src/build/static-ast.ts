@@ -22,7 +22,9 @@ export function findObjectCalls(root: StaticAstNode, calleeName: string): Static
     const callee = unwrap(node.callee)
     if (!callee || callee.type !== 'Identifier' || callee.name !== calleeName)
       return
-    const args = Array.isArray(node.arguments) ? node.arguments : []
+    const args = Array.isArray(node.arguments)
+      ? node.arguments
+      : []
     const first = unwrap(args[0])
     if (first?.type === 'ObjectExpression')
       calls.push(first)
@@ -31,7 +33,9 @@ export function findObjectCalls(root: StaticAstNode, calleeName: string): Static
 }
 
 export function findDefaultExportObjectCall(root: StaticAstNode, calleeName: string): StaticAstNode | undefined {
-  const body = Array.isArray(root.body) ? root.body : []
+  const body = Array.isArray(root.body)
+    ? root.body
+    : []
   for (const input of body) {
     const statement = unwrap(input)
     if (!statement || statement.type !== 'ExportDefaultDeclaration')
@@ -42,9 +46,13 @@ export function findDefaultExportObjectCall(root: StaticAstNode, calleeName: str
     const callee = unwrap(declaration.callee)
     if (!callee || callee.type !== 'Identifier' || callee.name !== calleeName)
       continue
-    const args = Array.isArray(declaration.arguments) ? declaration.arguments : []
+    const args = Array.isArray(declaration.arguments)
+      ? declaration.arguments
+      : []
     const first = unwrap(args[0])
-    return first?.type === 'ObjectExpression' ? first : undefined
+    return first?.type === 'ObjectExpression'
+      ? first
+      : undefined
   }
 }
 
@@ -68,7 +76,9 @@ export function getObjectKeys(object: StaticAstNode): string[] {
     if (!property || property.type !== 'Property' || property.computed === true)
       return []
     const name = propertyName(property.key)
-    return name === undefined ? [] : [name]
+    return name === undefined
+      ? []
+      : [name]
   })
 }
 
@@ -99,22 +109,30 @@ export function hasObjectKey(object: StaticAstNode, key: string): boolean {
 
 export function objectValue(node: unknown): StaticAstNode | undefined {
   const value = unwrap(node)
-  return value?.type === 'ObjectExpression' ? value : undefined
+  return value?.type === 'ObjectExpression'
+    ? value
+    : undefined
 }
 
 export function stringValue(node: unknown): string | undefined {
   const value = unwrap(node)
-  return value?.type === 'Literal' && typeof value.value === 'string' ? value.value : undefined
+  return value?.type === 'Literal' && typeof value.value === 'string'
+    ? value.value
+    : undefined
 }
 
 export function numberValue(node: unknown): number | undefined {
   const value = unwrap(node)
-  return value?.type === 'Literal' && typeof value.value === 'number' ? value.value : undefined
+  return value?.type === 'Literal' && typeof value.value === 'number'
+    ? value.value
+    : undefined
 }
 
 export function booleanValue(node: unknown): boolean | undefined {
   const value = unwrap(node)
-  return value?.type === 'Literal' && typeof value.value === 'boolean' ? value.value : undefined
+  return value?.type === 'Literal' && typeof value.value === 'boolean'
+    ? value.value
+    : undefined
 }
 
 export function numberArrayValue(node: unknown): number[] | undefined {
@@ -122,7 +140,9 @@ export function numberArrayValue(node: unknown): number[] | undefined {
   if (!value || value.type !== 'ArrayExpression' || !Array.isArray(value.elements))
     return undefined
   const numbers = value.elements.map(numberValue)
-  return numbers.every((number): number is number => number !== undefined) ? numbers : undefined
+  return numbers.every((number): number is number => number !== undefined)
+    ? numbers
+    : undefined
 }
 
 function walk(input: unknown, visit: (node: StaticAstNode) => void): void {

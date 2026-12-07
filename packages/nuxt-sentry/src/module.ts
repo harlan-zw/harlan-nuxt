@@ -53,7 +53,9 @@ async function getInlineSdkOptions(nuxt: Nuxt): Promise<{ release?: SentryReleas
       continue
 
     const [entry, options] = module
-    const name = typeof entry === 'function' ? (await entry.getMeta?.())?.name : entry
+    const name = typeof entry === 'function'
+      ? (await entry.getMeta?.())?.name
+      : entry
     if (name === SDK_MODULE_NAME || (typeof entry === 'string' && sdkPath && resolveModuleWithOptions(entry, nuxt)?.resolvedPath === sdkPath))
       return options as { release?: SentryReleaseOptions } | undefined
   }
@@ -61,7 +63,9 @@ async function getInlineSdkOptions(nuxt: Nuxt): Promise<{ release?: SentryReleas
 
 function configuredReleaseName(inline: SentryReleaseOptions | undefined, config: SentryReleaseOptions | undefined) {
   const name = inline?.name ?? config?.name
-  return isReleaseName(name) ? name : undefined
+  return isReleaseName(name)
+    ? name
+    : undefined
 }
 
 function readBuildEnv(): BuildEnv {
@@ -150,7 +154,9 @@ const NuxtSentry = defineNuxtModule<ModuleOptions>({
       return entry === MODULE_NAME || entry === NuxtSentry
         || (typeof entry === 'string' && resolveModuleWithOptions(entry, nuxt)?.resolvedPath === modulePath)
     })
-    const inlineOptions = Array.isArray(inlineModule) ? inlineModule[1] as Partial<ModuleOptions> : undefined
+    const inlineOptions = Array.isArray(inlineModule)
+      ? inlineModule[1] as Partial<ModuleOptions>
+      : undefined
     const options = await NuxtSentry.getOptions!(inlineOptions, nuxt)
     const env = readBuildEnv()
     const inlineSdk = await getInlineSdkOptions(nuxt)
@@ -181,7 +187,11 @@ const NuxtSentry = defineNuxtModule<ModuleOptions>({
             ...(usesPayload && { inject: false }),
           },
         },
-        ...(needsName && { overrides: { release: { name: release } } }),
+        ...(needsName && {
+          overrides: {
+            release: { name: release },
+          },
+        }),
       },
     }
   },
@@ -191,12 +201,23 @@ const NuxtSentry = defineNuxtModule<ModuleOptions>({
       return
 
     const resolver = createResolver(import.meta.url)
-    const serverRuntime = resolveServerVariant({ nitro2: resolver.resolve('./runtime/server/nitro2'), nitro3: resolver.resolve('./runtime/server/nitro3') })!
+    const serverRuntime = resolveServerVariant({
+      nitro2: resolver.resolve('./runtime/server/nitro2'),
+      nitro3: resolver.resolve('./runtime/server/nitro3'),
+    })!
     nuxt.options.alias['#nuxt-sentry/nitro'] = serverRuntime
-    nuxt.options.alias['#nuxt-sentry/cloudflare-sdk'] = resolveServerVariant({ nitro2: '@sentry/nuxt/module/plugins', nitro3: resolver.resolve('./runtime/server/cloudflare-sdk') })!
+    nuxt.options.alias['#nuxt-sentry/cloudflare-sdk'] = resolveServerVariant({
+      nitro2: '@sentry/nuxt/module/plugins',
+      nitro3: resolver.resolve('./runtime/server/cloudflare-sdk'),
+    })!
     nuxt.hook('checkin:register', (registry) => {
-      for (const check of options.checks ?? [])
-        registry.add({ id: check.id, handler: resolver.resolve('./checks'), options: { ...check } })
+      for (const check of options.checks ?? []) {
+        registry.add({
+          id: check.id,
+          handler: resolver.resolve('./checks'),
+          options: { ...check },
+        })
+      }
     })
     const nuxtOptions = nuxt.options as NuxtSentryOptions
     const configuredSentry = nuxtOptions.sentry || undefined
@@ -284,7 +305,10 @@ const NuxtSentry = defineNuxtModule<ModuleOptions>({
       return
     }
 
-    addPlugin({ src: resolver.resolve('./runtime/app/plugins/sentry.client'), mode: 'client' })
+    addPlugin({
+      src: resolver.resolve('./runtime/app/plugins/sentry.client'),
+      mode: 'client',
+    })
 
     const nitro = ((nuxt.options as unknown as { nitro?: NitroConfigLike }).nitro ??= {})
     const cloudflare = isCloudflarePreset(nitro.preset)

@@ -118,7 +118,9 @@ export function isJobError(value: unknown): value is JobError {
 export function describeCause(cause: unknown): string {
   if (cause instanceof Error)
     return cause.message
-  return typeof cause === 'string' ? cause : String(cause)
+  return typeof cause === 'string'
+    ? cause
+    : String(cause)
 }
 
 /** Upper bound on a rendered stack, so one defect can't blow up a `failed_jobs` row. */
@@ -132,7 +134,9 @@ const TRUNCATION_MARKER = '\n… (truncated)'
 
 /** `error.stack` opens with this, so it is also the prefix of a link's rendered part. */
 function headlineTextOf(link: unknown): string {
-  return link instanceof Error ? `${link.name}: ${link.message}` : describeCause(link)
+  return link instanceof Error
+    ? `${link.name}: ${link.message}`
+    : describeCause(link)
 }
 
 /**
@@ -143,7 +147,9 @@ function headlineTextOf(link: unknown): string {
  */
 export function headlineOf(rendered: string): string {
   const newline = rendered.indexOf('\n')
-  return newline === -1 ? rendered : rendered.slice(0, newline)
+  return newline === -1
+    ? rendered
+    : rendered.slice(0, newline)
 }
 
 /**
@@ -190,7 +196,9 @@ export function describeCauseWithStack(cause: unknown, maxChars: number = MAX_DE
   }
 
   const rendered = chain
-    .map(link => link instanceof Error ? link.stack || headlineTextOf(link) : describeCause(link))
+    .map(link => link instanceof Error
+      ? link.stack || headlineTextOf(link)
+      : describeCause(link))
     .join(CAUSE_SEPARATOR) || describeCause(cause)
   if (rendered.length <= maxChars)
     return rendered
@@ -209,7 +217,9 @@ export function describeCauseWithStack(cause: unknown, maxChars: number = MAX_DE
   const headlines = chain
     .map((link) => {
       const text = headlineTextOf(link)
-      return text.length > perLink ? `${text.slice(0, perLink)}…` : text
+      return text.length > perLink
+        ? `${text.slice(0, perLink)}…`
+        : text
     })
     .join(CAUSE_SEPARATOR) || describeCause(cause)
 
@@ -234,7 +244,12 @@ export const jobErrors = {
     return { _tag: 'handler-not-found', task, message: `No handler for task: ${task}` }
   },
   invalidPayload(task: string, cause?: unknown): InvalidPayloadError {
-    return { _tag: 'invalid-payload', task, cause, message: `Invalid payload for task: ${task}` }
+    return {
+      _tag: 'invalid-payload',
+      task,
+      cause,
+      message: `Invalid payload for task: ${task}`,
+    }
   },
   payloadTooLarge(task: string, bytes: number, limit: number): PayloadTooLargeError {
     return {
@@ -252,7 +267,12 @@ export const jobErrors = {
     return { _tag: 'unknown-continuation', task, message: `No handler for continuation task: ${task}` }
   },
   invalidContinuation(task: string, cause?: unknown): InvalidContinuationError {
-    return { _tag: 'invalid-continuation', task, cause, message: `Invalid payload for continuation task: ${task}` }
+    return {
+      _tag: 'invalid-continuation',
+      task,
+      cause,
+      message: `Invalid payload for continuation task: ${task}`,
+    }
   },
   continuationQueueMismatch(task: string, expected: string, received: string): ContinuationQueueMismatchError {
     return {
@@ -264,10 +284,19 @@ export const jobErrors = {
     }
   },
   handlerThrew(cause: unknown, task?: string): HandlerThrewError {
-    return { _tag: 'handler-threw', task, cause, message: describeCause(cause) }
+    return {
+      _tag: 'handler-threw',
+      task,
+      cause,
+      message: describeCause(cause),
+    }
   },
   claimThrew(cause: unknown): ClaimThrewError {
-    return { _tag: 'claim-threw', cause, message: describeCause(cause) }
+    return {
+      _tag: 'claim-threw',
+      cause,
+      message: describeCause(cause),
+    }
   },
 } as const
 

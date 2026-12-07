@@ -13,13 +13,24 @@ export function createInspectionReport(url: string, diagnostics: DiagnosticIssue
   const entries = [...diagnostics]
   if (payload.status === 'complete') {
     for (const entry of payload.entries) {
-      if (entry.status === 'tracked' && entry.unread.length)
-        entries.push({ kind: 'warning', message: formatPayloadUsage(entry) })
+      if (entry.status === 'tracked' && entry.unread.length) {
+        entries.push({
+          kind: 'warning',
+          message: formatPayloadUsage(entry),
+        })
+      }
     }
   }
-  const unique = [...new Map(entries.map(entry => [issueSignature(entry), entry])).values()]
+  const unique = [
+    ...new Map(entries.map(entry => [
+      issueSignature(entry),
+      entry,
+    ])).values(),
+  ]
   const result = { url, diagnostics: unique, payload }
-  return reason ? { ...result, status: 'partial', reason } : { ...result, status: 'complete' }
+  return reason
+    ? { ...result, status: 'partial', reason }
+    : { ...result, status: 'complete' }
 }
 
 export function formatInspectionReport(report: InspectionReport): string {

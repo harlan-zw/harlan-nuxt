@@ -171,7 +171,9 @@ export function useCfJob<T = unknown>(
   const { status } = useCfJobsChannel<CfJobsBroadcastJobEvent>(
     () => {
       const id = toValue(jobId)
-      return id ? cfJobChannel(id) : null
+      return id
+        ? cfJobChannel(id)
+        : null
     },
     (event) => {
       events.value.push(event)
@@ -203,7 +205,14 @@ export function useCfJob<T = unknown>(
     options,
   )
 
-  return { status, state, events, lastEvent, result, error }
+  return {
+    status,
+    state,
+    events,
+    lastEvent,
+    result,
+    error,
+  }
 }
 
 export interface UseCfJobBatchOptions extends UseCfJobsChannelOptions {
@@ -238,7 +247,9 @@ export function useCfJobBatch(
   const { status } = useCfJobsChannel<CfJobsBroadcastBatchProgressEvent>(
     () => {
       const id = toValue(batchId)
-      return id ? cfJobBatchChannel(id) : null
+      return id
+        ? cfJobBatchChannel(id)
+        : null
     },
     (event) => {
       if (event.event !== 'batch.progress')
@@ -305,8 +316,11 @@ function connect(conn: Connection) {
 
   ws.addEventListener('open', () => {
     conn.status.value = 'open'
-    if (conn.channels.size > 0)
-      sendCommand(conn, 'subscribe', [...conn.channels.keys()])
+    if (conn.channels.size > 0) {
+      sendCommand(conn, 'subscribe', [
+        ...conn.channels.keys(),
+      ])
+    }
   })
   ws.addEventListener('message', (e) => {
     const envelope = parseEnvelope(e.data)
@@ -371,8 +385,12 @@ function resolveBroadcastUrl(options: UseCfJobsBroadcastOptions): string {
     ?? CF_JOBS_BROADCAST_DEFAULT_ROUTE
   if (route.startsWith('ws://') || route.startsWith('wss://'))
     return route
-  const path = route.startsWith('/') ? route : `/${route}`
-  const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
+  const path = route.startsWith('/')
+    ? route
+    : `/${route}`
+  const proto = window.location.protocol === 'https:'
+    ? 'wss:'
+    : 'ws:'
   return `${proto}//${window.location.host}${path}`
 }
 

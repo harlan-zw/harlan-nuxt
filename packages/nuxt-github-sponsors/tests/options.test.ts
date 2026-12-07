@@ -3,8 +3,16 @@ import { detectSponsorToken, planSponsorDelivery, renderSponsorTierAugmentation 
 
 describe('detectSponsorToken', () => {
   it.each([
-    ['the default env name', { NUXT_GITHUB_SPONSORS_TOKEN: ' secret ' }, 'NUXT_GITHUB_SPONSORS_TOKEN'],
-    ['an aliased env name', { NUXT_GITHUB_AUTH_TOKEN: 'secret' }, 'NUXT_GITHUB_AUTH_TOKEN'],
+    [
+      'the default env name',
+      { NUXT_GITHUB_SPONSORS_TOKEN: ' secret ' },
+      'NUXT_GITHUB_SPONSORS_TOKEN',
+    ],
+    [
+      'an aliased env name',
+      { NUXT_GITHUB_AUTH_TOKEN: 'secret' },
+      'NUXT_GITHUB_AUTH_TOKEN',
+    ],
   ])('reports a token in %s as present without carrying its value', (_label, env, tokenEnv) => {
     expect(detectSponsorToken(env, tokenEnv)).toEqual({ _tag: 'present' })
   })

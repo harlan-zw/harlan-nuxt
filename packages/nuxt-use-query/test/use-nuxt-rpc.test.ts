@@ -5,7 +5,10 @@ import { z } from 'zod'
 const appFetch = vi.fn()
 
 vi.mock('#app', () => ({
-  useNuxtApp: () => ({ $fetch: appFetch, runWithContext: (fn: () => unknown) => fn() }),
+  useNuxtApp: () => ({
+    $fetch: appFetch,
+    runWithContext: (fn: () => unknown) => fn(),
+  }),
 }))
 
 // Exposes the underlying error ref `useNuxtQuery` would own, so tests can drive
@@ -46,7 +49,9 @@ describe('defineNuxtRpcQuery', () => {
     const operation = defineNuxtRpcQuery({
       key: 'site:1',
       path: '/api/sites/1',
-      response: z.object({ id: z.string() }),
+      response: z.object({
+        id: z.string(),
+      }),
     })
 
     expect(operation.key).toBe('site:1')
@@ -57,9 +62,15 @@ describe('defineNuxtRpcQuery', () => {
 describe('defineNuxtRpcSchemaGroup', () => {
   it('loads one schema module once and parses every selected schema', async () => {
     const load = vi.fn(async () => ({
-      mutationBody: z.object({ name: z.string().trim() }),
-      mutationResponse: z.object({ ok: z.boolean() }),
-      queryResponse: z.object({ id: z.string() }),
+      mutationBody: z.object({
+        name: z.string().trim(),
+      }),
+      mutationResponse: z.object({
+        ok: z.boolean(),
+      }),
+      queryResponse: z.object({
+        id: z.string(),
+      }),
     }))
     const schemas = defineNuxtRpcSchemaGroup(load)
     const fetch = vi.fn()
@@ -89,7 +100,9 @@ describe('defineNuxtRpcSchemaGroup', () => {
   it('waits for the schema and never returns an unparsed response', async () => {
     let resolveSchema!: (value: { response: z.ZodTypeAny }) => void
     const schemas = defineNuxtRpcSchemaGroup(() => new Promise(resolve => void (resolveSchema = resolve)))
-    const rpc = createNuxtRpcClient({ fetch: (async () => ({ id: 123 })) as any })
+    const rpc = createNuxtRpcClient({
+      fetch: (async () => ({ id: 123 })) as any,
+    })
     const pending = rpc.querySafe(defineNuxtRpcQuery({
       key: 'site:1',
       path: '/api/sites/1',
@@ -100,7 +113,11 @@ describe('defineNuxtRpcSchemaGroup', () => {
 
     await Promise.resolve()
     expect(settled).toBe(false)
-    resolveSchema({ response: z.object({ id: z.string() }) })
+    resolveSchema({
+      response: z.object({
+        id: z.string(),
+      }),
+    })
 
     await expect(pending).resolves.toMatchObject({
       _tag: 'err',
@@ -111,9 +128,15 @@ describe('defineNuxtRpcSchemaGroup', () => {
   it('tags a schema load failure and retries the module on the next call', async () => {
     const load = vi.fn()
       .mockRejectedValueOnce(new Error('chunk unavailable'))
-      .mockResolvedValueOnce({ response: z.object({ id: z.string() }) })
+      .mockResolvedValueOnce({
+        response: z.object({
+          id: z.string(),
+        }),
+      })
     const schemas = defineNuxtRpcSchemaGroup(load)
-    const rpc = createNuxtRpcClient({ fetch: (async () => ({ id: 'abc' })) as any })
+    const rpc = createNuxtRpcClient({
+      fetch: (async () => ({ id: 'abc' })) as any,
+    })
     const operation = defineNuxtRpcQuery({
       key: 'site:1',
       path: '/api/sites/1',
@@ -138,13 +161,28 @@ describe('serializeNuxtRpcKey', () => {
   it('does not collide across key-part types or object values', () => {
     expect(serializeNuxtRpcKey(['sites', 1])).not.toBe(serializeNuxtRpcKey(['sites', '1']))
     expect(serializeNuxtRpcKey(['sites', true])).not.toBe(serializeNuxtRpcKey(['sites', 'true']))
-    expect(serializeNuxtRpcKey(['sites', { page: 1 }])).not.toBe(serializeNuxtRpcKey(['sites', { page: 2 }]))
-    expect(serializeNuxtRpcKey(['sites', { page: 1, sort: 'asc' }]))
-      .toBe(serializeNuxtRpcKey(['sites', { sort: 'asc', page: 1 }]))
+    expect(serializeNuxtRpcKey([
+      'sites',
+      { page: 1 },
+    ])).not.toBe(serializeNuxtRpcKey([
+      'sites',
+      { page: 2 },
+    ]))
+    expect(serializeNuxtRpcKey([
+      'sites',
+      { page: 1, sort: 'asc' },
+    ]))
+      .toBe(serializeNuxtRpcKey([
+        'sites',
+        { sort: 'asc', page: 1 },
+      ]))
   })
 
   it('canonicalizes plain JSON objects independently of insertion order', () => {
-    expect(serializeCanonicalJson({ z: 1, a: { y: 2, x: 1 } }))
+    expect(serializeCanonicalJson({
+      z: 1,
+      a: { y: 2, x: 1 },
+    }))
       .toBe('{"a":{"x":1,"y":2},"z":1}')
   })
 
@@ -170,13 +208,19 @@ describe('serializeNuxtRpcKey', () => {
   })
 
   it('includes the parsed POST body in the exact query key', () => {
-    const schema = z.object({ term: z.string().trim(), limit: z.number().default(10) })
+    const schema = z.object({
+      term: z.string().trim(),
+      limit: z.number().default(10),
+    })
     const first = defineNuxtRpcQuery({
       key: ['search', 'sites'],
       method: 'POST',
       idempotent: true,
       path: '/api/search',
-      body: { schema, value: { limit: 10, term: ' docs ' } },
+      body: {
+        schema,
+        value: { limit: 10, term: ' docs ' },
+      },
       response: z.array(z.string()),
     })
     const equivalent = defineNuxtRpcQuery({
@@ -184,7 +228,10 @@ describe('serializeNuxtRpcKey', () => {
       method: 'POST',
       idempotent: true,
       path: '/api/search',
-      body: { schema, value: { term: 'docs', limit: 10 } },
+      body: {
+        schema,
+        value: { term: 'docs', limit: 10 },
+      },
       response: z.array(z.string()),
     })
     const different = defineNuxtRpcQuery({
@@ -192,7 +239,10 @@ describe('serializeNuxtRpcKey', () => {
       method: 'POST',
       idempotent: true,
       path: '/api/search',
-      body: { schema, value: { term: 'other', limit: 10 } },
+      body: {
+        schema,
+        value: { term: 'other', limit: 10 },
+      },
       response: z.array(z.string()),
     })
 
@@ -206,7 +256,9 @@ describe('serializeNuxtRpcKey', () => {
 describe('useNuxtRpcQuery', () => {
   it('awaits a deferred response schema in the query transform', async () => {
     const schemas = defineNuxtRpcSchemaGroup(async () => ({
-      response: z.object({ id: z.string() }),
+      response: z.object({
+        id: z.string(),
+      }),
     }))
     const result = useNuxtRpcQuery(defineNuxtRpcQuery({
       key: 'site:1',
@@ -223,7 +275,9 @@ describe('useNuxtRpcQuery', () => {
       key: 'site:1',
       path: '/api/sites/1',
       query: { period: 'week' },
-      response: z.object({ id: z.string() }),
+      response: z.object({
+        id: z.string(),
+      }),
     })
 
     const result = useNuxtRpcQuery(operation, { server: false }) as any
@@ -236,7 +290,9 @@ describe('useNuxtRpcQuery', () => {
 
   it('validates a reactive POST body once and uses its parsed output for key and request', () => {
     const parse = vi.fn((value: unknown) => value)
-    const schema = z.preprocess(parse, z.object({ term: z.string().trim() }))
+    const schema = z.preprocess(parse, z.object({
+      term: z.string().trim(),
+    }))
     const raw = { term: ' docs ', ignored: true }
     const result = useNuxtRpcQuery(defineNuxtRpcQuery({
       key: 'search',
@@ -256,13 +312,18 @@ describe('useNuxtRpcQuery', () => {
   })
 
   it('re-resolves the POST body and cache key when the operation changes', () => {
-    const schema = z.object({ term: z.string().trim() })
+    const schema = z.object({
+      term: z.string().trim(),
+    })
     const operation = shallowRef(defineNuxtRpcQuery({
       key: 'reactive-search',
       method: 'POST',
       idempotent: true,
       path: '/api/search',
-      body: { schema, value: { term: ' first ' } },
+      body: {
+        schema,
+        value: { term: ' first ' },
+      },
       response: z.array(z.string()),
     }))
     const result = useNuxtRpcQuery(operation) as any
@@ -274,7 +335,10 @@ describe('useNuxtRpcQuery', () => {
       method: 'POST',
       idempotent: true,
       path: '/api/search',
-      body: { schema, value: { term: ' second ' } },
+      body: {
+        schema,
+        value: { term: ' second ' },
+      },
       response: z.array(z.string()),
     })
 
@@ -288,7 +352,12 @@ describe('useNuxtRpcQuery', () => {
       method: 'POST',
       idempotent: true,
       path: '/api/search',
-      body: { schema: z.object({ term: z.string() }), value: { term: 123 } as any },
+      body: {
+        schema: z.object({
+          term: z.string(),
+        }),
+        value: { term: 123 } as any,
+      },
       response: z.array(z.string()),
     })
     const result = useNuxtRpcQuery(operation) as any
@@ -298,7 +367,9 @@ describe('useNuxtRpcQuery', () => {
     expect(result.opts.body.value).toBeUndefined()
     expect(() => result.opts.onRequest[0]()).toThrow(expect.objectContaining({
       type: 'request-validation',
-      issues: [expect.objectContaining({ path: 'term' })],
+      issues: [
+        expect.objectContaining({ path: 'term' }),
+      ],
     }))
   })
 
@@ -306,7 +377,9 @@ describe('useNuxtRpcQuery', () => {
     const result = useNuxtRpcQuery(defineNuxtRpcQuery({
       key: 'site:1',
       path: '/api/sites/1',
-      response: z.object({ id: z.string() }),
+      response: z.object({
+        id: z.string(),
+      }),
     })) as any
 
     // Simulate useFetch parking an ofetch FetchError after the request failed —
@@ -317,14 +390,20 @@ describe('useNuxtRpcQuery', () => {
       data: { message: 'Missing' },
     })
 
-    expect(result.error.value).toMatchObject({ type: 'fetch', status: 404, data: { message: 'Missing' } })
+    expect(result.error.value).toMatchObject({
+      type: 'fetch',
+      status: 404,
+      data: { message: 'Missing' },
+    })
   })
 
   it('keeps error writable: clearing error.value writes through to the underlying ref', () => {
     const result = useNuxtRpcQuery(defineNuxtRpcQuery({
       key: 'site:1',
       path: '/api/sites/1',
-      response: z.object({ id: z.string() }),
+      response: z.object({
+        id: z.string(),
+      }),
     })) as any
 
     mocks.queryError!.value = Object.assign(new Error('[GET] "/api/sites/1": 500'), {
@@ -343,7 +422,9 @@ describe('useNuxtRpcQuery', () => {
     const result = useNuxtRpcQuery(defineNuxtRpcQuery({
       key: 'site:1',
       path: '/api/sites/1',
-      response: z.object({ id: z.string() }),
+      response: z.object({
+        id: z.string(),
+      }),
     })) as any
 
     expect(result.error.value).toBeUndefined()
@@ -358,7 +439,9 @@ describe('useNuxtRpc', () => {
     const result = await rpc.query(defineNuxtRpcQuery({
       key: 'site:1',
       path: '/api/sites/1',
-      response: z.object({ id: z.string() }),
+      response: z.object({
+        id: z.string(),
+      }),
     }))
 
     expect(fetch).toHaveBeenCalledWith('/api/sites/1', {})
@@ -373,15 +456,21 @@ describe('useNuxtRpc', () => {
       key: 'site:1',
       path: '/api/sites/1',
       query: { period: 'week' },
-      response: z.object({ id: z.string() }),
+      response: z.object({
+        id: z.string(),
+      }),
     }))
 
-    expect(fetch).toHaveBeenCalledWith('/api/sites/1', { query: { period: 'week' } })
+    expect(fetch).toHaveBeenCalledWith('/api/sites/1', {
+      query: { period: 'week' },
+    })
     expect(result).toEqual({ id: 'abc' })
   })
 
   it('sends the parsed body for an idempotent POST query', async () => {
-    const fetch = vi.fn(async () => ({ ids: ['1'] }))
+    const fetch = vi.fn(async () => ({
+      ids: ['1'],
+    }))
     const parse = vi.fn((value: unknown) => value)
     const rpc = useNuxtRpc({ fetch: fetch as any })
 
@@ -392,10 +481,14 @@ describe('useNuxtRpc', () => {
       path: '/api/sites/search',
       query: { locale: 'en' },
       body: {
-        schema: z.preprocess(parse, z.object({ term: z.string().trim() })),
+        schema: z.preprocess(parse, z.object({
+          term: z.string().trim(),
+        })),
         value: { term: ' docs ', ignored: true },
       },
-      response: z.object({ ids: z.array(z.string()) }),
+      response: z.object({
+        ids: z.array(z.string()),
+      }),
     }))
 
     expect(fetch).toHaveBeenCalledWith('/api/sites/search', {
@@ -404,7 +497,9 @@ describe('useNuxtRpc', () => {
       body: { term: 'docs' },
     })
     expect(parse).toHaveBeenCalledTimes(1)
-    expect(result).toEqual({ ids: ['1'] })
+    expect(result).toEqual({
+      ids: ['1'],
+    })
   })
 
   it('rejects an invalid POST query body before fetching', async () => {
@@ -416,11 +511,20 @@ describe('useNuxtRpc', () => {
       method: 'POST',
       idempotent: true,
       path: '/api/sites/search',
-      body: { schema: z.object({ term: z.string() }), value: { term: 123 } as any },
-      response: z.object({ ids: z.array(z.string()) }),
+      body: {
+        schema: z.object({
+          term: z.string(),
+        }),
+        value: { term: 123 } as any,
+      },
+      response: z.object({
+        ids: z.array(z.string()),
+      }),
     }))).rejects.toMatchObject({
       type: 'request-validation',
-      issues: [{ path: 'term' }],
+      issues: [
+        { path: 'term' },
+      ],
     })
     expect(fetch).not.toHaveBeenCalled()
   })
@@ -430,10 +534,14 @@ describe('useNuxtRpc', () => {
     const rpc = useNuxtRpc({ fetch: fetch as any })
 
     const result = await rpc.execute(defineNuxtRpcMutation({
-      body: z.object({ name: z.string().trim() }),
+      body: z.object({
+        name: z.string().trim(),
+      }),
       method: 'PATCH',
       path: '/api/sites/1',
-      response: z.object({ ok: z.boolean() }),
+      response: z.object({
+        ok: z.boolean(),
+      }),
     }), { name: ' Example ' })
 
     expect(fetch).toHaveBeenCalledWith('/api/sites/1', {
@@ -451,7 +559,9 @@ describe('useNuxtRpc', () => {
       body: null,
       method: 'POST',
       path: '/api/sites/1/refresh',
-      response: z.object({ ok: z.boolean() }),
+      response: z.object({
+        ok: z.boolean(),
+      }),
     }))
 
     expect(fetch).toHaveBeenCalledWith('/api/sites/1/refresh', {
@@ -465,10 +575,14 @@ describe('useNuxtRpc', () => {
     const rpc = useNuxtRpc({ fetch: fetch as any })
 
     await expect(rpc.execute(defineNuxtRpcMutation({
-      body: z.object({ name: z.string() }),
+      body: z.object({
+        name: z.string(),
+      }),
       method: 'PATCH',
       path: '/api/sites/1',
-      response: z.object({ ok: z.boolean() }),
+      response: z.object({
+        ok: z.boolean(),
+      }),
     }), { name: 123 } as any)).rejects.toThrow()
 
     expect(fetch).not.toHaveBeenCalled()
@@ -480,13 +594,19 @@ describe('useNuxtRpc', () => {
     const rpc = useNuxtRpc({ fetch: fetch as any, onError })
 
     await expect(rpc.execute(defineNuxtRpcMutation({
-      body: z.object({ name: z.string() }),
+      body: z.object({
+        name: z.string(),
+      }),
       method: 'PATCH',
       path: '/api/sites/1',
-      response: z.object({ ok: z.boolean() }),
+      response: z.object({
+        ok: z.boolean(),
+      }),
     }), { name: 123 } as any)).rejects.toMatchObject({
       type: 'request-validation',
-      issues: [{ path: 'name' }],
+      issues: [
+        { path: 'name' },
+      ],
     })
 
     expect(fetch).not.toHaveBeenCalled()
@@ -504,10 +624,14 @@ describe('useNuxtRpc', () => {
       body: null,
       method: 'POST',
       path: '/api/sites/1/refresh',
-      response: z.object({ ok: z.boolean() }),
+      response: z.object({
+        ok: z.boolean(),
+      }),
     }))).rejects.toMatchObject({
       type: 'response-validation',
-      issues: [{ path: 'ok' }],
+      issues: [
+        { path: 'ok' },
+      ],
     })
   })
 
@@ -526,7 +650,9 @@ describe('useNuxtRpc', () => {
     await expect(rpc.query(defineNuxtRpcQuery({
       key: 'missing',
       path: '/api/sites/missing',
-      response: z.object({ id: z.string() }),
+      response: z.object({
+        id: z.string(),
+      }),
     }))).rejects.toMatchObject({
       type: 'fetch',
       status: 404,
@@ -553,14 +679,18 @@ describe('useNuxtRpc', () => {
     await rpc.query(defineNuxtRpcQuery({
       key: 'site:1',
       path: '/api/sites/1',
-      response: z.object({ id: z.string() }),
+      response: z.object({
+        id: z.string(),
+      }),
     }))
 
     expect(onSuccess).toHaveBeenCalledWith(expect.objectContaining({
       data: { id: 'abc' },
       operation: expect.objectContaining({ key: 'site:1' }),
     }))
-    expect(onSettled).toHaveBeenCalledWith(expect.objectContaining({ data: { id: 'abc' } }))
+    expect(onSettled).toHaveBeenCalledWith(expect.objectContaining({
+      data: { id: 'abc' },
+    }))
 
     const failing = useNuxtRpc({
       fetch: vi.fn(async () => {
@@ -572,7 +702,9 @@ describe('useNuxtRpc', () => {
     await expect(failing.query(defineNuxtRpcQuery({
       key: 'site:2',
       path: '/api/sites/2',
-      response: z.object({ id: z.string() }),
+      response: z.object({
+        id: z.string(),
+      }),
     }), { silent: true })).rejects.toMatchObject({ type: 'fetch', status: 500 })
 
     expect(onError).not.toHaveBeenCalled()
@@ -590,10 +722,15 @@ describe('useNuxtRpc safe variants (errors-as-values)', () => {
     const result = await rpc.querySafe(defineNuxtRpcQuery({
       key: 'site:1',
       path: '/api/sites/1',
-      response: z.object({ id: z.string() }),
+      response: z.object({
+        id: z.string(),
+      }),
     }))
 
-    expect(result).toEqual({ _tag: 'ok', data: { id: 'abc' } })
+    expect(result).toEqual({
+      _tag: 'ok',
+      data: { id: 'abc' },
+    })
   })
 
   it('querySafe returns an err-tagged result carrying a typed NuxtRpcError', async () => {
@@ -603,17 +740,26 @@ describe('useNuxtRpc safe variants (errors-as-values)', () => {
       response: { status: 404, statusText: 'Not Found' },
     })
     const onError = vi.fn()
-    const rpc = createNuxtRpcClient({ fetch: (() => Promise.reject(fetchError)) as any, onError })
+    const rpc = createNuxtRpcClient({
+      fetch: (() => Promise.reject(fetchError)) as any,
+      onError,
+    })
 
     const result = await rpc.querySafe(defineNuxtRpcQuery({
       key: 'missing',
       path: '/api/sites/missing',
-      response: z.object({ id: z.string() }),
+      response: z.object({
+        id: z.string(),
+      }),
     }))
 
     expect(result._tag).toBe('err')
     if (result._tag === 'err') {
-      expect(result.error).toMatchObject({ type: 'fetch', status: 404, data: { message: 'Missing' } })
+      expect(result.error).toMatchObject({
+        type: 'fetch',
+        status: 404,
+        data: { message: 'Missing' },
+      })
     }
     expect(onError).toHaveBeenCalledOnce()
   })
@@ -623,30 +769,48 @@ describe('useNuxtRpc safe variants (errors-as-values)', () => {
     const rpc = createNuxtRpcClient({ fetch: fetch as any })
 
     const result = await rpc.executeSafe(defineNuxtRpcMutation({
-      body: z.object({ name: z.string() }),
+      body: z.object({
+        name: z.string(),
+      }),
       method: 'PATCH',
       path: '/api/sites/1',
-      response: z.object({ ok: z.boolean() }),
+      response: z.object({
+        ok: z.boolean(),
+      }),
     }), { name: 123 } as any)
 
     expect(result._tag).toBe('err')
-    if (result._tag === 'err')
-      expect(result.error).toMatchObject({ type: 'request-validation', issues: [{ path: 'name' }] })
+    if (result._tag === 'err') {
+      expect(result.error).toMatchObject({
+        type: 'request-validation',
+        issues: [
+          { path: 'name' },
+        ],
+      })
+    }
     expect(fetch).not.toHaveBeenCalled()
   })
 
   it('executeSafe returns an ok-tagged result and still fires success hooks', async () => {
     const onSuccess = vi.fn()
-    const rpc = createNuxtRpcClient({ fetch: (async () => ({ ok: true })) as any, onSuccess })
+    const rpc = createNuxtRpcClient({
+      fetch: (async () => ({ ok: true })) as any,
+      onSuccess,
+    })
 
     const result = await rpc.executeSafe(defineNuxtRpcMutation({
       body: null,
       method: 'POST',
       path: '/api/sites/1/refresh',
-      response: z.object({ ok: z.boolean() }),
+      response: z.object({
+        ok: z.boolean(),
+      }),
     }))
 
-    expect(result).toEqual({ _tag: 'ok', data: { ok: true } })
+    expect(result).toEqual({
+      _tag: 'ok',
+      data: { ok: true },
+    })
     expect(onSuccess).toHaveBeenCalledOnce()
   })
 })
@@ -657,24 +821,37 @@ describe('useNuxtRpc safe variants (errors-as-values)', () => {
 // ("e.safeParse is not a function"); lenient mode must fall back to a
 // try/catch around `.parse()` instead.
 function parseOnlySchema<T>(schema: z.ZodType<T>): z.ZodType<T> {
-  return { parse: (input: unknown) => schema.parse(input) } as unknown as z.ZodType<T>
+  return {
+    parse: (input: unknown) => schema.parse(input),
+  } as unknown as z.ZodType<T>
 }
 
 describe('lenient response validation', () => {
   it('querySafe recovers a lenient mismatch: returns the raw payload and fires onError with recovered:true', async () => {
     const onError = vi.fn()
     const onSuccess = vi.fn()
-    const rpc = createNuxtRpcClient({ fetch: (async () => ({ id: 123 })) as any, onError, onSuccess })
+    const rpc = createNuxtRpcClient({
+      fetch: (async () => ({ id: 123 })) as any,
+      onError,
+      onSuccess,
+    })
 
     const result = await rpc.querySafe(defineNuxtRpcQuery({
       key: 'site:1',
       path: '/api/sites/1',
-      response: z.object({ id: z.string() }),
+      response: z.object({
+        id: z.string(),
+      }),
       responseValidation: 'lenient',
     }))
 
-    expect(result).toEqual({ _tag: 'ok', data: { id: 123 } })
-    expect(onSuccess).toHaveBeenCalledWith(expect.objectContaining({ data: { id: 123 } }))
+    expect(result).toEqual({
+      _tag: 'ok',
+      data: { id: 123 },
+    })
+    expect(onSuccess).toHaveBeenCalledWith(expect.objectContaining({
+      data: { id: 123 },
+    }))
     expect(onError).toHaveBeenCalledWith(expect.objectContaining({
       operation: expect.objectContaining({ path: '/api/sites/1' }),
       error: expect.objectContaining({ type: 'response-validation' }),
@@ -684,12 +861,17 @@ describe('lenient response validation', () => {
 
   it('strict (the default in this unit test environment) still throws on the same mismatch', async () => {
     const onError = vi.fn()
-    const rpc = createNuxtRpcClient({ fetch: (async () => ({ id: 123 })) as any, onError })
+    const rpc = createNuxtRpcClient({
+      fetch: (async () => ({ id: 123 })) as any,
+      onError,
+    })
 
     const result = await rpc.querySafe(defineNuxtRpcQuery({
       key: 'site:1',
       path: '/api/sites/1',
-      response: z.object({ id: z.string() }),
+      response: z.object({
+        id: z.string(),
+      }),
     }))
 
     expect(result._tag).toBe('err')
@@ -710,20 +892,30 @@ describe('lenient response validation', () => {
     const result = await rpc.querySafe(defineNuxtRpcQuery({
       key: 'site:1',
       path: '/api/sites/1',
-      response: z.object({ id: z.string() }),
+      response: z.object({
+        id: z.string(),
+      }),
     }))
 
-    expect(result).toEqual({ _tag: 'ok', data: { id: 123 } })
+    expect(result).toEqual({
+      _tag: 'ok',
+      data: { id: 123 },
+    })
     expect(onError).toHaveBeenCalledWith(expect.objectContaining({ recovered: true }))
   })
 
   it('the operation responseValidation wins over a lenient client default', async () => {
-    const rpc = createNuxtRpcClient({ fetch: (async () => ({ id: 123 })) as any, responseValidation: 'lenient' })
+    const rpc = createNuxtRpcClient({
+      fetch: (async () => ({ id: 123 })) as any,
+      responseValidation: 'lenient',
+    })
 
     const result = await rpc.querySafe(defineNuxtRpcQuery({
       key: 'site:1',
       path: '/api/sites/1',
-      response: z.object({ id: z.string() }),
+      response: z.object({
+        id: z.string(),
+      }),
       responseValidation: 'strict',
     }))
 
@@ -732,17 +924,25 @@ describe('lenient response validation', () => {
 
   it('executeSafe (mutation) also recovers a lenient mismatch and fires onError', async () => {
     const onError = vi.fn()
-    const rpc = createNuxtRpcClient({ fetch: (async () => ({ ok: 'yes' })) as any, onError })
+    const rpc = createNuxtRpcClient({
+      fetch: (async () => ({ ok: 'yes' })) as any,
+      onError,
+    })
 
     const result = await rpc.executeSafe(defineNuxtRpcMutation({
       body: null,
       method: 'POST',
       path: '/api/sites/1/refresh',
-      response: z.object({ ok: z.boolean() }),
+      response: z.object({
+        ok: z.boolean(),
+      }),
       responseValidation: 'lenient',
     }))
 
-    expect(result).toEqual({ _tag: 'ok', data: { ok: 'yes' } })
+    expect(result).toEqual({
+      _tag: 'ok',
+      data: { ok: 'yes' },
+    })
     expect(onError).toHaveBeenCalledWith(expect.objectContaining({ recovered: true }))
   })
 
@@ -751,10 +951,14 @@ describe('lenient response validation', () => {
     const rpc = createNuxtRpcClient({ fetch: fetch as any })
 
     const result = await rpc.executeSafe(defineNuxtRpcMutation({
-      body: z.object({ name: z.string() }),
+      body: z.object({
+        name: z.string(),
+      }),
       method: 'PATCH',
       path: '/api/sites/1',
-      response: z.object({ ok: z.boolean() }),
+      response: z.object({
+        ok: z.boolean(),
+      }),
       responseValidation: 'lenient',
     }), { name: 123 } as any)
 
@@ -765,29 +969,44 @@ describe('lenient response validation', () => {
   })
 
   it('a parse-only schema slot (no safeParse) works in strict mode', async () => {
-    const rpc = createNuxtRpcClient({ fetch: (async () => ({ id: 'abc' })) as any })
+    const rpc = createNuxtRpcClient({
+      fetch: (async () => ({ id: 'abc' })) as any,
+    })
 
     const result = await rpc.querySafe(defineNuxtRpcQuery({
       key: 'site:1',
       path: '/api/sites/1',
-      response: parseOnlySchema(z.object({ id: z.string() })),
+      response: parseOnlySchema(z.object({
+        id: z.string(),
+      })),
     }))
 
-    expect(result).toEqual({ _tag: 'ok', data: { id: 'abc' } })
+    expect(result).toEqual({
+      _tag: 'ok',
+      data: { id: 'abc' },
+    })
   })
 
   it('a parse-only schema slot (no safeParse) recovers in lenient mode instead of throwing "safeParse is not a function"', async () => {
     const onError = vi.fn()
-    const rpc = createNuxtRpcClient({ fetch: (async () => ({ id: 123 })) as any, onError })
+    const rpc = createNuxtRpcClient({
+      fetch: (async () => ({ id: 123 })) as any,
+      onError,
+    })
 
     const result = await rpc.querySafe(defineNuxtRpcQuery({
       key: 'site:1',
       path: '/api/sites/1',
-      response: parseOnlySchema(z.object({ id: z.string() })),
+      response: parseOnlySchema(z.object({
+        id: z.string(),
+      })),
       responseValidation: 'lenient',
     }))
 
-    expect(result).toEqual({ _tag: 'ok', data: { id: 123 } })
+    expect(result).toEqual({
+      _tag: 'ok',
+      data: { id: 123 },
+    })
     expect(onError).toHaveBeenCalledWith(expect.objectContaining({
       recovered: true,
       error: expect.objectContaining({ type: 'response-validation' }),
@@ -807,7 +1026,9 @@ describe('\'auto\' response validation (the default): dev throws, prod recovers'
     const result = await rpc.querySafe(defineNuxtRpcQuery({
       key: 'site:1',
       path: '/api/sites/1',
-      response: z.object({ id: z.string() }),
+      response: z.object({
+        id: z.string(),
+      }),
     }))
 
     expect(result._tag).toBe('err')
@@ -827,10 +1048,15 @@ describe('\'auto\' response validation (the default): dev throws, prod recovers'
     const result = await rpc.querySafe(defineNuxtRpcQuery({
       key: 'site:1',
       path: '/api/sites/1',
-      response: z.object({ id: z.string() }),
+      response: z.object({
+        id: z.string(),
+      }),
     }))
 
-    expect(result).toEqual({ _tag: 'ok', data: { id: 123 } })
+    expect(result).toEqual({
+      _tag: 'ok',
+      data: { id: 123 },
+    })
     expect(onError).toHaveBeenCalledWith(expect.objectContaining({
       recovered: true,
       error: expect.objectContaining({ type: 'response-validation' }),
@@ -846,7 +1072,9 @@ describe('\'auto\' response validation (the default): dev throws, prod recovers'
     const result = await rpc.querySafe(defineNuxtRpcQuery({
       key: 'site:1',
       path: '/api/sites/1',
-      response: z.object({ id: z.string() }),
+      response: z.object({
+        id: z.string(),
+      }),
       responseValidation: 'strict',
     }))
 
@@ -865,10 +1093,15 @@ describe('\'auto\' response validation (the default): dev throws, prod recovers'
       body: null,
       method: 'POST',
       path: '/api/sites/1/refresh',
-      response: z.object({ ok: z.boolean() }),
+      response: z.object({
+        ok: z.boolean(),
+      }),
     }))
 
-    expect(result).toEqual({ _tag: 'ok', data: { ok: 'yes' } })
+    expect(result).toEqual({
+      _tag: 'ok',
+      data: { ok: 'yes' },
+    })
     expect(onError).toHaveBeenCalledWith(expect.objectContaining({ recovered: true }))
   })
 })
@@ -878,7 +1111,9 @@ describe('useNuxtRpcQuery lenient response validation', () => {
     const result = useNuxtRpcQuery(defineNuxtRpcQuery({
       key: 'site:1',
       path: '/api/sites/1',
-      response: z.object({ id: z.string() }),
+      response: z.object({
+        id: z.string(),
+      }),
       responseValidation: 'lenient',
     })) as any
 
@@ -889,7 +1124,9 @@ describe('useNuxtRpcQuery lenient response validation', () => {
     const result = useNuxtRpcQuery(defineNuxtRpcQuery({
       key: 'site:1',
       path: '/api/sites/1',
-      response: z.object({ id: z.string() }),
+      response: z.object({
+        id: z.string(),
+      }),
     })) as any
 
     expect(() => result.opts.transform({ id: 123 })).toThrow()
@@ -899,7 +1136,9 @@ describe('useNuxtRpcQuery lenient response validation', () => {
     const result = useNuxtRpcQuery(defineNuxtRpcQuery({
       key: 'site:1',
       path: '/api/sites/1',
-      response: z.object({ id: z.string() }),
+      response: z.object({
+        id: z.string(),
+      }),
     }), { responseValidation: 'lenient' }) as any
 
     expect(result.opts.transform({ id: 123 })).toEqual({ id: 123 })
@@ -909,7 +1148,9 @@ describe('useNuxtRpcQuery lenient response validation', () => {
     const result = useNuxtRpcQuery(defineNuxtRpcQuery({
       key: 'site:1',
       path: '/api/sites/1',
-      response: z.object({ id: z.string() }),
+      response: z.object({
+        id: z.string(),
+      }),
       responseValidation: 'strict',
     }), { responseValidation: 'lenient' }) as any
 
@@ -920,7 +1161,9 @@ describe('useNuxtRpcQuery lenient response validation', () => {
     const result = useNuxtRpcQuery(defineNuxtRpcQuery({
       key: 'site:1',
       path: '/api/sites/1',
-      response: parseOnlySchema(z.object({ id: z.string() })),
+      response: parseOnlySchema(z.object({
+        id: z.string(),
+      })),
       responseValidation: 'lenient',
     })) as any
 
@@ -931,8 +1174,12 @@ describe('useNuxtRpcQuery lenient response validation', () => {
     const result = useNuxtRpcQuery(defineNuxtRpcQuery({
       key: 'site:1',
       path: '/api/sites/1',
-      response: z.object({ id: z.string() }),
-    }), { isDev: () => true }) as any
+      response: z.object({
+        id: z.string(),
+      }),
+    }), {
+      isDev: () => true,
+    }) as any
 
     expect(() => result.opts.transform({ id: 123 })).toThrow()
   })
@@ -941,8 +1188,12 @@ describe('useNuxtRpcQuery lenient response validation', () => {
     const result = useNuxtRpcQuery(defineNuxtRpcQuery({
       key: 'site:1',
       path: '/api/sites/1',
-      response: z.object({ id: z.string() }),
-    }), { isDev: () => false }) as any
+      response: z.object({
+        id: z.string(),
+      }),
+    }), {
+      isDev: () => false,
+    }) as any
 
     expect(result.opts.transform({ id: 123 })).toEqual({ id: 123 })
   })
@@ -950,7 +1201,9 @@ describe('useNuxtRpcQuery lenient response validation', () => {
 
 describe('zod error recognition', () => {
   it('tags a thrown zod error as a validation failure with its issues', () => {
-    const parsed = z.object({ id: z.string() }).safeParse({ id: 1 })
+    const parsed = z.object({
+      id: z.string(),
+    }).safeParse({ id: 1 })
     if (parsed.success)
       throw new Error('fixture must fail')
 
@@ -958,7 +1211,9 @@ describe('zod error recognition', () => {
 
     expect(n).toMatchObject({
       type: 'request-validation',
-      issues: [expect.objectContaining({ path: 'id' })],
+      issues: [
+        expect.objectContaining({ path: 'id' }),
+      ],
     })
   })
 
@@ -1018,7 +1273,9 @@ describe('transient transport errors', () => {
     const result = await rpc.querySafe(defineNuxtRpcQuery({
       key: 'slow',
       path: '/api/slow',
-      response: z.object({ id: z.string() }),
+      response: z.object({
+        id: z.string(),
+      }),
     }))
 
     expect(result._tag).toBe('err')
@@ -1029,7 +1286,10 @@ describe('transient transport errors', () => {
 
 describe('rpc hook isolation', () => {
   const httpReject = (status: number) => () =>
-    Promise.reject(Object.assign(new Error(`[GET] "/p": ${status}`), { status, response: { status, statusText: 'x' } }))
+    Promise.reject(Object.assign(new Error(`[GET] "/p": ${status}`), {
+      status,
+      response: { status, statusText: 'x' },
+    }))
 
   it('querySafe still resolves the err value when the onError hook throws', async () => {
     const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
@@ -1038,7 +1298,13 @@ describe('rpc hook isolation', () => {
       onError: () => { throw new Error('reporting hook blew up') },
     })
 
-    const r = await rpc.querySafe(defineNuxtRpcQuery({ key: 'k', path: '/p', response: z.object({ id: z.string() }) }))
+    const r = await rpc.querySafe(defineNuxtRpcQuery({
+      key: 'k',
+      path: '/p',
+      response: z.object({
+        id: z.string(),
+      }),
+    }))
 
     expect(r._tag).toBe('err')
     if (r._tag === 'err')
@@ -1054,7 +1320,14 @@ describe('rpc hook isolation', () => {
       onSettled: async () => { throw new Error('settle rejected') },
     })
 
-    const r = await rpc.executeSafe(defineNuxtRpcMutation({ body: null, method: 'POST', path: '/p', response: z.object({ ok: z.boolean() }) }))
+    const r = await rpc.executeSafe(defineNuxtRpcMutation({
+      body: null,
+      method: 'POST',
+      path: '/p',
+      response: z.object({
+        ok: z.boolean(),
+      }),
+    }))
 
     expect(r._tag).toBe('err')
     spy.mockRestore()
@@ -1069,9 +1342,18 @@ describe('rpc hook isolation', () => {
       onError,
     })
 
-    const r = await rpc.querySafe(defineNuxtRpcQuery({ key: 'k', path: '/p', response: z.object({ id: z.string() }) }))
+    const r = await rpc.querySafe(defineNuxtRpcQuery({
+      key: 'k',
+      path: '/p',
+      response: z.object({
+        id: z.string(),
+      }),
+    }))
 
-    expect(r).toEqual({ _tag: 'ok', data: { id: 'abc' } })
+    expect(r).toEqual({
+      _tag: 'ok',
+      data: { id: 'abc' },
+    })
     expect(onError).not.toHaveBeenCalled()
     spy.mockRestore()
   })
@@ -1083,7 +1365,13 @@ describe('rpc hook isolation', () => {
       onError: () => { throw new Error('hook noise') },
     })
 
-    await expect(rpc.query(defineNuxtRpcQuery({ key: 'k', path: '/p', response: z.object({ id: z.string() }) })))
+    await expect(rpc.query(defineNuxtRpcQuery({
+      key: 'k',
+      path: '/p',
+      response: z.object({
+        id: z.string(),
+      }),
+    })))
       .rejects
       .toMatchObject({ type: 'fetch', status: 404 })
     spy.mockRestore()
@@ -1092,12 +1380,22 @@ describe('rpc hook isolation', () => {
 
 describe('rpc error predicates', () => {
   const httpError = (status: number) =>
-    normalizeNuxtRpcError(Object.assign(new Error('x'), { status, response: { status, statusText: 'x' } }))
+    normalizeNuxtRpcError(Object.assign(new Error('x'), {
+      status,
+      response: { status, statusText: 'x' },
+    }))
   const timeout = normalizeNuxtRpcError(Object.assign(new Error('t'), { name: 'TimeoutError', code: 23 }))
   const connection = normalizeNuxtRpcError(new TypeError('Failed to fetch'))
   const aborted = normalizeNuxtRpcError(Object.assign(new Error('a'), { name: 'AbortError' }))
-  const validation = normalizeNuxtRpcError(z.object({ a: z.string() }).safeParse({}).error!, 'request-validation')
-  const schemaLoad = normalizeNuxtRpcError({ type: 'schema-load', phase: 'response', message: 'load failed', cause: new Error('load failed') })
+  const validation = normalizeNuxtRpcError(z.object({
+    a: z.string(),
+  }).safeParse({}).error!, 'request-validation')
+  const schemaLoad = normalizeNuxtRpcError({
+    type: 'schema-load',
+    phase: 'response',
+    message: 'load failed',
+    cause: new Error('load failed'),
+  })
 
   it('isRetryableRpcError: timeout/connection/5xx/429 retry, abort/4xx/validation do not', () => {
     expect(isRetryableRpcError(timeout)).toBe(true)
@@ -1131,18 +1429,27 @@ describe('rpc error predicates', () => {
 
 describe('rpc error helpers', () => {
   it('formats Zod issues and maps common HTTP statuses to human copy', () => {
-    const zodError = z.object({ email: z.string().email() }).safeParse({ email: 'nope' })
+    const zodError = z.object({
+      email: z.string().email(),
+    }).safeParse({ email: 'nope' })
     expect(zodError.success).toBe(false)
     if (!zodError.success) {
       const normalized = normalizeNuxtRpcError(zodError.error, 'request-validation')
       expect(normalized).toMatchObject({
         type: 'request-validation',
-        issues: [{ path: 'email' }],
+        issues: [
+          { path: 'email' },
+        ],
       })
       expect(toHumanNuxtRpcError(normalized)).toContain('email')
     }
 
-    expect(toHumanNuxtRpcError({ type: 'fetch', status: 404, message: 'x', cause: new Error('x') }))
+    expect(toHumanNuxtRpcError({
+      type: 'fetch',
+      status: 404,
+      message: 'x',
+      cause: new Error('x'),
+    }))
       .toBe('We could not find that resource.')
   })
 })
@@ -1174,7 +1481,9 @@ describe('nuxtRpcError shape', () => {
   })
 
   it('makes a validation failure an Error with its issues', () => {
-    const schema = z.object({ id: z.string() })
+    const schema = z.object({
+      id: z.string(),
+    })
     let error: any
     try {
       schema.parse({ id: 1 })
@@ -1193,7 +1502,9 @@ describe('useNuxtRpcQuery onError', () => {
   const operation = () => defineNuxtRpcQuery({
     key: 'site:1',
     path: '/api/sites/1',
-    response: z.object({ id: z.string() }),
+    response: z.object({
+      id: z.string(),
+    }),
   })
 
   async function tick() {
@@ -1235,7 +1546,9 @@ describe('useNuxtRpcQuery onError', () => {
   })
 
   it('keeps onError out of the underlying query options', async () => {
-    const result = useNuxtRpcQuery(operation(), { onError: vi.fn() }) as any
+    const result = useNuxtRpcQuery(operation(), {
+      onError: vi.fn(),
+    }) as any
 
     expect(result.opts.onError).toBeUndefined()
   })
@@ -1247,7 +1560,9 @@ describe('useNuxtRpcQuery recovered lenient mismatches reach onError', () => {
     const result = useNuxtRpcQuery(defineNuxtRpcQuery({
       key: 'site:1',
       path: '/api/sites/1',
-      response: z.object({ id: z.string() }),
+      response: z.object({
+        id: z.string(),
+      }),
       responseValidation: 'lenient',
     }), { onError }) as any
 
@@ -1268,8 +1583,13 @@ describe('useNuxtRpcQuery recovered lenient mismatches reach onError', () => {
     const result = useNuxtRpcQuery(defineNuxtRpcQuery({
       key: 'site:1',
       path: '/api/sites/1',
-      response: z.object({ id: z.string() }),
-    }), { onError, isDev: () => false }) as any
+      response: z.object({
+        id: z.string(),
+      }),
+    }), {
+      onError,
+      isDev: () => false,
+    }) as any
 
     result.opts.transform({ id: 123 })
 
@@ -1281,7 +1601,9 @@ describe('useNuxtRpcQuery recovered lenient mismatches reach onError', () => {
     const result = useNuxtRpcQuery(defineNuxtRpcQuery({
       key: 'site:1',
       path: '/api/sites/1',
-      response: z.object({ id: z.string() }),
+      response: z.object({
+        id: z.string(),
+      }),
       responseValidation: 'lenient',
     }), { onError }) as any
 
@@ -1295,7 +1617,9 @@ describe('useNuxtRpcQuery recovered lenient mismatches reach onError', () => {
     const result = useNuxtRpcQuery(defineNuxtRpcQuery({
       key: 'site:1',
       path: '/api/sites/1',
-      response: z.object({ id: z.string() }),
+      response: z.object({
+        id: z.string(),
+      }),
       responseValidation: 'strict',
     }), { onError }) as any
 
@@ -1308,14 +1632,19 @@ describe('useNuxtRpcQuery recovered lenient mismatches reach onError', () => {
     const result = useNuxtRpcQuery(defineNuxtRpcQuery({
       key: 'site:1',
       path: '/api/sites/1',
-      response: z.object({ id: z.string() }),
+      response: z.object({
+        id: z.string(),
+      }),
       responseValidation: 'lenient',
     }), { onError }) as any
 
     result.opts.onRequest[0]()
     result.opts.transform({ id: 123 })
 
-    expect(onError).toHaveBeenCalledWith(expect.objectContaining({ durationMs: expect.any(Number), recovered: true }))
+    expect(onError).toHaveBeenCalledWith(expect.objectContaining({
+      durationMs: expect.any(Number),
+      recovered: true,
+    }))
   })
 
   it('an onError that throws does not turn the recovered payload into a failure', () => {
@@ -1325,7 +1654,9 @@ describe('useNuxtRpcQuery recovered lenient mismatches reach onError', () => {
     const result = useNuxtRpcQuery(defineNuxtRpcQuery({
       key: 'site:1',
       path: '/api/sites/1',
-      response: z.object({ id: z.string() }),
+      response: z.object({
+        id: z.string(),
+      }),
       responseValidation: 'lenient',
     }), { onError }) as any
 

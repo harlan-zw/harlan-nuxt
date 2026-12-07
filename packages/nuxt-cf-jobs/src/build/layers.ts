@@ -23,10 +23,16 @@ export function resolveLayeredDirs(
 ): string[] {
   if (input === false)
     return []
-  if (input === undefined)
-    return fallback === undefined ? [] : [fallback]
-  if (input !== true)
-    return Array.isArray(input) ? input : [input]
+  if (input === undefined) {
+    return fallback === undefined
+      ? []
+      : [fallback]
+  }
+  if (input !== true) {
+    return Array.isArray(input)
+      ? input
+      : [input]
+  }
 
   const layers = (nuxt.options as unknown as { _layers?: ReadonlyArray<LayerLike> })._layers ?? []
   const dirs = [
@@ -36,5 +42,7 @@ export function resolveLayeredDirs(
       .filter((cwd): cwd is string => !!cwd)
       .map(cwd => resolve(cwd, subDir)),
   ]
-  return [...new Set(dirs)]
+  return [
+    ...new Set(dirs),
+  ]
 }

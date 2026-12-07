@@ -333,8 +333,13 @@ export function collectFetchTelemetryOptionWarnings(options: FetchTelemetryRunti
   const warnings: FetchTelemetryOptionWarning[] = []
   const threshold = options.slowFetchThreshold
   const entries: Array<[host: string | undefined, value: number | false]> = typeof threshold === 'object'
-    ? [[undefined, threshold.default], ...Object.entries(threshold.hosts).map(([host, value]) => [host, value] as [string, number | false])]
-    : [[undefined, threshold]]
+    ? [
+        [undefined, threshold.default],
+        ...Object.entries(threshold.hosts).map(([host, value]) => [host, value] as [string, number | false]),
+      ]
+    : [
+        [undefined, threshold],
+      ]
 
   for (const [host, value] of entries) {
     if (value === false || value < timeoutMs)
@@ -351,7 +356,9 @@ export function collectFetchTelemetryOptionWarnings(options: FetchTelemetryRunti
 }
 
 function formatSlowFetchThresholdWarning(host: string | undefined, thresholdMs: number, timeoutMs: number): string {
-  const target = host ? `for ${host}` : 'default'
+  const target = host
+    ? `for ${host}`
+    : 'default'
   return [
     `The ${target} slowFetchThreshold is ${formatDuration(thresholdMs)}.`,
     `The fetch timeout is ${formatDuration(timeoutMs)}.`,
@@ -396,7 +403,9 @@ export function summarizeFetchTelemetry(state: FetchTelemetryState): FetchTeleme
   return {
     fetches: state.fetches,
     maxParallel: state.maxParallel,
-    parallelismRatio: wallMs > 0 ? state.totalMs / wallMs : state.fetches,
+    parallelismRatio: wallMs > 0
+      ? state.totalMs / wallMs
+      : state.fetches,
     slowestMs: state.slowestMs,
     timeline: state.timeline.slice().sort(sortTimelineEntries),
     upstreamMs: state.totalMs,
@@ -431,8 +440,15 @@ export interface FetchChainAnalysis {
  * together, so neither waited for the other.
  */
 export function analyseFetchChain(timeline: readonly FetchTelemetryTimelineEntry[]): FetchChainAnalysis {
-  if (timeline.length === 0)
-    return { chainDepth: 0, criticalPath: [], criticalPathMs: 0, slowestMs: 0, wallMs: 0 }
+  if (timeline.length === 0) {
+    return {
+      chainDepth: 0,
+      criticalPath: [],
+      criticalPathMs: 0,
+      slowestMs: 0,
+      wallMs: 0,
+    }
+  }
 
   const sorted = timeline.slice().sort(sortTimelineEntries)
   const bestMs = sorted.map(entry => entry.durationMs)
@@ -532,9 +548,19 @@ export function callTelemetryHook(
 export function formatFetchTelemetryEvent(event: FetchTelemetryEvent): string {
   return formatTelemetryBlock(event.ok ? 'server fetch completed' : 'server fetch failed', [
     ['fetch', `${event.method} ${event.url}`],
-    ['duration', formatDuration(event.durationMs)],
-    event.request ? ['request', event.request] : undefined,
-    !event.ok && event.error ? ['error', formatError(event.error)] : undefined,
+    [
+      'duration',
+      formatDuration(event.durationMs),
+    ],
+    event.request
+      ? ['request', event.request]
+      : undefined,
+    !event.ok && event.error
+      ? [
+          'error',
+          formatError(event.error),
+        ]
+      : undefined,
   ])
 }
 
@@ -542,7 +568,9 @@ export function formatSlowFetchTelemetryEvent(event: SlowFetchTelemetryEvent): s
   return formatTelemetryBlock('slow server fetch', [
     ['fetch', `${event.method} ${event.url}`],
     ['duration', `${formatDuration(event.durationMs)} (threshold ${formatDuration(event.thresholdMs)})`],
-    event.request ? ['request', event.request] : undefined,
+    event.request
+      ? ['request', event.request]
+      : undefined,
   ])
 }
 
@@ -550,17 +578,32 @@ export function formatLargePayloadTelemetryEvent(event: LargePayloadTelemetryEve
   return formatTelemetryBlock('large HTTP payload', [
     ['fetch', `${event.method} ${event.url}`],
     ['size', `${formatBytes(event.bytesLength)} (threshold ${formatBytes(event.thresholdBytes)})`],
-    event.request ? ['request', event.request] : undefined,
+    event.request
+      ? ['request', event.request]
+      : undefined,
   ])
 }
 
 export function formatFetchTimeoutTelemetryEvent(event: FetchTimeoutTelemetryEvent): string {
   return formatTelemetryBlock('server fetch timed out', [
     ['fetch', `${event.method} ${event.url}`],
-    ['duration', formatDuration(event.durationMs)],
-    ['timeout', formatDuration(event.timeoutMs)],
-    event.request ? ['request', event.request] : undefined,
-    event.error ? ['error', formatError(event.error)] : undefined,
+    [
+      'duration',
+      formatDuration(event.durationMs),
+    ],
+    [
+      'timeout',
+      formatDuration(event.timeoutMs),
+    ],
+    event.request
+      ? ['request', event.request]
+      : undefined,
+    event.error
+      ? [
+          'error',
+          formatError(event.error),
+        ]
+      : undefined,
   ])
 }
 
@@ -568,48 +611,74 @@ export function formatNestedFetchTelemetryEvent(event: NestedFetchTelemetryEvent
   return formatTelemetryBlock('nested server fetch', [
     ['fetch', `${event.method} ${event.url}`],
     ['depth', `${event.depth} (threshold ${event.threshold})`],
-    event.request ? ['request', event.request] : undefined,
-  ], [formatFetchStack(event.stack)])
+    event.request
+      ? ['request', event.request]
+      : undefined,
+  ], [
+    formatFetchStack(event.stack),
+  ])
 }
 
 export function formatDuplicateFetchTelemetryEvent(event: DuplicateFetchTelemetryEvent): string {
   return formatTelemetryBlock('duplicate server fetch', [
     ['fetch', `${event.method} ${event.path}`],
     ['count', `${event.count} (threshold ${event.threshold})`],
-    ['variants', formatDuplicateVariants(event.variants)],
-    event.request ? ['request', event.request] : undefined,
+    [
+      'variants',
+      formatDuplicateVariants(event.variants),
+    ],
+    event.request
+      ? ['request', event.request]
+      : undefined,
   ])
 }
 
 function formatDuplicateVariants(variants: string[]): string {
   const shown = variants.slice(0, 4).map(variant => variant || '(none)')
   const hidden = variants.length - shown.length
-  return hidden > 0 ? `${shown.join(', ')}, ... ${hidden} more` : shown.join(', ')
+  return hidden > 0
+    ? `${shown.join(', ')}, ... ${hidden} more`
+    : shown.join(', ')
 }
 
 export function formatRecursiveFetchTelemetryEvent(event: RecursiveFetchTelemetryEvent): string {
   return formatTelemetryBlock('recursive server fetch', [
     ['fetch', `${event.method} ${event.url}`],
-    ['depth', String(event.depth)],
-    event.request ? ['request', event.request] : undefined,
-  ], [formatFetchStack(event.stack)])
+    [
+      'depth',
+      String(event.depth),
+    ],
+    event.request
+      ? ['request', event.request]
+      : undefined,
+  ], [
+    formatFetchStack(event.stack),
+  ])
 }
 
 export function formatFetchSummaryTelemetryEvent(event: FetchSummaryTelemetryEvent): string {
   return formatTelemetryBlock('server fetch summary', [
     ['request', event.request],
     ...formatFetchMetricRows(event),
-  ], [formatFetchTimeline(event.timeline, event.wallMs)])
+  ], [
+    formatFetchTimeline(event.timeline, event.wallMs),
+  ])
 }
 
 export function formatFetchWaterfallTelemetryEvent(event: FetchWaterfallTelemetryEvent): string {
   return formatTelemetryBlock('likely server fetch waterfall', [
     ['request', event.request],
-    ['reason', formatWaterfallReason(event)],
+    [
+      'reason',
+      formatWaterfallReason(event),
+    ],
     ...formatFetchMetricRows(event),
     ['threshold', `${formatDuration(event.thresholdMs)} wall, ${formatCount(event.minFetches, 'fetch', 'fetches')}`],
     ['next step', 'Start independent fetches together with Promise.all, or combine shared data in one server endpoint.'],
-  ], [formatWaterfallChain(event.criticalPath), formatFetchTimeline(event.timeline, event.wallMs)])
+  ], [
+    formatWaterfallChain(event.criticalPath),
+    formatFetchTimeline(event.timeline, event.wallMs),
+  ])
 }
 
 export function formatQueryTelemetryStartEvent(event: QueryTelemetryStartEvent): string {
@@ -620,12 +689,16 @@ export function formatQueryTelemetryStartEvent(event: QueryTelemetryStartEvent):
 }
 
 export function formatQueryTelemetryFinishEvent(event: QueryTelemetryFinishEvent): string {
-  const status = event.status === 'success' ? 'succeeded' : 'failed'
+  const status = event.status === 'success'
+    ? 'succeeded'
+    : 'failed'
   return joinTelemetryParts([
     `query ${event.key} -> ${event.request}`,
     `${status} in ${formatDuration(event.durationMs)}`,
     `on ${formatRuntime(event)}`,
-    event.status === 'error' && event.error ? `error ${formatError(event.error)}` : undefined,
+    event.status === 'error' && event.error
+      ? `error ${formatError(event.error)}`
+      : undefined,
   ])
 }
 
@@ -638,15 +711,28 @@ function formatTelemetryBlock(title: string, rows: TelemetryRow[], sections: Arr
   const sectionLines = sections
     .filter((section): section is string => Boolean(section))
     .map(indentTelemetrySection)
-  return [title, ...rowLines, ...sectionLines].join('\n')
+  return [
+    title,
+    ...rowLines,
+    ...sectionLines,
+  ].join('\n')
 }
 
 function formatFetchMetricRows(event: FetchTelemetrySummary): TelemetryRow[] {
   return [
-    ['fetches', formatCount(event.fetches, 'fetch', 'fetches')],
-    ['wall time', formatDuration(event.wallMs)],
+    [
+      'fetches',
+      formatCount(event.fetches, 'fetch', 'fetches'),
+    ],
+    [
+      'wall time',
+      formatDuration(event.wallMs),
+    ],
     ['upstream time', `${formatDuration(event.upstreamMs)} (${formatParallelismRatio(event.parallelismRatio)}x wall)`],
-    ['slowest fetch', formatDuration(event.slowestMs)],
+    [
+      'slowest fetch',
+      formatDuration(event.slowestMs),
+    ],
     ['parallelism', `max ${event.maxParallel}`],
   ]
 }
@@ -716,8 +802,11 @@ function formatTimelineBar(entry: FetchTelemetryTimelineEntry, wallMs: number): 
   const start = clamp(Math.floor((entry.offsetMs / wallMs) * TIMELINE_WIDTH), 0, TIMELINE_WIDTH - 1)
   const end = clamp(Math.ceil(((entry.offsetMs + Math.max(entry.durationMs, 1)) / wallMs) * TIMELINE_WIDTH), start + 1, TIMELINE_WIDTH)
   let output = ''
-  for (let index = 0; index < TIMELINE_WIDTH; index++)
-    output += index >= start && index < end ? mark : '-'
+  for (let index = 0; index < TIMELINE_WIDTH; index++) {
+    output += index >= start && index < end
+      ? mark
+      : '-'
+  }
   return `[${output}]`
 }
 
@@ -731,11 +820,15 @@ function formatTimelineResult(entry: FetchTelemetryTimelineEntry): string {
 
 function formatTimelineTarget(entry: FetchTelemetryTimelineEntry): string {
   const target = `${entry.method} ${entry.url}`
-  return target.length > 140 ? `${target.slice(0, 137)}...` : target
+  return target.length > 140
+    ? `${target.slice(0, 137)}...`
+    : target
 }
 
 function formatParallelismRatio(value: number): string {
-  return value.toFixed(value < 10 ? 2 : 1)
+  return value.toFixed(value < 10
+    ? 2
+    : 1)
 }
 
 function sortTimelineEntries(a: FetchTelemetryTimelineEntry, b: FetchTelemetryTimelineEntry): number {
@@ -748,7 +841,9 @@ function clamp(value: number, min: number, max: number): number {
 
 function numberOption(value: unknown, fallback: number): number {
   const number = Number(value)
-  return Number.isFinite(number) && number >= 0 ? number : fallback
+  return Number.isFinite(number) && number >= 0
+    ? number
+    : fallback
 }
 
 function booleanOption(value: unknown, fallback: boolean): boolean {
@@ -826,7 +921,9 @@ type HostThreshold = number | false | HostThresholdMap
 function normalizeHostThreshold(value: unknown, fallback: HostThreshold): HostThreshold {
   if (value && typeof value === 'object' && !Array.isArray(value)) {
     const map = value as Partial<HostThresholdMap>
-    const fallbackDefault = typeof fallback === 'object' ? fallback.default : fallback
+    const fallbackDefault = typeof fallback === 'object'
+      ? fallback.default
+      : fallback
     const hosts: Record<string, number | false> = {}
     if (map.hosts && typeof map.hosts === 'object') {
       for (const [host, threshold] of Object.entries(map.hosts)) {
@@ -875,21 +972,30 @@ function normalizeHostKey(host: string): string {
 function formatDuration(ms: number): string {
   if (ms < 1_000)
     return `${Math.round(ms)}ms`
-  return `${(ms / 1_000).toFixed(ms < 10_000 ? 2 : 1)}s`
+  return `${(ms / 1_000).toFixed(ms < 10_000
+    ? 2
+    : 1)}s`
 }
 
 function formatBytes(bytes: number): string {
   if (bytes < 1_024)
     return `${Math.round(bytes)} B`
   const kb = bytes / 1_024
-  if (kb < 1_024)
-    return `${kb.toFixed(kb < 10 ? 1 : 0)} KB`
+  if (kb < 1_024) {
+    return `${kb.toFixed(kb < 10
+      ? 1
+      : 0)} KB`
+  }
   const mb = kb / 1_024
-  return `${mb.toFixed(mb < 10 ? 2 : 1)} MB`
+  return `${mb.toFixed(mb < 10
+    ? 2
+    : 1)} MB`
 }
 
 function formatCount(count: number, singular: string, plural: string): string {
-  return `${count} ${count === 1 ? singular : plural}`
+  return `${count} ${count === 1
+    ? singular
+    : plural}`
 }
 
 function formatRuntime(event: Pick<QueryTelemetryStartEvent, 'client' | 'server'>): string {

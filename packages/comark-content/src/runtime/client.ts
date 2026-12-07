@@ -26,14 +26,25 @@ export const queryCollection = <TName extends CollectionName | string>(collectio
 export function queryCollectionNavigation<TName extends CollectionName | string>(collection: TName, fields: string[] = []) {
   return (globalThis as typeof globalThis & { $fetch: Fetch }).$fetch<ContentNavigationItem[]>(
     contentGetPath('navigation', collection),
-    { method: 'GET', query: { fields: fields.join(',') } },
+    {
+      method: 'GET',
+      query: {
+        fields: fields.join(','),
+      },
+    },
   )
 }
 
 export function queryCollectionItemSurroundings<TName extends CollectionName | string>(collection: TName, path: string, options: { fields?: string[] } = {}) {
   return (globalThis as typeof globalThis & { $fetch: Fetch }).$fetch<[ContentNavigationItem | null, ContentNavigationItem | null]>(
     contentGetPath('surroundings', collection),
-    { method: 'GET', query: { path, fields: (options.fields ?? []).join(',') } },
+    {
+      method: 'GET',
+      query: {
+        path,
+        fields: (options.fields ?? []).join(','),
+      },
+    },
   )
 }
 

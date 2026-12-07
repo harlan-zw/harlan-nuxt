@@ -8,7 +8,11 @@ import { defineJob, defineJobRegistry } from '../src/runtime/server/registry'
 // metadata + a `load()` that imports the handler module on demand.
 function lazyEntry(name: string, queue: string, handle = vi.fn(async () => {})) {
   const load = vi.fn(async () => defineJob({ name, queue, handle }))
-  return { entry: { name, queue, load } as LazyJobEntry, load, handle }
+  return {
+    entry: { name, queue, load } as LazyJobEntry,
+    load,
+    handle,
+  }
 }
 
 describe('lazy registry entries', () => {
@@ -46,11 +50,13 @@ describe('lazy registry entries', () => {
         queue: 'critical',
         handle,
       }))
-    const registry = defineJobRegistry([{
-      name: 'indexing/retry-import',
-      queue: 'critical',
-      load,
-    } as LazyJobEntry])
+    const registry = defineJobRegistry([
+      {
+        name: 'indexing/retry-import',
+        queue: 'critical',
+        load,
+      } as LazyJobEntry,
+    ])
 
     await expect(registry.loadJobDefinition('indexing/retry-import')).rejects.toThrow('transient chunk failure')
     await expect(registry.loadJobDefinition('indexing/retry-import')).resolves.toMatchObject({
@@ -70,13 +76,21 @@ describe('lazy registry entries', () => {
 
     const result = await dispatchRegisteredJob({
       registry,
-      job: { id: 'j1', queue: 'webhook', payload: { _task: 'webhook/send', url: 'https://x' }, attempts: 0, batchId: null },
+      job: {
+        id: 'j1',
+        queue: 'webhook',
+        payload: { _task: 'webhook/send', url: 'https://x' },
+        attempts: 0,
+        batchId: null,
+      },
       createContext: () => ({}) as never,
     })
 
     expect(result.success).toBe(true)
     expect(load).toHaveBeenCalledTimes(1)
-    expect(ran).toEqual([{ url: 'https://x' }])
+    expect(ran).toEqual([
+      { url: 'https://x' },
+    ])
   })
 
   it('reports handlerNotFound for an unknown task without loading anything', async () => {
@@ -85,7 +99,13 @@ describe('lazy registry entries', () => {
 
     const result = await dispatchRegisteredJob({
       registry,
-      job: { id: 'j2', queue: 'q', payload: { _task: 'missing/task' }, attempts: 0, batchId: null },
+      job: {
+        id: 'j2',
+        queue: 'q',
+        payload: { _task: 'missing/task' },
+        attempts: 0,
+        batchId: null,
+      },
       createContext: () => ({}) as never,
     })
 
@@ -98,7 +118,10 @@ describe('lazy registry entries', () => {
       safeParse(payload: unknown) {
         return payload && typeof payload === 'object' && typeof (payload as { id?: unknown }).id === 'string'
           ? { success: true as const, data: payload as { id: string } }
-          : { success: false as const, error: new Error('id required') }
+          : {
+              success: false as const,
+              error: new Error('id required'),
+            }
       },
     }
     const load = vi.fn(async () => defineJob({
@@ -107,12 +130,14 @@ describe('lazy registry entries', () => {
       input,
       async handle() {},
     }))
-    const registry = defineJobRegistry([{
-      name: 'indexing/persist',
-      queue: 'default',
-      hasInput: true,
-      load,
-    } as LazyJobEntry] as never)
+    const registry = defineJobRegistry([
+      {
+        name: 'indexing/persist',
+        queue: 'default',
+        hasInput: true,
+        load,
+      } as LazyJobEntry,
+    ] as never)
 
     await expect(prepareRegisteredDurableJob(registry, {
       name: 'indexing/persist',
@@ -132,13 +157,15 @@ describe('lazy registry entries', () => {
       uniqueId: (payload: { id: string }) => payload.id,
       async handle() {},
     }))
-    const registry = defineJobRegistry([{
-      name: 'indexing/persist',
-      queue: 'default',
-      unique: true,
-      hasUniqueId: true,
-      load,
-    } as LazyJobEntry] as never)
+    const registry = defineJobRegistry([
+      {
+        name: 'indexing/persist',
+        queue: 'default',
+        unique: true,
+        hasUniqueId: true,
+        load,
+      } as LazyJobEntry,
+    ] as never)
 
     const first = await prepareRegisteredDurableJob(registry, {
       name: 'indexing/persist',

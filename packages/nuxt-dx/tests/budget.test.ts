@@ -9,7 +9,9 @@ const OVERRIDES = [
 
 describe('smallestBudget', () => {
   it('is the default when no override is lower', () => {
-    expect(smallestBudget(20_000, [{ fragment: 'analytics', bytes: 60_000 }])).toBe(20_000)
+    expect(smallestBudget(20_000, [
+      { fragment: 'analytics', bytes: 60_000 },
+    ])).toBe(20_000)
   })
 
   it('drops to the lowest override so a tightened budget still gets screened', () => {
@@ -35,12 +37,17 @@ describe('budgetFor', () => {
   })
 
   it('matches an override by the Nuxt module that registered the entry', () => {
-    const overrides = [{ fragment: 'fixture-auth-module', bytes: 90_000 }]
+    const overrides = [
+      { fragment: 'fixture-auth-module', bytes: 90_000 },
+    ]
     expect(budgetFor('client', { path: '/app/.nuxt/auth.mjs', owner: 'fixture-auth-module' }, 20_000, overrides)).toBe(90_000)
   })
 
   it('prefers a name match over a path match', () => {
-    const overrides = [{ fragment: 'plugins/heavy', bytes: 1000 }, { fragment: 'analytics', bytes: 60_000 }]
+    const overrides = [
+      { fragment: 'plugins/heavy', bytes: 1000 },
+      { fragment: 'analytics', bytes: 60_000 },
+    ]
     expect(budgetFor('client', { path: '/app/plugins/heavy.ts', name: 'analytics' }, 20_000, overrides)).toBe(60_000)
   })
 
@@ -80,7 +87,9 @@ describe('budgetFor with a known heavy module', () => {
   })
 
   it('loses to an override the app wrote', () => {
-    const overrides = [{ fragment: '@sentry/nuxt', bytes: 10_000 }]
+    const overrides = [
+      { fragment: '@sentry/nuxt', bytes: 10_000 },
+    ]
     expect(budgetFor('nitro', { path: '/app/.nuxt/sentry-nitro.mjs', owner: '@sentry/nuxt' }, kilobytesToBytes(75), overrides))
       .toBe(10_000)
   })

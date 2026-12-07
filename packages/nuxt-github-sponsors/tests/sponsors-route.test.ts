@@ -2,7 +2,13 @@ import { afterEach, expect, it, vi } from 'vitest'
 import sponsors from '../src/runtime/server/api/sponsors.get'
 
 const runtimeConfig = vi.hoisted(() => ({
-  githubSponsors: { token: '', tokenEnv: 'SPONSORS_ROUTE_TEST_ALIAS', login: 'harlan-zw', tiers: [], overrides: {} },
+  githubSponsors: {
+    token: '',
+    tokenEnv: 'SPONSORS_ROUTE_TEST_ALIAS',
+    login: 'harlan-zw',
+    tiers: [],
+    overrides: {},
+  },
 }))
 
 vi.mock('nuxt/server', () => ({
@@ -25,15 +31,28 @@ it.each(['', '  '])('falls back to the runtime config token when the Worker secr
   vi.stubEnv('SPONSORS_ROUTE_TEST_ALIAS', undefined)
   runtimeConfig.githubSponsors.token = 'inertRuntimeSponsorsFixture'
   const github = vi.fn<typeof fetch>().mockResolvedValue(Response.json({
-    data: { user: { sponsorshipsAsMaintainer: { nodes: [], pageInfo: { hasNextPage: false, endCursor: null } } } },
+    data: {
+      user: {
+        sponsorshipsAsMaintainer: {
+          nodes: [],
+          pageInfo: { hasNextPage: false, endCursor: null },
+        },
+      },
+    },
   }))
   vi.stubGlobal('fetch', github)
 
   const response = await sponsors({
     req: new Request('https://worker.example/api/sponsors'),
     url: new URL('https://worker.example/api/sponsors'),
-    res: { headers: new Headers() },
-    context: { cloudflare: { env: { NUXT_GITHUB_SPONSORS_TOKEN: workerToken } } },
+    res: {
+      headers: new Headers(),
+    },
+    context: {
+      cloudflare: {
+        env: { NUXT_GITHUB_SPONSORS_TOKEN: workerToken },
+      },
+    },
   })
 
   expect(response).toMatchObject({ _tag: 'available' })
@@ -47,14 +66,27 @@ it('uses the request-bound Worker secret when the process alias is unset', async
   vi.stubEnv('NUXT_GITHUB_SPONSORS_TOKEN', undefined)
   const token = 'inertWorkerSponsorsFixture'
   const github = vi.fn<typeof fetch>().mockResolvedValue(Response.json({
-    data: { user: { sponsorshipsAsMaintainer: { nodes: [], pageInfo: { hasNextPage: false, endCursor: null } } } },
+    data: {
+      user: {
+        sponsorshipsAsMaintainer: {
+          nodes: [],
+          pageInfo: { hasNextPage: false, endCursor: null },
+        },
+      },
+    },
   }))
   vi.stubGlobal('fetch', github)
   const response = await sponsors({
     req: new Request('https://worker.example/api/sponsors'),
     url: new URL('https://worker.example/api/sponsors'),
-    res: { headers: new Headers() },
-    context: { cloudflare: { env: { NUXT_GITHUB_SPONSORS_TOKEN: token } } },
+    res: {
+      headers: new Headers(),
+    },
+    context: {
+      cloudflare: {
+        env: { NUXT_GITHUB_SPONSORS_TOKEN: token },
+      },
+    },
   })
 
   expect(github).toHaveBeenCalledWith('https://api.github.com/graphql', expect.objectContaining({
@@ -66,8 +98,12 @@ it('uses the request-bound Worker secret when the process alias is unset', async
   const withoutSecret = await sponsors({
     req: new Request('https://worker.example/api/sponsors'),
     url: new URL('https://worker.example/api/sponsors'),
-    res: { headers: new Headers() },
-    context: { cloudflare: { env: {} } },
+    res: {
+      headers: new Headers(),
+    },
+    context: {
+      cloudflare: { env: {} },
+    },
   })
   expect(withoutSecret).toMatchObject({ _tag: 'unavailable', reason: 'not-configured' })
   expect(github).toHaveBeenCalledTimes(1)

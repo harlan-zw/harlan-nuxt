@@ -40,7 +40,13 @@ it('loads the standalone dev proxy through Node ESM from a Windows drive path', 
     options: {
       rootDir: 'C:/app',
       dev: true,
-      nitro: { cloudflare: { wrangler: { vars: { LOCAL_VALUE: 'ready' } } } },
+      nitro: {
+        cloudflare: {
+          wrangler: {
+            vars: { LOCAL_VALUE: 'ready' },
+          },
+        },
+      },
       runtimeConfig: {},
       sourcemap: { server: false },
     },

@@ -3,15 +3,32 @@ import { beforeEach, expect, it, vi } from 'vitest'
 import { ref } from 'vue'
 
 const state = vi.hoisted(() => ({ app: undefined as unknown as ReturnType<typeof fixture> }))
-vi.mock('#app', () => ({ useNuxtApp: () => state.app, clearNuxtData: vi.fn(), refreshNuxtData: vi.fn() }))
+vi.mock('#app', () => ({
+  useNuxtApp: () => state.app,
+  clearNuxtData: vi.fn(),
+  refreshNuxtData: vi.fn(),
+}))
 
 function fixture() {
   return {
     _asyncData: {
-      owned: { data: ref<unknown>({ count: 42 }), error: ref<unknown>(undefined), status: ref('success') },
+      owned: {
+        data: ref<unknown>({ count: 42 }),
+        error: ref<unknown>(undefined),
+        status: ref('success'),
+      },
     },
-    payload: { data: { owned: { count: 42 } } as Record<string, unknown> },
-    static: { data: { owned: { count: 7 }, other: { count: 8 } } as Record<string, unknown> },
+    payload: {
+      data: {
+        owned: { count: 42 },
+      } as Record<string, unknown>,
+    },
+    static: {
+      data: {
+        owned: { count: 7 },
+        other: { count: 8 },
+      } as Record<string, unknown>,
+    },
   }
 }
 
@@ -34,7 +51,10 @@ it('clears refused data from the public cache without clearing its error or stat
   expect(getQueryData('other')).toEqual({ count: 8 })
 })
 
-it.each([{ count: 99 }, null])('keeps an explicit write authoritative over older extracted data: %s', (next) => {
+it.each([
+  { count: 99 },
+  null,
+])('keeps an explicit write authoritative over older extracted data: %s', (next) => {
   expect(setQueryData('owned', next)).toEqual({ count: 42 })
   expect(getQueryData('owned')).toEqual(next)
 

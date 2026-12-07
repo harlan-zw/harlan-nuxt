@@ -48,7 +48,9 @@ interface RequestCfProperties {
 }
 
 function stringOrUndefined(value: unknown): string | undefined {
-  return typeof value === 'string' ? value : undefined
+  return typeof value === 'string'
+    ? value
+    : undefined
 }
 
 export function recordCloudflareWideEventFields(event: Pick<RequestEvent, 'context'> & { req?: unknown }): void {
@@ -73,7 +75,9 @@ export function recordCloudflareWideEventFields(event: Pick<RequestEvent, 'conte
     'd1.primaryQueries': d1?.primaryQueries,
     'd1.recoveries': d1?.recoveries,
     'd1.unrecovered': d1?.unrecovered,
-    'd1.durationMs': d1 ? Math.round(d1.durationMs) : undefined,
+    'd1.durationMs': d1
+      ? Math.round(d1.durationMs)
+      : undefined,
     'd1.region': d1?.region ?? undefined,
   } as unknown as Parameters<typeof addWideEventFields>[1])
 }

@@ -17,7 +17,11 @@ declare module '@nuxt/schema' {
 }
 
 export default defineNuxtModule<ModuleOptions>({
-  meta: { name: '@harlan-zw/nuxt-checkin', configKey: 'checkin', compatibility: { nuxt: '^4.6.0 || ^5.0.0' } },
+  meta: {
+    name: '@harlan-zw/nuxt-checkin',
+    configKey: 'checkin',
+    compatibility: { nuxt: '^4.6.0 || ^5.0.0' },
+  },
   setup(options, nuxt) {
     const resolver = createResolver(import.meta.url)
     if (resolveServerVariant({ nitro2: true, nitro3: false })) {
@@ -30,18 +34,32 @@ export default defineNuxtModule<ModuleOptions>({
       : getLayerDirectories(nuxt).map(layer => resolve(layer.server, 'checks'))
     const externalDirectories = getLayerDirectories(nuxt).map(layer => resolve(layer.root, 'checks/external'))
     const buildDirectories = getLayerDirectories(nuxt).map(layer => resolve(layer.root, 'checks/build'))
-    const discover = async (selectedDirectories: readonly string[]) => [...new Set((await Promise.all(selectedDirectories.filter(existsSync).map(dir => resolveFiles(dir, '**/*.{ts,js,mts,mjs}', {
-      ignore: ['**/_*.*', '**/*.d.{ts,mts}', '**/*.test.*', '**/*.spec.*'],
-    })))).flat())].sort()
+    const discover = async (selectedDirectories: readonly string[]) => [
+      ...new Set((await Promise.all(selectedDirectories.filter(existsSync).map(dir => resolveFiles(dir, '**/*.{ts,js,mts,mjs}', {
+        ignore: [
+          '**/_*.*',
+          '**/*.d.{ts,mts}',
+          '**/*.test.*',
+          '**/*.spec.*',
+        ],
+      })))).flat()),
+    ].sort()
     nuxt.hook('prepare:types', async ({ nodeReferences }) => {
       // References include source checks in both Node and legacy projects, even for installed Nuxt layers.
-      for (const file of await discover([...externalDirectories, ...buildDirectories])) {
+      for (const file of await discover([
+        ...externalDirectories,
+        ...buildDirectories,
+      ])) {
         if (/\.m?ts$/.test(file))
           nodeReferences.push({ path: file })
       }
     })
     const generate = async (execution: 'server' | 'build' | 'external' = 'server') => {
-      const selectedDirectories = execution === 'server' ? directories : execution === 'external' ? externalDirectories : buildDirectories
+      const selectedDirectories = execution === 'server'
+        ? directories
+        : execution === 'external'
+          ? externalDirectories
+          : buildDirectories
       const sources = await discover(selectedDirectories)
       const ids = new Set<string>()
       const claim = (id: string) => {
@@ -59,7 +77,9 @@ export default defineNuxtModule<ModuleOptions>({
         entries.push(`check${i}`)
       }
       const registrations: CheckRegistration[] = []
-      await nuxt.callHook('checkin:register', { add: registration => registrations.push(registration) })
+      await nuxt.callHook('checkin:register', {
+        add: registration => registrations.push(registration),
+      })
       for (const [i, registration] of registrations.filter(registration => (registration.execution ?? 'server') === execution).entries()) {
         claim(registration.id)
         if (typeof registration.handler !== 'string' || !isAbsolute(registration.handler))
@@ -68,7 +88,7 @@ export default defineNuxtModule<ModuleOptions>({
         imports.push(`import ${name} from ${JSON.stringify(registration.handler)}`)
         entries.push(`${name}(${JSON.stringify({ ...registration.options, id: registration.id }, (_key, value: unknown) => {
           if (typeof value === 'function' || typeof value === 'symbol' || typeof value === 'bigint' || (typeof value === 'number' && !Number.isFinite(value)))
-            throw new Error('Module check options must contain JSON values.')
+            throw new TypeError('Module check options must contain JSON values.')
           return value
         })})`)
       }
@@ -78,7 +98,9 @@ export default defineNuxtModule<ModuleOptions>({
       const directory = resolve(nuxt.options.buildDir, 'checkin')
       await mkdir(directory, { recursive: true })
       const destination = resolve(directory, `${execution}.mjs`)
-      await bundleChecks(`${await generate(execution)}\nexport const options = ${JSON.stringify(execution === 'external' ? options.external ?? { required: [] } : options.build ?? {})}\n`, destination)
+      await bundleChecks(`${await generate(execution)}\nexport const options = ${JSON.stringify(execution === 'external'
+        ? options.external ?? { required: [] }
+        : options.build ?? {})}\n`, destination)
       if (execution === 'external') {
         const cache = resolve(nuxt.options.rootDir, 'node_modules/.cache/nuxt-checkin')
         await mkdir(cache, { recursive: true })

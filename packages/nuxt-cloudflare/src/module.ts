@@ -106,7 +106,9 @@ export interface NitroCloudflareShape {
 }
 
 const logger = useLogger('nuxt-cloudflare')
-const cacheDriverPath = resolve(import.meta.dirname, import.meta.url.endsWith('.ts') ? 'storage.ts' : 'storage.mjs')
+const cacheDriverPath = resolve(import.meta.dirname, import.meta.url.endsWith('.ts')
+  ? 'storage.ts'
+  : 'storage.mjs')
 const workersCachePluginPath = resolve(
   import.meta.dirname,
   import.meta.url.endsWith('.ts')
@@ -244,7 +246,9 @@ export function configureNitroCloudflare(
   const authored = readAuthoredWranglerConfig(context.rootDir)
   if (authored._tag === 'invalid')
     throw new Error(`[nuxt-cloudflare] Wrangler config "${authored.path}" cannot be parsed: ${authored.reason}`)
-  const authoredConfig = authored._tag === 'authored' ? authored.config : {}
+  const authoredConfig = authored._tag === 'authored'
+    ? authored.config
+    : {}
 
   nitro.preset ??= 'cloudflare-module'
   nitro.cloudflare ??= {}
@@ -290,7 +294,9 @@ export function configureNitroCloudflare(
   nitro.storage ??= {}
   nitro.storage.cache = {
     ...(cache ?? {}),
-    ...(configuredCache ? { binding: configuredCache.binding } : {}),
+    ...(configuredCache
+      ? { binding: configuredCache.binding }
+      : {}),
     driver: cacheDriverPath,
     defaultTtl: configuredCache?.defaultTtl ?? 30 * 24 * 60 * 60,
   }
@@ -315,7 +321,9 @@ export function resolveBindingTypeAudit(
 ): BindingTypeAudit {
   if (bindingTypes === false)
     return { _tag: 'skipped' }
-  return signature ? { _tag: 'compare', signature } : { _tag: 'missing' }
+  return signature
+    ? { _tag: 'compare', signature }
+    : { _tag: 'missing' }
 }
 
 async function auditGeneratedWranglerConfig(
@@ -370,14 +378,19 @@ async function auditGeneratedWranglerConfig(
   const policy = options.doctor ?? { _tag: 'advisory' }
   const outcome = evaluateWranglerDiagnostics(diagnostics, policy)
   const blocking = new Set(outcome.blockingDiagnostics)
-  const accepted = new Set(policy._tag === 'strict' ? policy.allowedWarnings ?? [] : [])
+  const accepted = new Set(policy._tag === 'strict'
+    ? policy.allowedWarnings ?? []
+    : [])
   const warnings = diagnostics.filter(diagnostic => diagnostic._tag === 'warning' && !blocking.has(diagnostic) && !accepted.has(diagnostic.code))
   // Accepted warnings remain visible, with the severity chosen by the build policy.
   const information = diagnostics.flatMap((diagnostic) => {
     if (diagnostic._tag === 'info')
       return [diagnostic]
-    if (diagnostic._tag === 'warning' && accepted.has(diagnostic.code))
-      return [{ ...diagnostic, _tag: 'info' as const }]
+    if (diagnostic._tag === 'warning' && accepted.has(diagnostic.code)) {
+      return [
+        { ...diagnostic, _tag: 'info' as const },
+      ]
+    }
     return []
   })
   if (information.length > 0)
@@ -396,11 +409,19 @@ export function setupCloudflareModule(options: ModuleOptions, nuxt: Nuxt): void 
       throw new Error('[nuxt-cloudflare] nuxtCloudflare.dev requires Nitro 3.')
 
     const rootDir = nuxt.options.rootDir
-    const { configPath, persistDir } = options.dev === true ? {} : options.dev
+    const { configPath, persistDir } = options.dev === true
+      ? {}
+      : options.dev
     const platform = {
       rootDir,
-      configPath: configPath ? resolve(rootDir, configPath) : findProjectWranglerConfig(rootDir),
-      persist: persistDir === false ? false : { path: resolve(rootDir, persistDir ?? '.wrangler/state/v3') },
+      configPath: configPath
+        ? resolve(rootDir, configPath)
+        : findProjectWranglerConfig(rootDir),
+      persist: persistDir === false
+        ? false
+        : {
+            path: resolve(rootDir, persistDir ?? '.wrangler/state/v3'),
+          },
     }
     const factory = resolve(import.meta.dirname, import.meta.url.endsWith('.ts')
       ? 'runtime/server/plugins/dev-proxy.ts'
@@ -417,9 +438,16 @@ export function setupCloudflareModule(options: ModuleOptions, nuxt: Nuxt): void 
       cloudflareConfig = nitroConfig as NitroCloudflareShape
       const devConfig = nitroConfig as Pick<Nitro3Config, 'devServer' | 'noExternals' | 'plugins' | 'rolldownConfig'>
       devConfig.devServer = { ...devConfig.devServer, runner: 'node-worker' }
-      devConfig.plugins = [plugin.dst, ...(devConfig.plugins ?? [])]
-      if (devConfig.noExternals !== true)
-        devConfig.noExternals = [...(devConfig.noExternals || []), '@harlan-zw/nuxt-cloudflare']
+      devConfig.plugins = [
+        plugin.dst,
+        ...(devConfig.plugins ?? []),
+      ]
+      if (devConfig.noExternals !== true) {
+        devConfig.noExternals = [
+          ...(devConfig.noExternals || []),
+          '@harlan-zw/nuxt-cloudflare',
+        ]
+      }
 
       // Let Node await the standalone plugin before loading Nitro's app graph.
       // Inlining its top-level await creates a cycle in Rolldown's dev bundle.
@@ -431,12 +459,17 @@ export function setupCloudflareModule(options: ModuleOptions, nuxt: Nuxt): void 
         ...rolldown,
         external: typeof external === 'function'
           ? (id, importer, resolved) => id === plugin.dst || external(id, importer, resolved)
-          : [plugin.dst, ...[external ?? []].flat()],
+          : [
+              plugin.dst,
+              ...[external ?? []].flat(),
+            ],
         output: {
           ...rolldown?.output,
           // Node treats raw drive letters as URL schemes and hashes as fragments.
           paths: typeof paths === 'function'
-            ? id => id === plugin.dst ? pluginUrl : paths(id)
+            ? id => id === plugin.dst
+              ? pluginUrl
+              : paths(id)
             : { ...paths, [plugin.dst]: pluginUrl },
         },
       }
@@ -445,8 +478,13 @@ export function setupCloudflareModule(options: ModuleOptions, nuxt: Nuxt): void 
   if (options.checks?.length) {
     const checkResolver = createResolver(import.meta.url)
     nuxt.hook('checkin:register', (registry) => {
-      for (const check of options.checks ?? [])
-        registry.add({ id: check.id, handler: checkResolver.resolve('./checks'), options: { ...check } })
+      for (const check of options.checks ?? []) {
+        registry.add({
+          id: check.id,
+          handler: checkResolver.resolve('./checks'),
+          options: { ...check },
+        })
+      }
     })
   }
 
@@ -702,7 +740,10 @@ export default defineNuxtModule<ModuleOptions>({
   },
   setup(options, nuxt) {
     const resolver = createResolver(import.meta.url)
-    const serverRuntime = resolveServerVariant({ nitro2: resolver.resolve('./runtime/server/nitro2'), nitro3: resolver.resolve('./runtime/server/nitro3') })!
+    const serverRuntime = resolveServerVariant({
+      nitro2: resolver.resolve('./runtime/server/nitro2'),
+      nitro3: resolver.resolve('./runtime/server/nitro3'),
+    })!
     nuxt.options.alias['#nuxt-cloudflare/nitro'] = serverRuntime
     ;(nuxt.options.nitro.alias ??= {})['#nuxt-cloudflare/nitro'] = serverRuntime
     setupCloudflareModule(options, nuxt)

@@ -38,22 +38,37 @@ function parseCollection(collection: unknown): string {
 function parseFields(fields: unknown, subject: string): string[] {
   if (fields !== undefined && typeof fields !== 'string')
     throw new TypeError(`<request>:1:1 Expected comma-separated ${subject} fields.`)
-  const requestedFields = fields ? fields.split(',') : []
+  const requestedFields = fields
+    ? fields.split(',')
+    : []
   if (requestedFields.length > 32 || requestedFields.some(field => !fieldName.test(field) || forbiddenFields.has(field)))
     throw new TypeError(`<request>:1:1 Expected valid ${subject} fields.`)
-  return [...new Set(requestedFields)]
+  return [
+    ...new Set(requestedFields),
+  ]
 }
 
 export function parseNavigationRequest(collection: unknown, fields: unknown): NavigationRequest {
-  return { collection: parseCollection(collection), fields: parseFields(fields, 'navigation') }
+  return {
+    collection: parseCollection(collection),
+    fields: parseFields(fields, 'navigation'),
+  }
 }
 
-export const parseSearchRequest = (collection: unknown): SearchRequest => ({ collection: parseCollection(collection) })
+export function parseSearchRequest(collection: unknown): SearchRequest {
+  return {
+    collection: parseCollection(collection),
+  }
+}
 
 export function parseSurroundingsRequest(collection: unknown, path: unknown, fields: unknown): SurroundingsRequest {
   if (typeof path !== 'string' || path.length > 2048 || !path.startsWith('/'))
     throw new TypeError('<request>:1:1 Expected an absolute content path.')
-  return { collection: parseCollection(collection), path, fields: parseFields(fields, 'surroundings') }
+  return {
+    collection: parseCollection(collection),
+    path,
+    fields: parseFields(fields, 'surroundings'),
+  }
 }
 
 function createContentEtag(value: unknown): string {
@@ -91,8 +106,18 @@ export function createCacheableContentResponse<T>(value: T, ifNoneMatch?: string
     etag,
   }
   return matchesContentEtag(ifNoneMatch, etag)
-    ? { _tag: 'NotModified', status: 304, body: null, headers }
-    : { _tag: 'Fresh', status: 200, body: value, headers }
+    ? {
+        _tag: 'NotModified',
+        status: 304,
+        body: null,
+        headers,
+      }
+    : {
+        _tag: 'Fresh',
+        status: 200,
+        body: value,
+        headers,
+      }
 }
 
 function isOperation(value: unknown): value is QueryOperation {
@@ -120,7 +145,11 @@ export function parseQueryRequest(value: unknown): QueryRequest {
     const operations = plan?.operations
     if (!Array.isArray(operations) || !operations.every(isOperation))
       throw new TypeError('<request>:1:1 Expected valid query operations.')
-    return { _tag: 'Query', collection, plan: { operations } }
+    return {
+      _tag: 'Query',
+      collection,
+      plan: { operations },
+    }
   }
   throw new TypeError('<request>:1:1 Unsupported comark-content query.')
 }

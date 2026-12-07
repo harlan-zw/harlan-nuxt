@@ -70,7 +70,14 @@ describe('diffSnapshots', () => {
     const base = snapshot(entry({ path: 'a.ts', totalBytes: 10 * KB }), entry({ path: 'b.ts', totalBytes: 10 * KB }))
     const head = snapshot(entry({ path: 'a.ts', totalBytes: 30 * KB }), entry({ path: 'c.ts', totalBytes: 5 * KB }))
     const diff = diffSnapshots(base, head, 100 * KB)
-    expect(diff.scopeTotals).toEqual([{ scope: 'client', baseBytes: 20 * KB, headBytes: 35 * KB, deltaBytes: 15 * KB }])
+    expect(diff.scopeTotals).toEqual([
+      {
+        scope: 'client',
+        baseBytes: 20 * KB,
+        headBytes: 35 * KB,
+        deltaBytes: 15 * KB,
+      },
+    ])
     expect(diff.changes.reduce((sum, change) => sum + change.deltaBytes, 0)).toBe(15 * KB)
   })
 

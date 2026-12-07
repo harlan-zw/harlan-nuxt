@@ -46,9 +46,11 @@ async function loadSite(input: {
       dev: false,
       devtools: { enabled: false },
       runtimeConfig: input.runtimeConfig,
-      modules: [async (_options, nuxt) => {
-        await sponsorsModule({ login: 'harlan-zw', ...input.options }, nuxt)
-      }],
+      modules: [
+        async (_options, nuxt) => {
+          await sponsorsModule({ login: 'harlan-zw', ...input.options }, nuxt)
+        },
+      ],
       hooks: input.hooks,
     },
   })
@@ -60,22 +62,33 @@ async function loadSite(input: {
 describe('build-time token boundary', () => {
   it.each([
     ['the default env name', 'NUXT_GITHUB_SPONSORS_TOKEN', {}],
-    ['an aliased env name', 'NUXT_GITHUB_AUTH_TOKEN', { tokenEnv: 'NUXT_GITHUB_AUTH_TOKEN' }],
+    [
+      'an aliased env name',
+      'NUXT_GITHUB_AUTH_TOKEN',
+      { tokenEnv: 'NUXT_GITHUB_AUTH_TOKEN' },
+    ],
   ])('keeps a token in %s out of the runtime config Nitro serializes', async (_label, envName, options) => {
-    const nuxt = await loadSite({ env: { [envName]: PLACEHOLDER }, options })
+    const nuxt = await loadSite({
+      env: { [envName]: PLACEHOLDER },
+      options,
+    })
     expect(JSON.stringify(nuxt.options.runtimeConfig)).not.toContain(PLACEHOLDER)
     expect(JSON.stringify(nuxt.runWithContext(() => useNitro().options.runtimeConfig))).not.toContain(PLACEHOLDER)
   })
 
   it('still prerenders the route when the build env has the token', async () => {
-    const nuxt = await loadSite({ env: { NUXT_GITHUB_SPONSORS_TOKEN: PLACEHOLDER } })
+    const nuxt = await loadSite({
+      env: { NUXT_GITHUB_SPONSORS_TOKEN: PLACEHOLDER },
+    })
     expect(nuxt.options.nitro.routeRules?.['/api/github-sponsors']).toMatchObject({ prerender: true })
   })
 
   it('refuses a token a site writes into runtime config, without echoing it', async () => {
     const error = await loadSite({
       env: {},
-      runtimeConfig: { githubSponsors: { token: PLACEHOLDER } },
+      runtimeConfig: {
+        githubSponsors: { token: PLACEHOLDER },
+      },
     }).catch((cause: unknown) => cause)
     expect(String(error)).toMatch(/runtimeConfig\.githubSponsors\.token must be empty/)
     expect(String(error)).not.toContain(PLACEHOLDER)
@@ -110,14 +123,21 @@ describe('build-time token boundary', () => {
       },
     },
   ])('stops the build if $label puts a token in runtime config', async ({ hooks }) => {
-    const nuxt = await loadSite({ env: {}, options: { mode: 'runtime' }, hooks })
+    const nuxt = await loadSite({
+      env: {},
+      options: { mode: 'runtime' },
+      hooks,
+    })
     const error = await buildNuxt(nuxt).catch((cause: unknown) => cause)
     expect(String(error)).toMatch(/runtimeConfig\.githubSponsors\.token must be empty/)
     expect(String(error)).not.toContain(PLACEHOLDER)
   }, 30_000)
 
   it('checks runtime config after later Nitro build hooks run', async () => {
-    const nuxt = await loadSite({ env: {}, options: { mode: 'runtime' } })
+    const nuxt = await loadSite({
+      env: {},
+      options: { mode: 'runtime' },
+    })
     const nitro = nuxt.runWithContext(() => useNitro())
     nitro.hooks.hook('rollup:before', (server) => {
       ;(server.options.runtimeConfig.githubSponsors as Record<string, unknown>).token = PLACEHOLDER
@@ -136,29 +156,35 @@ describe('build-time token boundary', () => {
   ])('rejects an async $target plugin token before runtime config is emitted (replace: $replace)', async ({ target, replace }) => {
     let injected = false
     let emitted = false
-    const nuxt = await loadSite({ env: {}, options: { mode: 'runtime' } })
+    const nuxt = await loadSite({
+      env: {},
+      options: { mode: 'runtime' },
+    })
     const nitro = nuxt.runWithContext(() => useNitro())
     const install = (instance: typeof nitro) => {
       instance.hooks.hook('rollup:before', (server, config) => {
-        config.plugins = [config.plugins ?? [], {
-          name: 'late-sponsors-token-fixture',
-          async buildStart() {
-            await new Promise(resolve => setTimeout(resolve, 10))
-            if (replace) {
-              server.options.runtimeConfig = {
-                ...server.options.runtimeConfig,
-                githubSponsors: { ...server.options.runtimeConfig.githubSponsors, token: PLACEHOLDER },
+        config.plugins = [
+          config.plugins ?? [],
+          {
+            name: 'late-sponsors-token-fixture',
+            async buildStart() {
+              await new Promise(resolve => setTimeout(resolve, 10))
+              if (replace) {
+                server.options.runtimeConfig = {
+                  ...server.options.runtimeConfig,
+                  githubSponsors: { ...server.options.runtimeConfig.githubSponsors, token: PLACEHOLDER },
+                }
               }
-            }
-            else {
-              ;(server.options.runtimeConfig.githubSponsors as Record<string, unknown>).token = PLACEHOLDER
-            }
-            injected = true
+              else {
+                ;(server.options.runtimeConfig.githubSponsors as Record<string, unknown>).token = PLACEHOLDER
+              }
+              injected = true
+            },
+            generateBundle() {
+              emitted = true
+            },
           },
-          generateBundle() {
-            emitted = true
-          },
-        }].flat()
+        ].flat()
       })
     }
     if (target === 'prerender') {
@@ -185,7 +211,10 @@ describe('build-time token boundary', () => {
     let injected = false
     let serialized = false
     let emitted = false
-    const nuxt = await loadSite({ env: {}, options: { mode: 'runtime' } })
+    const nuxt = await loadSite({
+      env: {},
+      options: { mode: 'runtime' },
+    })
     const nuxtNitro = nuxt.runWithContext(() => useNitro())
     const root = await mkdtemp(join(tmpdir(), 'sponsor-serializer-'))
     roots.push(root)
@@ -196,8 +225,12 @@ describe('build-time token boundary', () => {
       ? await createNitro({
           rootDir: root,
           entry,
-          preset: target === 'prerender' ? 'nitro-prerender' : 'node-server',
-          runtimeConfig: { githubSponsors: { token: '' } },
+          preset: target === 'prerender'
+            ? 'nitro-prerender'
+            : 'node-server',
+          runtimeConfig: {
+            githubSponsors: { token: '' },
+          },
           logLevel: 0,
         })
       : undefined
@@ -209,23 +242,28 @@ describe('build-time token boundary', () => {
     const nitro = (nitro3 as unknown as typeof nuxtNitro | undefined) ?? nuxtNitro
     const install = (instance: typeof nitro) => {
       instance.hooks.hook('rollup:before', (server, config) => {
-        config.plugins = [config.plugins ?? [], {
-          name: 'late-sponsor-serializer-fixture',
-          buildStart() {
-            Object.assign(server.options.runtimeConfig, { githubSponsors: {
-              ...server.options.runtimeConfig.githubSponsors,
-              token: '',
-              toJSON() {
-                serialized = true
-                return { token: PLACEHOLDER }
-              },
-            } })
-            injected = true
+        config.plugins = [
+          config.plugins ?? [],
+          {
+            name: 'late-sponsor-serializer-fixture',
+            buildStart() {
+              Object.assign(server.options.runtimeConfig, {
+                githubSponsors: {
+                  ...server.options.runtimeConfig.githubSponsors,
+                  token: '',
+                  toJSON() {
+                    serialized = true
+                    return { token: PLACEHOLDER }
+                  },
+                },
+              })
+              injected = true
+            },
+            generateBundle() {
+              emitted = true
+            },
           },
-          generateBundle() {
-            emitted = true
-          },
-        }].flat()
+        ].flat()
       })
     }
     if (target === 'prerender' && !nitro3) {
@@ -236,7 +274,9 @@ describe('build-time token boundary', () => {
       install(nitro)
     }
 
-    const build = nitro3 ? buildNitro(nitro3) : buildNuxt(nuxt)
+    const build = nitro3
+      ? buildNitro(nitro3)
+      : buildNuxt(nuxt)
     const error = await build.catch((cause: unknown) => cause)
     expect(String(error)).toMatch(/runtimeConfig\.githubSponsors\.token must be empty/)
     expect(injected).toBe(true)
@@ -253,16 +293,21 @@ describe('build-time token boundary', () => {
     const nitro = nuxt.runWithContext(() => useNitro())
     let serialized: string | undefined
     nitro.hooks.hook('rollup:before', (server, config) => {
-      config.plugins = [config.plugins ?? [], {
-        name: 'sponsors-runtime-config-fixture',
-        generateBundle() {
-          serialized = JSON.stringify(server.options.runtimeConfig)
+      config.plugins = [
+        config.plugins ?? [],
+        {
+          name: 'sponsors-runtime-config-fixture',
+          generateBundle() {
+            serialized = JSON.stringify(server.options.runtimeConfig)
+          },
         },
-      }].flat()
+      ].flat()
     })
 
     await buildNuxt(nuxt)
-    expect(JSON.parse(serialized!)).toMatchObject({ githubSponsors: { login: 'harlan-zw', token: '' } })
+    expect(JSON.parse(serialized!)).toMatchObject({
+      githubSponsors: { login: 'harlan-zw', token: '' },
+    })
     expect(serialized).not.toContain(PLACEHOLDER)
   }, 30_000)
 })

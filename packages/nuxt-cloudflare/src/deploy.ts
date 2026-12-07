@@ -19,7 +19,9 @@ export function resolveWorkerSecrets(
   requiredNames: readonly string[],
   environment: Readonly<Record<string, string | undefined>>,
 ): WorkerSecretsResolution {
-  const names = [...new Set(requiredNames)]
+  const names = [
+    ...new Set(requiredNames),
+  ]
   const missing = names.filter(name => environment[name] === undefined || environment[name] === '')
   if (missing.length > 0)
     return { _tag: 'missing', names: missing }

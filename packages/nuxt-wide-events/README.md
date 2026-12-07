@@ -169,7 +169,10 @@ export default defineNuxtConfig({
     exclude: ['/api/_nuxt_icon/**', '/api/_content/**'],
     sampling: {
       rates: { info: 10, warn: 50, debug: 0 },
-      keep: [{ duration: 1000 }, { status: 400 }],
+      keep: [
+        { duration: 1000 },
+        { status: 400 }
+      ],
     },
   },
 })

@@ -87,7 +87,9 @@ import { createJevHttpClient, noul } from '@harlan-zw/jev'
 const client = createJevHttpClient({ apiToken, accountId })
 const call = await client.systemOne({
   state: { query: 'nuxtseo' },
-  questions: { brand: noul('Is `query` a search for the site brand?') },
+  questions: {
+    brand: noul('Is `query` a search for the site brand?')
+  },
 })
 if (call._tag === 'Ok')
   call.result.answers.brand.noul

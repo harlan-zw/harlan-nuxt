@@ -4,9 +4,25 @@ import { renderPerformanceReport } from '../bench/ci/report.mjs'
 
 const base = {
   benches: [
-    { id: 'five-cpu', name: 'Five Fields serialized CPU', kind: 'time', value: 1, rme: 0.5 },
-    { id: 'five-alloc', name: 'Five Fields serialized allocation', kind: 'alloc', value: 1_000 },
-    { id: 'nitro-gzip', name: 'Nitro production contribution', kind: 'size', value: 1_200 },
+    {
+      id: 'five-cpu',
+      name: 'Five Fields serialized CPU',
+      kind: 'time',
+      value: 1,
+      rme: 0.5,
+    },
+    {
+      id: 'five-alloc',
+      name: 'Five Fields serialized allocation',
+      kind: 'alloc',
+      value: 1_000,
+    },
+    {
+      id: 'nitro-gzip',
+      name: 'Nitro production contribution',
+      kind: 'size',
+      value: 1_200,
+    },
   ],
 } satisfies PerformanceRun
 
@@ -14,9 +30,25 @@ describe('performance report', () => {
   it('separates real changes from measurement noise', () => {
     const report = renderPerformanceReport(base, {
       benches: [
-        { id: 'five-cpu', name: 'Five Fields serialized CPU', kind: 'time', value: 1.03, rme: 0.5 },
-        { id: 'five-alloc', name: 'Five Fields serialized allocation', kind: 'alloc', value: 1_064 },
-        { id: 'nitro-gzip', name: 'Nitro production contribution', kind: 'size', value: 1_100 },
+        {
+          id: 'five-cpu',
+          name: 'Five Fields serialized CPU',
+          kind: 'time',
+          value: 1.03,
+          rme: 0.5,
+        },
+        {
+          id: 'five-alloc',
+          name: 'Five Fields serialized allocation',
+          kind: 'alloc',
+          value: 1_064,
+        },
+        {
+          id: 'nitro-gzip',
+          name: 'Nitro production contribution',
+          kind: 'size',
+          value: 1_100,
+        },
       ],
     }, 'main @ abc1234')
 
@@ -30,7 +62,13 @@ describe('performance report', () => {
   it('marks measurements without a base run as a new baseline', () => {
     const report = renderPerformanceReport(null, {
       benches: [
-        { id: 'five-cpu', name: 'Five Fields serialized CPU', kind: 'time', value: 1, rme: 0.5 },
+        {
+          id: 'five-cpu',
+          name: 'Five Fields serialized CPU',
+          kind: 'time',
+          value: 1,
+          rme: 0.5,
+        },
       ],
     }, 'main @ abc1234')
 

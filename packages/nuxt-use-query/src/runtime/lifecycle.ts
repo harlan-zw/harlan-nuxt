@@ -10,7 +10,10 @@ export async function toOutcome<TData, TError = unknown>(
     return { _tag: 'ok', data: await perform() }
   }
   catch (error) {
-    return { _tag: 'err', error: mapError(error) }
+    return {
+      _tag: 'err',
+      error: mapError(error),
+    }
   }
 }
 

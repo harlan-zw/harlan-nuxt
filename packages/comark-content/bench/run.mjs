@@ -35,7 +35,9 @@ const CONTENT_MARKERS = {
 
 function parseArgs(args) {
   const variantIndex = args.indexOf('--variant')
-  const variant = variantIndex === -1 ? 'candidate' : args[variantIndex + 1]
+  const variant = variantIndex === -1
+    ? 'candidate'
+    : args[variantIndex + 1]
   if (variant !== 'baseline' && variant !== 'candidate')
     throw new Error('Expected --variant baseline or --variant candidate.')
   return { variant }
@@ -64,7 +66,10 @@ function run(command, args, options = {}) {
     child.on('close', (code) => {
       const durationMs = performance.now() - startedAt
       if (code === 0) {
-        resolveRun({ durationMs, output: stripAnsi(output) })
+        resolveRun({
+          durationMs,
+          output: stripAnsi(output),
+        })
         return
       }
       reject(new Error(`${command} ${args.join(' ')} failed with exit code ${code}.\n${stripAnsi(output).slice(-8000)}`))
@@ -87,8 +92,19 @@ async function assertEnvironment() {
 
 function shouldCopy(source) {
   const name = basename(source)
-  if (['.git', '.nuxt', '.output', '.data', '.wrangler', '.cache', 'coverage', 'dist', 'node_modules'].includes(name))
+  if ([
+    '.git',
+    '.nuxt',
+    '.output',
+    '.data',
+    '.wrangler',
+    '.cache',
+    'coverage',
+    'dist',
+    'node_modules',
+  ].includes(name)) {
     return false
+  }
   if (name === '.cf-tokens' || name.startsWith('.env'))
     return false
   return true
@@ -122,7 +138,9 @@ function benchmarkEnvironment(sampleRoot) {
 }
 
 function parseContentResult(output, phase) {
-  const matches = [...output.matchAll(/Processed (\d+) collections and (\d+) files in ([\d.]+)ms \((\d+) cached, (\d+) parsed\)/g)]
+  const matches = [
+    ...output.matchAll(/Processed (\d+) collections and (\d+) files in ([\d.]+)ms \((\d+) cached, (\d+) parsed\)/g),
+  ]
   const match = matches.at(-1)
   if (!match)
     throw new Error(`${phase} did not report Nuxt Content processing time.`)
@@ -139,7 +157,9 @@ function parseContentResult(output, phase) {
 async function walkFiles(root) {
   const files = []
   const visit = async (directory) => {
-    const entries = await readdir(directory, { withFileTypes: true }).catch(error => error.code === 'ENOENT' ? [] : Promise.reject(error))
+    const entries = await readdir(directory, { withFileTypes: true }).catch(error => error.code === 'ENOENT'
+      ? []
+      : Promise.reject(error))
     for (const entry of entries) {
       const path = join(directory, entry.name)
       if (entry.isDirectory())
@@ -159,7 +179,10 @@ async function directoryBytes(root) {
 }
 
 async function candidateFingerprint() {
-  const files = [join(PACKAGE_ROOT, 'package.json'), ...await walkFiles(join(PACKAGE_ROOT, 'src'))].sort()
+  const files = [
+    join(PACKAGE_ROOT, 'package.json'),
+    ...await walkFiles(join(PACKAGE_ROOT, 'src')),
+  ].sort()
   const hash = createHash('sha256')
   for (const path of files)
     hash.update(relative(PACKAGE_ROOT, path)).update('\0').update(await readFile(path)).update('\0')
@@ -192,7 +215,13 @@ async function clientJavaScript(siteRoot, variant) {
       sha256: createHash('sha256').update(source).digest('hex'),
     })
   }
-  return { totalBytes, totalGzipBytes, contentBytes, contentGzipBytes, contentFiles }
+  return {
+    totalBytes,
+    totalGzipBytes,
+    contentBytes,
+    contentGzipBytes,
+    contentFiles,
+  }
 }
 
 async function measureSsr(siteRoot, env, sample) {
@@ -232,7 +261,9 @@ async function measureSsr(siteRoot, env, sample) {
     if (!ready)
       throw new Error(`SSR worker did not start.\n${stripAnsi(Buffer.concat(output).toString()).slice(-4000)}`)
     const startedAt = performance.now()
-    const response = await fetch(url, { headers: { 'cache-control': 'no-store' } })
+    const response = await fetch(url, {
+      headers: { 'cache-control': 'no-store' },
+    })
     const body = await response.arrayBuffer()
     const durationMs = performance.now() - startedAt
     if (!response.ok)
@@ -281,14 +312,21 @@ const metricPaths = [
 
 const getPath = (value, path) => path.reduce((current, key) => current[key], value)
 
-const medians = samples => Object.fromEntries(metricPaths.map(path => [path.join('.'), median(samples.map(sample => getPath(sample, path)))]))
+function medians(samples) {
+  return Object.fromEntries(metricPaths.map(path => [
+    path.join('.'),
+    median(samples.map(sample => getPath(sample, path))),
+  ]))
+}
 
 async function main() {
   const { variant } = parseArgs(process.argv.slice(2))
   await assertEnvironment()
   await mkdir(RESULTS_ROOT, { recursive: true })
   const resultPath = join(RESULTS_ROOT, `${variant}.json`)
-  const packageFingerprint = variant === 'candidate' ? await candidateFingerprint() : undefined
+  const packageFingerprint = variant === 'candidate'
+    ? await candidateFingerprint()
+    : undefined
   const previous = await readFile(resultPath, 'utf8').then(JSON.parse).catch(() => undefined)
   const retainedSamples = previous?.status === 'running' && previous?.environment?.node === process.version && previous?.environment?.pnpm === PNPM_VERSION && previous?.packageFingerprint === packageFingerprint
     ? previous.samples ?? []
@@ -324,7 +362,13 @@ async function main() {
     }
     await writeFile(packagePath, `${JSON.stringify({ ...packageJson, packageManager: `pnpm@${PNPM_VERSION}` }, null, 2)}\n`)
     process.stdout.write('Installing pinned dependencies\n')
-    await run('pnpm', ['install', variant === 'candidate' ? '--no-frozen-lockfile' : '--frozen-lockfile', '--prefer-offline'], {
+    await run('pnpm', [
+      'install',
+      variant === 'candidate'
+        ? '--no-frozen-lockfile'
+        : '--frozen-lockfile',
+      '--prefer-offline',
+    ], {
       cwd: siteRoot,
       env: { ...process.env, CI: '1' },
     })

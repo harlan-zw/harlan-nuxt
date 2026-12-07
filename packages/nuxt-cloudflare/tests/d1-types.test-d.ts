@@ -11,5 +11,7 @@ export function recoverCloudflareD1Session(
 ): D1DatabaseSession {
   const direct = withD1ResetRecovery(database)
   const request = getRecoveringRequestD1Session(requestContext, 'DB', database)
-  return request.getBookmark() === null ? direct : request
+  return request.getBookmark() === null
+    ? direct
+    : request
 }

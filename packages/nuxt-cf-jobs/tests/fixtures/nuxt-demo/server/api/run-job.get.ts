@@ -10,7 +10,12 @@ export default defineEventHandler(async () => {
     job: {
       id: 'job_1',
       queue: 'default',
-      payload: { _task: 'sync/table', siteId: 's1', userId: 1, table: 'widgets' },
+      payload: {
+        _task: 'sync/table',
+        siteId: 's1',
+        userId: 1,
+        table: 'widgets',
+      },
       attempts: 1,
       batchId: null,
     },

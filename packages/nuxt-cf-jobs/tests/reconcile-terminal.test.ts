@@ -13,7 +13,10 @@ describe('runTerminalizedJobFailure', () => {
           safeParse(input: unknown) {
             return typeof input === 'object' && input !== null && (input as { value?: unknown }).value === 42
               ? { success: true as const, data: input as { value: number } }
-              : { success: false as const, error: new Error('value must be 42') }
+              : {
+                  success: false as const,
+                  error: new Error('value must be 42'),
+                }
           },
         },
         async handle() {},
