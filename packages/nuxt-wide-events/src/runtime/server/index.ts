@@ -44,6 +44,7 @@ export interface WideEventLike {
 }
 
 const STATE_KEY = Symbol.for('@harlan-zw/nuxt-wide-events/state')
+const CONTEXT_TARGET_KEY = Symbol.for('@harlan-zw/nuxt-wide-events/context-target')
 const OWNER_KEY = Symbol('owner')
 const STARTED_AT_KEY = Symbol('startedAt')
 const REQUEST_ID_KEY = Symbol('requestId')
@@ -59,8 +60,7 @@ const LEVEL_RANK = { debug: 0, info: 1, warn: 2, error: 3 } as const
 
 export function startWideEvent(event: WideEventLike, requestId?: string, startedAt?: number): void {
   const context = stateContext(event)
-  const owned = context[OWNER_KEY] === context
-  const current = owned ? context[STATE_KEY] as WideEventState | undefined : undefined
+  const current = readState(context)
   if (current === EMITTED)
     throw new Error('The Wide Event was already emitted.')
   if (current)
@@ -70,16 +70,14 @@ export function startWideEvent(event: WideEventLike, requestId?: string, started
   context[STATE_KEY] = COLLECTING
   context[REQUEST_ID_KEY] = requestId ?? crypto.randomUUID()
   context[STARTED_AT_KEY] = startedAt ?? performance.now()
-  if (!owned && context[LEVEL_KEY] !== undefined)
+  if (context[LEVEL_KEY] !== undefined)
     context[LEVEL_KEY] = undefined
 }
 
 /** Return the request identity while its Wide Event can still accept Fields. */
 export function getActiveWideEventRequestId(event: WideEventLike): string | undefined {
   const context = stateContext(event)
-  if (context[OWNER_KEY] !== context)
-    return undefined
-  const state = context[STATE_KEY] as WideEventState | undefined
+  const state = readState(context)
   if (state === undefined || state === EMITTED)
     return undefined
   const requestId = context[REQUEST_ID_KEY]
@@ -89,7 +87,7 @@ export function getActiveWideEventRequestId(event: WideEventLike): string | unde
 export function addWideEventFields(event: WideEventLike, fields: WideEventFields): void
 export function addWideEventFields(event: WideEventLike, fields: WideEventFields, owned = false): void {
   const context = stateContext(event)
-  const current = context[OWNER_KEY] === context ? context[STATE_KEY] as WideEventState | undefined : undefined
+  const current = readState(context)
   if (current === EMITTED)
     throw new Error('The Wide Event was already emitted.')
 
@@ -155,7 +153,7 @@ export function setWideEventLevel(event: WideEventLike, level: WideEventLevel): 
   if (!Object.hasOwn(LEVEL_RANK, level))
     throw new TypeError('Wide Event level must be debug, error, info, or warn.')
   const context = stateContext(event)
-  if (context[OWNER_KEY] === context && context[STATE_KEY] === EMITTED)
+  if (readState(context) === EMITTED)
     throw new Error('The Wide Event was already emitted.')
   raiseLevel(context, level)
 }
@@ -163,7 +161,7 @@ export function setWideEventLevel(event: WideEventLike, level: WideEventLevel): 
 /** Record an error without ending Field collection. */
 export function captureWideEventError(event: WideEventLike, _error: unknown): void {
   const context = stateContext(event)
-  if (context[OWNER_KEY] === context && context[STATE_KEY] === EMITTED)
+  if (readState(context) === EMITTED)
     return
   raiseLevel(context, 'error')
 }
@@ -212,7 +210,7 @@ function finalizeWideEvent(
   service: string | undefined,
   timestamp: string,
 ): WideEventRecordBase | null {
-  const current = context[OWNER_KEY] === context ? context[STATE_KEY] as WideEventState | undefined : undefined
+  const current = readState(context)
   if (current === EMITTED)
     return null
 
@@ -230,7 +228,7 @@ function finalizeWideEvent(
 }
 
 function raiseLevel(context: Record<PropertyKey, unknown>, level: WideEventLevel): void {
-  const state = context[OWNER_KEY] === context ? context[STATE_KEY] as WideEventState | undefined : undefined
+  const state = readState(context)
   if (state === undefined) {
     initializeMetadata(context)
     context[STATE_KEY] = COLLECTING
@@ -250,8 +248,13 @@ function raiseLevel(context: Record<PropertyKey, unknown>, level: WideEventLevel
   }
 }
 
+function readState(context: Record<PropertyKey, unknown>): WideEventState | undefined {
+  return context[OWNER_KEY] === context ? context[STATE_KEY] as WideEventState | undefined : undefined
+}
+
 function stateContext(event: WideEventLike): Record<PropertyKey, unknown> {
-  return event.context as Record<PropertyKey, unknown>
+  const context = event.context as Record<PropertyKey, unknown>
+  return (context[CONTEXT_TARGET_KEY] as Record<PropertyKey, unknown> | undefined) ?? context
 }
 
 // Track the owning context reference so Nitro 3 `serverFetch` spreads
