@@ -60,6 +60,18 @@ export default defineNuxtConfig({
   ssr: true,
   nitro: {
     preset: 'node-server',
+    cloudflare: {
+      wrangler: {
+        queues: {
+          producers: [
+            { binding: 'INDEXING', queue: 'indexing' },
+          ],
+          consumers: [
+            { queue: 'indexing' },
+          ],
+        },
+      },
+    },
     // Linked workspace runtimes need Nitro's virtual imports compiled during development.
     externals: {
       inline: ['nuxt-cf-jobs', 'nuxt-cloudflare', 'nuxt-sentry'].map(name => fileURLToPath(new URL(`../../../../${name}/`, import.meta.url))),
