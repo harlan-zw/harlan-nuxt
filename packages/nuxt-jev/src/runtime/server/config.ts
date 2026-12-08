@@ -27,7 +27,9 @@ export function resolveJevConfig(config: { apiToken?: string, accountId?: string
     accountId,
     gatewayId: (config.gatewayId ?? '').trim(),
     model: (config.model ?? '').trim() || DEFAULT_JEV_MODEL,
-    cacheTtl: Number.isFinite(cacheTtl) && cacheTtl > 0 ? Math.floor(cacheTtl) : 0,
+    cacheTtl: Number.isFinite(cacheTtl) && cacheTtl > 0
+      ? Math.floor(cacheTtl)
+      : 0,
     seatModes: config.seatModes ?? '',
     defaultMode,
   }
@@ -44,7 +46,10 @@ export function resolveJevSeatMode(seat: string, config: JevResolvedConfig): Jev
     const eqIndex = trimmed.indexOf('=')
     if (eqIndex === -1)
       continue
-    const [name, mode] = [trimmed.slice(0, eqIndex), trimmed.slice(eqIndex + 1)]
+    const [name, mode] = [
+      trimmed.slice(0, eqIndex),
+      trimmed.slice(eqIndex + 1),
+    ]
     if (name === seat && (SEAT_MODES as readonly string[]).includes(mode))
       return mode as JevSeatMode
   }

@@ -74,7 +74,10 @@ describe('checkSentryBuild', () => {
 
   it('warns about a missing deploy identity even with a named Sentry release', () => {
     expect(check({ deployRelease: '', release: 'manual-42' })).toContainEqual(
-      expect.objectContaining({ _tag: 'warning', message: expect.stringContaining('no release identity') }),
+      expect.objectContaining({
+        _tag: 'warning',
+        message: expect.stringContaining('no release identity'),
+      }),
     )
   })
 

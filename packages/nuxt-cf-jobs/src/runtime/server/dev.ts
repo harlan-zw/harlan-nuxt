@@ -45,14 +45,18 @@ export interface DevQueueRuntimeOptions {
 }
 
 export function createDevQueueRuntime(opts: DevQueueRuntimeOptions): DevQueueRuntime {
-  const env: Record<string, unknown> = { ...(opts.baseEnv ?? {}) }
+  const env: Record<string, unknown> = {
+    ...(opts.baseEnv ?? {}),
+  }
   const bindingToLogical = new Map<string, string>()
   const timers = new Set<ReturnType<typeof setTimeout>>()
   const maxAttempts = opts.maxAttempts ?? 10
   let disposed = false
 
   for (const [logicalName, config] of Object.entries(opts.queues)) {
-    const binding = typeof config === 'string' ? config : config?.binding
+    const binding = typeof config === 'string'
+      ? config
+      : config?.binding
     if (!binding)
       continue
     bindingToLogical.set(binding, logicalName)
@@ -81,7 +85,9 @@ export function createDevQueueRuntime(opts: DevQueueRuntimeOptions): DevQueueRun
     const cfQueueName = resolveCloudflareQueueName(opts.queues, logical)
     const attempts = (eopts?.attempts ?? 0) + 1
     const delayMs = Math.max(0, (eopts?.delaySeconds ?? 0) * 1000)
-    const id = eopts?.id ?? (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function' ? crypto.randomUUID() : `${Date.now()}-${Math.random()}`)
+    const id = eopts?.id ?? (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+      ? crypto.randomUUID()
+      : `${Date.now()}-${Math.random()}`)
 
     const fire = () => {
       let settled = false

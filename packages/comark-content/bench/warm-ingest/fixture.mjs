@@ -24,7 +24,9 @@ const FILE_COUNT = 389
 
 function corpusRoots() {
   const configured = process.env.COMARK_BENCH_CORPUS
-  return configured ? configured.split(':').filter(Boolean) : DEFAULT_CORPUS
+  return configured
+    ? configured.split(':').filter(Boolean)
+    : DEFAULT_CORPUS
 }
 
 async function walk(directory) {

@@ -19,7 +19,9 @@ export function createJevDecisionsTable(extraColumns: JevDecisionsExtraColumns =
     stateDigest: text('state_digest').notNull(),
     stateSnapshot: text('state_snapshot', { mode: 'json' }).$type<unknown>().notNull(),
     answers: text('answers', { mode: 'json' }).$type<Record<string, unknown>>().notNull(),
-    provenance: text('provenance', { enum: ['model', 'reuse'] }).notNull(),
+    provenance: text('provenance', {
+      enum: ['model', 'reuse'],
+    }).notNull(),
     model: text('model').notNull(),
     siteId: text('site_id'),
     subjectRef: text('subject_ref'),

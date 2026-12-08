@@ -1,4 +1,8 @@
-export const useRuntimeConfig = () => ({ public: { comarkContentRevision: 'test-build' } })
+export function useRuntimeConfig() {
+  return {
+    public: { comarkContentRevision: 'test-build' },
+  }
+}
 
 const assets = new Map<string, Uint8Array>()
 
@@ -12,7 +16,9 @@ export function setTestContentAssets(entries: Iterable<[string, Uint8Array]>) {
 export function useStorage(base: string) {
   if (base !== 'assets:comark-content')
     throw new Error(`Unexpected storage base "${base}".`)
-  return { getItemRaw: async (path: string) => assets.get(path) ?? null }
+  return {
+    getItemRaw: async (path: string) => assets.get(path) ?? null,
+  }
 }
 
 export const defineEventHandler = <T>(handler: T) => handler

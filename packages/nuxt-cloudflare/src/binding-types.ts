@@ -58,7 +58,9 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
+  return error instanceof Error
+    ? error.message
+    : String(error)
 }
 
 function isNodeError(error: unknown, code: string): boolean {
@@ -77,15 +79,22 @@ function stableValue(value: unknown): unknown {
   return Object.fromEntries(
     Object.entries(value)
       .sort(([left], [right]) => compareText(left, right))
-      .map(([key, child]) => [key, stableValue(child)]),
+      .map(([key, child]) => [
+        key,
+        stableValue(child),
+      ]),
   )
 }
 
 function mergeDefaults(primary: unknown, fallback: unknown): unknown {
   if (primary === undefined || primary === null)
     return fallback
-  if (Array.isArray(primary) && Array.isArray(fallback))
-    return [...primary, ...fallback]
+  if (Array.isArray(primary) && Array.isArray(fallback)) {
+    return [
+      ...primary,
+      ...fallback,
+    ]
+  }
   if (!isRecord(primary) || !isRecord(fallback))
     return primary
 
@@ -216,7 +225,9 @@ async function removeTemporaryFile(path: string): Promise<unknown | undefined> {
   return unlink(path)
     .then(() => undefined)
     // Another writer cannot use this unique path. ENOENT only means the rename completed.
-    .catch((error: unknown) => isNodeError(error, 'ENOENT') ? undefined : error)
+    .catch((error: unknown) => isNodeError(error, 'ENOENT')
+      ? undefined
+      : error)
 }
 
 async function writeCacheEntry(path: string, artifact: CloudflareBindingTypeArtifact): Promise<void> {
@@ -268,7 +279,9 @@ function defaultCacheDir(): string {
 function resolveCacheDir(options: PreparedBindingTypeGenerationOptions): false | string {
   if (options.cacheDir === false)
     return false
-  return options.cacheDir ? resolve(options.rootDir, options.cacheDir) : defaultCacheDir()
+  return options.cacheDir
+    ? resolve(options.rootDir, options.cacheDir)
+    : defaultCacheDir()
 }
 
 function cacheKey(config: WranglerConfigInput, wranglerVersion: string): string {
@@ -283,7 +296,9 @@ function readAuthoredConfig(rootDir: string): WranglerConfigInput {
   const authored = readAuthoredWranglerConfig(rootDir)
   if (authored._tag === 'invalid')
     throw new SyntaxError(`Invalid Wrangler config "${authored.path}": ${authored.reason}`)
-  return authored._tag === 'authored' ? authored.config : {}
+  return authored._tag === 'authored'
+    ? authored.config
+    : {}
 }
 
 async function generateCloudflareBindingTypes(
@@ -341,7 +356,11 @@ export async function prepareCloudflareBindingTypes(
 ): Promise<CloudflareBindingTypeArtifact> {
   const authored = readAuthoredConfig(options.rootDir)
   const config = mergeDefaults(options.wrangler, authored) as WranglerConfigInput
-  return generateCloudflareBindingTypes({ ...options, cacheDir: resolveCacheDir(options), config })
+  return generateCloudflareBindingTypes({
+    ...options,
+    cacheDir: resolveCacheDir(options),
+    config,
+  })
 }
 
 export async function assertCloudflareBindingTypesCurrent(

@@ -22,7 +22,9 @@ export function createWideEventValidationPlugin(
       const result = transformWideEventSource(source, displayFile, fields)
       if (result._tag === 'Err')
         throw new Error(`[nuxt-wide-events]\n${formatWideEventSourceIssues(result.issues)}`)
-      return result.source === source ? null : { code: result.source, map: null }
+      return result.source === source
+        ? null
+        : { code: result.source, map: null }
     },
   }
 }
@@ -31,5 +33,7 @@ function sourceFile(id: string): string | undefined {
   if (id.startsWith('\0'))
     return undefined
   const file = normalize(id.split(/[?#]/, 1)[0]!)
-  return SOURCE_PATTERN.test(file) ? file : undefined
+  return SOURCE_PATTERN.test(file)
+    ? file
+    : undefined
 }

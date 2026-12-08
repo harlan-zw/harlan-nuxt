@@ -51,7 +51,9 @@ describe('wide events plugin source', () => {
     // A field the plugin writes but the module never declares fails the
     // consumer's build the same way; keep the two lists in step.
     const source = readFileSync(PLUGIN, 'utf8')
-    const written = [...source.matchAll(/'((?:cf|d1)\.[A-Za-z]+)':/g)].map(m => m[1]!)
+    const written = [
+      ...source.matchAll(/'((?:cf|d1)\.[A-Za-z]+)':/g),
+    ].map(m => m[1]!)
 
     expect(written.length).toBeGreaterThan(0)
     for (const field of written)

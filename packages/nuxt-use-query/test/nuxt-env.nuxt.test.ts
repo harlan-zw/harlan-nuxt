@@ -145,7 +145,9 @@ describe('nuxt-use-query · nuxt-env (in-process Nuxt)', () => {
       const refresh = invalidateNuxtQueries('refresh-failure')
       await expect(refresh).rejects.toBeInstanceOf(NuxtQueryRefreshError)
       await expect(refresh).rejects.toMatchObject({
-        failures: [expect.objectContaining({ key: 'refresh-failure' })],
+        failures: [
+          expect.objectContaining({ key: 'refresh-failure' }),
+        ],
       })
       expect(query.status.value).toBe('error')
       expect(query.error.value).toBeTruthy()
@@ -168,10 +170,14 @@ describe('nuxt-use-query · nuxt-env (in-process Nuxt)', () => {
         idempotent: true,
         path: '/api/invalid-post-env',
         body: {
-          schema: z.object({ term: z.string() }),
+          schema: z.object({
+            term: z.string(),
+          }),
           value: { term: 123 } as any,
         },
-        response: z.object({ ok: z.boolean() }),
+        response: z.object({
+          ok: z.boolean(),
+        }),
       })))!
       const query = await pending
 
@@ -179,7 +185,9 @@ describe('nuxt-use-query · nuxt-env (in-process Nuxt)', () => {
       expect(query.status.value).toBe('error')
       expect(query.error.value).toMatchObject({
         type: 'request-validation',
-        issues: [expect.objectContaining({ path: 'term' })],
+        issues: [
+          expect.objectContaining({ path: 'term' }),
+        ],
       })
     }
     finally {
@@ -195,7 +203,9 @@ describe('nuxt-use-query · nuxt-env (in-process Nuxt)', () => {
       const pending = scope.run(() => useNuxtRpcQuery(defineNuxtRpcQuery({
         key: 'invalid-response-env',
         path: '/api/invalid-response-env',
-        response: z.object({ count: z.number() }),
+        response: z.object({
+          count: z.number(),
+        }),
         responseValidation: 'strict',
       })))!
       const query = await pending
@@ -203,7 +213,9 @@ describe('nuxt-use-query · nuxt-env (in-process Nuxt)', () => {
       expect(query.status.value).toBe('error')
       expect(query.error.value).toMatchObject({
         type: 'response-validation',
-        issues: [expect.objectContaining({ path: 'count' })],
+        issues: [
+          expect.objectContaining({ path: 'count' }),
+        ],
       })
     }
     finally {
@@ -217,7 +229,9 @@ describe('nuxt-use-query · nuxt-env (in-process Nuxt)', () => {
       const pending = scope.run(() => useNuxtRpcQuery(defineNuxtRpcQuery({
         key: 'invalid-response-env-auto',
         path: '/api/invalid-response-env',
-        response: z.object({ count: z.number() }),
+        response: z.object({
+          count: z.number(),
+        }),
       })))!
       const query = await pending
 
@@ -383,19 +397,32 @@ describe('nuxt-use-query · nuxt-env (in-process Nuxt)', () => {
   })
 
   it('setQueryData writes to nuxtApp.payload.data, getQueryData reads it back', () => {
-    const previous = setQueryData<{ items: number[] }>('opt-1', { items: [1, 2, 3] })
+    const previous = setQueryData<{ items: number[] }>('opt-1', {
+      items: [1, 2, 3],
+    })
     expect(previous).toBeUndefined()
-    expect(getQueryData<{ items: number[] }>('opt-1')).toEqual({ items: [1, 2, 3] })
+    expect(getQueryData<{ items: number[] }>('opt-1')).toEqual({
+      items: [1, 2, 3],
+    })
 
     // Updater form sees the previous value and can append.
     const justOverwrote = setQueryData<{ items: number[] }>('opt-1', prev => ({
-      items: [...(prev?.items ?? []), 4],
+      items: [
+        ...(prev?.items ?? []),
+        4,
+      ],
     }))
-    expect(justOverwrote).toEqual({ items: [1, 2, 3] })
-    expect(getQueryData<{ items: number[] }>('opt-1')).toEqual({ items: [1, 2, 3, 4] })
+    expect(justOverwrote).toEqual({
+      items: [1, 2, 3],
+    })
+    expect(getQueryData<{ items: number[] }>('opt-1')).toEqual({
+      items: [1, 2, 3, 4],
+    })
 
     const nuxt = useNuxtApp() as unknown as { payload: { data: Record<string, unknown> } }
-    expect(nuxt.payload.data['opt-1']).toEqual({ items: [1, 2, 3, 4] })
+    expect(nuxt.payload.data['opt-1']).toEqual({
+      items: [1, 2, 3, 4],
+    })
   })
 
   it('setQueryData updates the live useNuxtQuery data ref, not just payload.data', async () => {
@@ -450,7 +477,9 @@ describe('nuxt-use-query · nuxt-env (in-process Nuxt)', () => {
     await useNuxtQuery<{ call: number }>('/api/echo-env', { key: 'pro:echo:s1' })
     const before = echoCalls.mock.calls.length
 
-    await invalidateNuxtRpc({ key: ['pro', 'echo', 's1'] })
+    await invalidateNuxtRpc({
+      key: ['pro', 'echo', 's1'],
+    })
 
     expect(echoCalls.mock.calls.length).toBe(before + 1)
   })
@@ -688,7 +717,9 @@ describe('nuxt 4.6 query extensions', () => {
   it('keeps Query state after awaiting a handler Query', async () => {
     const query = await useNuxtAsyncQuery(async () => ({ value: 1 }), {
       key: 'awaited-handler-state',
-      middleware: [async next => ({ value: (await next()).value + 1 })],
+      middleware: [
+        async next => ({ value: (await next()).value + 1 }),
+      ],
     })
     expect(query.data.value).toEqual({ value: 2 })
     expect(query.displayData.value).toEqual({ value: 2 })

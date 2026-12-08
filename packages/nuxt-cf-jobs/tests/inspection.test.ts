@@ -26,13 +26,20 @@ function createSqliteD1(): D1DatabaseLike & { _db: DatabaseSync } {
           return api
         },
         async run() {
-          return { success: true, meta: { changes: Number(stmt.run(...(bound as never[])).changes) } }
+          return {
+            success: true,
+            meta: {
+              changes: Number(stmt.run(...(bound as never[])).changes),
+            },
+          }
         },
         async first<Result = T>() {
           return (stmt.get(...(bound as never[])) ?? null) as Result | null
         },
         async all<Result = T>() {
-          return { results: stmt.all(...(bound as never[])) as Result[] }
+          return {
+            results: stmt.all(...(bound as never[])) as Result[],
+          }
         },
       }
       return api
@@ -45,7 +52,12 @@ async function seedJob(
   name: string,
   batchId: string,
 ) {
-  const rec = await prepareDurableJob({ name, payload: {}, route: { queue: 'q', jobType: name }, batchId })
+  const rec = await prepareDurableJob({
+    name,
+    payload: {},
+    route: { queue: 'q', jobType: name },
+    batchId,
+  })
   await repo.insertJob(rec)
   return rec.id
 }
@@ -80,7 +92,15 @@ describe('durable job inspection helpers', () => {
     await seedJob(repo, 'other-batch-job', 'b2')
     d1._db.prepare('UPDATE jobs SET reserved_at = ? WHERE id = ?').run(900, running)
     d1._db.prepare('UPDATE jobs SET completed_at = ? WHERE id = ?').run(950, done)
-    await repo.recordFailure({ id: 'failed', queue: 'q', jobType: 'failed-job', batchId: 'b1', payload: '{}', exception: 'boom', attempts: 3 })
+    await repo.recordFailure({
+      id: 'failed',
+      queue: 'q',
+      jobType: 'failed-job',
+      batchId: 'b1',
+      payload: '{}',
+      exception: 'boom',
+      attempts: 3,
+    })
 
     const members = await listD1BatchMembers(d1, 'b1')
 

@@ -15,7 +15,10 @@ async function buildRelease(root: string, release: string, source: 'env' | 'conf
   // Use the same paths in separate build processes, as on clean deploy runners.
   await rm(join(root, '.nuxt'), { recursive: true, force: true })
   await rm(join(root, '.output'), { recursive: true, force: true })
-  await build(process.execPath, ['--input-type=module', '--eval', `
+  await build(process.execPath, [
+    '--input-type=module',
+    '--eval',
+    `
     import { buildNuxt, loadNuxt } from '@nuxt/kit'
     const [cwd, module, configuredRelease] = process.argv.slice(1)
     const nuxt = await loadNuxt({
@@ -46,13 +49,21 @@ async function buildRelease(root: string, release: string, source: 'env' | 'conf
     finally {
       await nuxt.close()
     }
-  `, root, join(packageRoot, 'src/module.ts'), source === 'config' ? release : ''], {
+  `,
+    root,
+    join(packageRoot, 'src/module.ts'),
+    source === 'config'
+      ? release
+      : '',
+  ], {
     cwd: packageRoot,
     timeout: 40_000,
     env: {
       ...process.env,
       NODE_ENV: 'production',
-      SENTRY_RELEASE: source === 'env' ? release : '',
+      SENTRY_RELEASE: source === 'env'
+        ? release
+        : '',
       GITHUB_SHA: '',
       VERCEL_GIT_COMMIT_SHA: '',
       SENTRY_AUTH_TOKEN: '',
@@ -86,7 +97,10 @@ it('keeps JavaScript URLs stable when the module is registered by source path', 
     const first = await buildRelease(root, 'a'.repeat(40))
     const second = await buildRelease(root, 'b'.repeat(40))
 
-    expect([first.renderedRelease, second.renderedRelease]).toEqual(['a'.repeat(40), 'b'.repeat(40)])
+    expect([first.renderedRelease, second.renderedRelease]).toEqual([
+      'a'.repeat(40),
+      'b'.repeat(40),
+    ])
     expect(first.chunks.length).toBeGreaterThan(0)
     expect(second.chunks).toEqual(first.chunks)
   })
@@ -110,7 +124,13 @@ it('preserves release injection for a standalone Sentry client', async () => {
     },
   })
   try {
-    const nuxt = await loadNuxt({ cwd: root, dev: false, overrides: { modules: [sdk, NuxtSentry] } })
+    const nuxt = await loadNuxt({
+      cwd: root,
+      dev: false,
+      overrides: {
+        modules: [sdk, NuxtSentry],
+      },
+    })
     await nuxt.close()
     expect(configureSdk).toHaveBeenCalledWith(true)
   }
@@ -210,14 +230,30 @@ it.each([
     vi.stubEnv('SENTRY_RELEASE', deployRelease)
     vi.stubEnv('GITHUB_SHA', githubSha ?? '')
     vi.stubEnv('VERCEL_GIT_COMMIT_SHA', '')
-    const module: [string, typeof inline] = [join(packageRoot, 'src/module.ts'), inline]
-    const inlineSdkRelease = sdkFrozen ? Object.freeze({ name: sdkName }) : { name: sdkName }
-    const sdkEntry: NonNullable<NuxtConfig['modules']>[number] = sdkInline ? [sdk, { release: inlineSdkRelease }] : sdk
-    const modules: NuxtConfig['modules'] = sdkLast ? [module, sdkEntry] : [sdkEntry, module]
+    const module: [string, typeof inline] = [
+      join(packageRoot, 'src/module.ts'),
+      inline,
+    ]
+    const inlineSdkRelease = sdkFrozen
+      ? Object.freeze({ name: sdkName })
+      : { name: sdkName }
+    const sdkEntry: NonNullable<NuxtConfig['modules']>[number] = sdkInline
+      ? [
+          sdk,
+          { release: inlineSdkRelease },
+        ]
+      : sdk
+    const modules: NuxtConfig['modules'] = sdkLast
+      ? [module, sdkEntry]
+      : [sdkEntry, module]
     const overrides = {
       modules,
       nuxtSentry: { dsn: 'https://test@example.test/1', sourceMaps: false },
-      sentry: { release: { name: sdkInline ? sdkRootName : sdkName } },
+      sentry: {
+        release: {
+          name: sdkInline ? sdkRootName : sdkName,
+        },
+      },
     }
     const nuxt = await loadNuxt({ cwd: root, dev: false, overrides })
     await nuxt.close()
@@ -225,8 +261,11 @@ it.each([
     expect(configureSdk).toHaveBeenCalledWith(expect.objectContaining(expected))
     if (sdkFrozen)
       expect(inlineSdkRelease.name).toBe(sdkName)
-    if (!expected.inject)
-      expect(nuxt.options.runtimeConfig.public.nuxtSentry).toMatchObject({ target: { _tag: 'enabled', release: expected.name } })
+    if (!expected.inject) {
+      expect(nuxt.options.runtimeConfig.public.nuxtSentry).toMatchObject({
+        target: { _tag: 'enabled', release: expected.name },
+      })
+    }
   }
   finally {
     vi.unstubAllEnvs()

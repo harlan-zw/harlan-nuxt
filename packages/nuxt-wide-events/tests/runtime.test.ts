@@ -196,7 +196,10 @@ describe('wide Event runtime', () => {
   })
 
   it('does not copy a custom HTTP method into a production record', () => {
-    const request = { ...event(), method: 'SECRET_METHOD_TOKEN' }
+    const request = {
+      ...event(),
+      method: 'SECRET_METHOD_TOKEN',
+    }
     startWideEvent(request, 'req_1', 10)
 
     const record = emitWideEvent(request, 200, undefined, undefined, 12, 'now')
@@ -267,5 +270,91 @@ describe('wide Event runtime', () => {
     emitWideEvent(request, 200, undefined, undefined, 11, 'now')
 
     expect(() => setWideEventLevel(request, 'error')).toThrow(/already emitted/)
+  })
+
+  it('starts a fresh Wide Event when a subsequent dispatch spreads req.context', () => {
+    const rawContext: Record<string, unknown> = { custom: 'kept' }
+    const first = {
+      method: 'GET',
+      context: new Proxy(rawContext, {
+        get: (target, key) => Reflect.get(target, key, target),
+      }),
+    }
+    startWideEvent(first, 'req_upgrade', 10)
+    addWideEventFields(first, { 'user.id': 'u_1' } as never)
+    captureWideEventError(first, new Error('upgrade failed'))
+    expect(emitWideEvent(first, 426, 'app', '/__cf-jobs/ws', 11, 'now')).toMatchObject({
+      'kind': 'request',
+      'level': 'error',
+      'requestId': 'req_upgrade',
+      'status': 426,
+      'user.id': 'u_1',
+    })
+
+    // Nitro 3 `serverFetch` shallow-spreads `req.context = { ...req.context, ...context }`.
+    const nextRawContext: Record<string, unknown> = { ...rawContext }
+    const second = {
+      method: 'GET',
+      context: new Proxy(nextRawContext, {
+        get: (target, key) => Reflect.get(target, key, target),
+      }),
+    }
+    expect(nextRawContext.custom).toBe('kept')
+    expect(getActiveWideEventRequestId(second)).toBeUndefined()
+    expect(() => startWideEvent(second, 'req_open', 20)).not.toThrow()
+    expect(() => addWideEventFields(second, { 'user.id': 'u_2' } as never)).not.toThrow()
+
+    expect(emitWideEvent(second, 200, 'app', '/__cf-jobs/ws', 25, 'now')).toMatchObject({
+      'kind': 'request',
+      'level': 'info',
+      'requestId': 'req_open',
+      'status': 200,
+      'user.id': 'u_2',
+    })
+  })
+
+  it('isolates an in-flight Wide Event when a child dispatch spreads req.context before emission', () => {
+    const rawContext: Record<string, unknown> = {}
+    const parent = { method: 'GET', context: rawContext }
+    startWideEvent(parent, 'req_parent', 10)
+    addWideEventFields(parent, { 'user.id': 'u_parent' } as never)
+
+    const child = {
+      method: 'GET',
+      context: { ...rawContext },
+    }
+    startWideEvent(child, 'req_child', 15)
+    addWideEventFields(child, { 'user.id': 'u_child' } as never)
+    captureWideEventError(child, new Error('child failed'))
+
+    expect(emitWideEvent(child, 500, 'app', '/child', 16, 'now')).toMatchObject({
+      'kind': 'request',
+      'level': 'error',
+      'requestId': 'req_child',
+      'status': 500,
+      'user.id': 'u_child',
+    })
+    expect(emitWideEvent(parent, 200, 'app', '/parent', 20, 'now')).toMatchObject({
+      'kind': 'request',
+      'level': 'info',
+      'requestId': 'req_parent',
+      'status': 200,
+      'user.id': 'u_parent',
+    })
+  })
+
+  it('preserves a level raised before fields when a lower level arrives later', () => {
+    const request = { method: 'GET', context: {} }
+    startWideEvent(request, 'req_lvl', 10)
+    setWideEventLevel(request, 'warn')
+    addWideEventFields(request, { 'user.id': 'u_1' } as never)
+    setWideEventLevel(request, 'info')
+
+    expect(emitWideEvent(request, 200, 'app', '/test', 11, 'now')).toMatchObject({
+      'kind': 'request',
+      'level': 'warn',
+      'requestId': 'req_lvl',
+      'user.id': 'u_1',
+    })
   })
 })

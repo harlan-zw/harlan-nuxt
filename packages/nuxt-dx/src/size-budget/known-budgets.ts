@@ -46,5 +46,7 @@ export function knownBudgetBytes(scope: BudgetScope, subject: { path: string, ow
   const path = normalize(subject.path)
   const known = KNOWN_BUDGETS.find(candidate => candidate.scope === scope
     && (candidate.module === subject.owner || path.includes(`/${candidate.module}/`)))
-  return known === undefined ? undefined : kilobytesToBytes(known.kilobytes)
+  return known === undefined
+    ? undefined
+    : kilobytesToBytes(known.kilobytes)
 }

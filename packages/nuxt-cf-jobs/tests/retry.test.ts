@@ -12,9 +12,19 @@ describe('parseFailedJobEnvelope', () => {
   })
 
   it('drops internal `_continuations` so a manual retry cannot double-fire onFinish', () => {
-    const json = JSON.stringify({ _task: 'a', x: 1, _continuations: [{ _task: 'b' }] })
+    const json = JSON.stringify({
+      _task: 'a',
+      x: 1,
+      _continuations: [
+        { _task: 'b' },
+      ],
+    })
     const result = parseFailedJobEnvelope(json)
-    expect(result).toEqual({ _tag: 'ok', name: 'a', payload: { x: 1 } })
+    expect(result).toEqual({
+      _tag: 'ok',
+      name: 'a',
+      payload: { x: 1 },
+    })
   })
 
   it('flags a payload with no `_task` as not retryable', () => {
@@ -34,7 +44,9 @@ describe('redispatchFailedJob', () => {
     const enqueue = vi.fn(async () => 'job_new')
     const forget = vi.fn(async () => {})
     const result = await redispatchFailedJob({
-      loadFailure: async () => ({ payload: JSON.stringify({ _task: 'pro:scan', siteId: 's_1' }) }),
+      loadFailure: async () => ({
+        payload: JSON.stringify({ _task: 'pro:scan', siteId: 's_1' }),
+      }),
       enqueue,
       forget,
     })
@@ -46,7 +58,11 @@ describe('redispatchFailedJob', () => {
   it('returns not-found without enqueueing when the row is absent', async () => {
     const enqueue = vi.fn()
     const forget = vi.fn()
-    const result = await redispatchFailedJob({ loadFailure: async () => null, enqueue, forget })
+    const result = await redispatchFailedJob({
+      loadFailure: async () => null,
+      enqueue,
+      forget,
+    })
     expect(result).toEqual({ _tag: 'not-found' })
     expect(enqueue).not.toHaveBeenCalled()
     expect(forget).not.toHaveBeenCalled()
@@ -56,7 +72,9 @@ describe('redispatchFailedJob', () => {
     const enqueue = vi.fn()
     const forget = vi.fn()
     const result = await redispatchFailedJob({
-      loadFailure: async () => ({ payload: JSON.stringify({ x: 1 }) }),
+      loadFailure: async () => ({
+        payload: JSON.stringify({ x: 1 }),
+      }),
       enqueue,
       forget,
     })
@@ -68,7 +86,9 @@ describe('redispatchFailedJob', () => {
   it('does NOT forget the failed row when re-enqueue throws', async () => {
     const forget = vi.fn()
     await expect(redispatchFailedJob({
-      loadFailure: async () => ({ payload: JSON.stringify({ _task: 'a' }) }),
+      loadFailure: async () => ({
+        payload: JSON.stringify({ _task: 'a' }),
+      }),
       enqueue: async () => { throw new Error('dispatch dropped') },
       forget,
     })).rejects.toThrow('dispatch dropped')

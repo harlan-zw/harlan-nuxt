@@ -32,7 +32,10 @@ describe('remote Markdown sources', () => {
     }
 
     const result = await prepareRemoteSource({
-      repository: { url: 'https://github.com/nuxt-modules/og-image', auth: { token: 'expired' } },
+      repository: {
+        url: 'https://github.com/nuxt-modules/og-image',
+        auth: { token: 'expired' },
+      },
       include: 'docs/content/**/*.md',
     }, join(root, 'cache'), { command })
 
@@ -49,7 +52,15 @@ describe('remote Markdown sources', () => {
     await writeFixture(repository, 'docs/page.md', '# Remote')
     await exec('git', ['init', '--initial-branch=main'], { cwd: repository })
     await exec('git', ['add', '.'], { cwd: repository })
-    await exec('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.com', 'commit', '-m', 'fixture'], { cwd: repository })
+    await exec('git', [
+      '-c',
+      'user.name=Test',
+      '-c',
+      'user.email=test@example.com',
+      'commit',
+      '-m',
+      'fixture',
+    ], { cwd: repository })
     const source = { repository, include: 'docs/**/*.md' }
 
     const first = await prepareRemoteSource(source, join(root, 'cache'))
@@ -59,7 +70,12 @@ describe('remote Markdown sources', () => {
 
     expect(refresh).toMatchObject({
       _tag: 'Err',
-      error: { _tag: 'SourceError', source: repository, line: 1, column: 1 },
+      error: {
+        _tag: 'SourceError',
+        source: repository,
+        line: 1,
+        column: 1,
+      },
     })
   })
 
@@ -70,7 +86,10 @@ describe('remote Markdown sources', () => {
       clones.push(args.at(-1)!)
       await mkdir(args.at(-1)!, { recursive: true })
     }
-    const source = { repository: { url: 'https://example.com/docs.git', tag: 'v1.2.3' }, include: '**/*.md' }
+    const source = {
+      repository: { url: 'https://example.com/docs.git', tag: 'v1.2.3' },
+      include: '**/*.md',
+    }
 
     const first = await prepareRemoteSource(source, join(root, 'cache'), { command })
     const second = await prepareRemoteSource(source, join(root, 'cache'), { command })
@@ -86,7 +105,10 @@ describe('remote Markdown sources', () => {
       clones.push(args.at(-1)!)
       await mkdir(args.at(-1)!, { recursive: true })
     }
-    const source = { repository: { url: 'https://example.com/docs.git', branch: 'main' }, include: '**/*.md' }
+    const source = {
+      repository: { url: 'https://example.com/docs.git', branch: 'main' },
+      include: '**/*.md',
+    }
 
     await prepareRemoteSource(source, join(root, 'cache'), { command })
     await prepareRemoteSource(source, join(root, 'cache'), { command })
@@ -101,8 +123,14 @@ describe('remote Markdown sources', () => {
       clones.push(args.at(-1)!)
       await mkdir(args.at(-1)!, { recursive: true })
     }
-    const source = { repository: { url: 'https://example.com/docs.git', branch: 'main' }, include: '**/*.md' }
-    const options = { command, policy: { _tag: 'ReuseExisting' } as const }
+    const source = {
+      repository: { url: 'https://example.com/docs.git', branch: 'main' },
+      include: '**/*.md',
+    }
+    const options = {
+      command,
+      policy: { _tag: 'ReuseExisting' } as const,
+    }
 
     const first = await prepareRemoteSource(source, join(root, 'cache'), { command })
     const second = await prepareRemoteSource(source, join(root, 'cache'), options)
@@ -118,8 +146,14 @@ describe('remote Markdown sources', () => {
     }
     const url = 'https://example.com/docs.git'
 
-    const stable = await prepareRemoteSource({ repository: { url, tag: 'v1' }, include: '**/*.md' }, join(root, 'cache'), { command })
-    const next = await prepareRemoteSource({ repository: { url, tag: 'v2' }, include: '**/*.md' }, join(root, 'cache'), { command })
+    const stable = await prepareRemoteSource({
+      repository: { url, tag: 'v1' },
+      include: '**/*.md',
+    }, join(root, 'cache'), { command })
+    const next = await prepareRemoteSource({
+      repository: { url, tag: 'v2' },
+      include: '**/*.md',
+    }, join(root, 'cache'), { command })
 
     expect(stable._tag).toBe('Ok')
     expect(next).not.toEqual(stable)

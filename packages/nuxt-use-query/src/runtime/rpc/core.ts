@@ -143,8 +143,11 @@ export function serializeNuxtRpcKey(key: NuxtRpcKey): string {
 }
 
 function serializeNuxtRpcKeyPart(part: unknown): string {
-  if (typeof part === 'string')
-    return part.startsWith('$') ? `$string:${part}` : part
+  if (typeof part === 'string') {
+    return part.startsWith('$')
+      ? `$string:${part}`
+      : part
+  }
   if (typeof part === 'number')
     return `$number:${String(part)}`
   if (typeof part === 'bigint')
@@ -555,12 +558,32 @@ export function createNuxtRpcClient(options: NuxtRpcClientOptions) {
     )
     const durationMs = Date.now() - startedAt
     if (outcome._tag === 'ok') {
-      if (recovered.error)
-        await notifyRpcRecoveredError({ durationMs, error: recovered.error, onError, operation: context, silent })
-      await notifyRpcSuccess({ data: outcome.data, durationMs, onSettled, onSuccess, operation: context })
+      if (recovered.error) {
+        await notifyRpcRecoveredError({
+          durationMs,
+          error: recovered.error,
+          onError,
+          operation: context,
+          silent,
+        })
+      }
+      await notifyRpcSuccess({
+        data: outcome.data,
+        durationMs,
+        onSettled,
+        onSuccess,
+        operation: context,
+      })
     }
     else {
-      await notifyRpcError({ durationMs, error: outcome.error, onError, onSettled, operation: context, silent })
+      await notifyRpcError({
+        durationMs,
+        error: outcome.error,
+        onError,
+        onSettled,
+        operation: context,
+        silent,
+      })
     }
     return outcome
   }
@@ -569,7 +592,9 @@ export function createNuxtRpcClient(options: NuxtRpcClientOptions) {
     operation: NuxtRpcQueryOperation<TResponseSchema, TQuery>,
     callOptions: NuxtRpcCallOptions = {},
   ): Promise<NuxtRpcResult<NuxtRpcSchemaOutput<TResponseSchema>>> {
-    const method = operation.method === 'POST' ? 'POST' : 'GET'
+    const method = operation.method === 'POST'
+      ? 'POST'
+      : 'GET'
     const context: NuxtRpcOperationContext = {
       kind: 'query',
       key: operation.key,
@@ -579,9 +604,15 @@ export function createNuxtRpcClient(options: NuxtRpcClientOptions) {
     return run(context, callOptions.silent, async (recovered) => {
       const request = resolveNuxtRpcQueryRequest(operation)
       const response = await fetch<NuxtRpcSchemaOutput<TResponseSchema>>(request.path, {
-        ...(request.method === 'GET' ? {} : { method: request.method }),
-        ...(request.query === undefined ? {} : { query: request.query }),
-        ...(request.body === undefined ? {} : { body: request.body }),
+        ...(request.method === 'GET'
+          ? {}
+          : { method: request.method }),
+        ...(request.query === undefined
+          ? {}
+          : { query: request.query }),
+        ...(request.body === undefined
+          ? {}
+          : { body: request.body }),
       } as any)
       return parseNuxtRpcResponse(operation.response, response, {
         mode: resolveNuxtRpcResponseValidation(operation.responseValidation, clientResponseValidation, clientIsDev),
@@ -605,10 +636,14 @@ export function createNuxtRpcClient(options: NuxtRpcClientOptions) {
     const body = operation.body ? args[0] : undefined
     const callOptions = (operation.body ? args[1] : args[0]) as NuxtRpcCallOptions | undefined
     return run(context, callOptions?.silent, async (recovered) => {
-      const parsedBody = operation.body ? await parseNuxtRpcBody(operation.body, body) : undefined
+      const parsedBody = operation.body
+        ? await parseNuxtRpcBody(operation.body, body)
+        : undefined
       const response = await fetch<NuxtRpcSchemaOutput<TResponseSchema>>(operation.path, {
         method: operation.method,
-        ...(operation.body == null ? {} : { body: parsedBody }),
+        ...(operation.body == null
+          ? {}
+          : { body: parsedBody }),
       } as any)
       return parseNuxtRpcResponse(operation.response, response, {
         mode: resolveNuxtRpcResponseValidation(operation.responseValidation, clientResponseValidation, clientIsDev),
@@ -640,7 +675,12 @@ export function createNuxtRpcClient(options: NuxtRpcClientOptions) {
     return result.data
   }
 
-  return { execute, executeSafe, query, querySafe }
+  return {
+    execute,
+    executeSafe,
+    query,
+    querySafe,
+  }
 }
 
 function formatNuxtRpcValidationIssues(error: Pick<ZodError, 'issues'>): NuxtRpcValidationIssue[] {
@@ -661,12 +701,21 @@ function isZodError(error: unknown): error is ZodError {
 function createCustomZodError(message: string): ZodError {
   const error = new Error(message) as Error & { issues: ZodIssue[] }
   error.name = 'ZodError'
-  error.issues = [{ code: 'custom', message, path: [], input: undefined }]
+  error.issues = [
+    {
+      code: 'custom',
+      message,
+      path: [],
+      input: undefined,
+    },
+  ]
   return error as unknown as ZodError
 }
 
 export function toHumanNuxtRpcError(error: unknown): string {
-  const normalized = isNuxtRpcError(error) ? error : normalizeNuxtRpcError(error, 'response-validation')
+  const normalized = isNuxtRpcError(error)
+    ? error
+    : normalizeNuxtRpcError(error, 'response-validation')
   if (normalized.type === 'request-validation')
     return firstIssueMessage(normalized.issues) ?? 'Some fields need attention.'
   if (normalized.type === 'response-validation')
@@ -817,8 +866,17 @@ function detectTransientErrorType(error: unknown): 'timeout' | 'connection' | 'a
   if (names.includes('AbortError'))
     return 'aborted'
   const code = String(e?.cause?.code ?? e?.code ?? '').toUpperCase()
-  if (['ECONNREFUSED', 'ENOTFOUND', 'ECONNRESET', 'EAI_AGAIN', 'ETIMEDOUT', 'EHOSTUNREACH', 'ENETUNREACH'].includes(code))
+  if ([
+    'ECONNREFUSED',
+    'ENOTFOUND',
+    'ECONNRESET',
+    'EAI_AGAIN',
+    'ETIMEDOUT',
+    'EHOSTUNREACH',
+    'ENETUNREACH',
+  ].includes(code)) {
     return 'connection'
+  }
   const message = (e?.message ?? '').toLowerCase()
   if (message.includes('failed to fetch') || message.includes('fetch failed') || message.includes('network request failed'))
     return 'connection'
@@ -857,7 +915,11 @@ function resolveAutoResponseValidation(
   mode: NuxtRpcResponseValidation,
   isDev: () => boolean = defaultIsDev,
 ): 'strict' | 'lenient' {
-  return mode === 'auto' ? (isDev() ? 'strict' : 'lenient') : mode
+  return mode === 'auto'
+    ? (isDev()
+        ? 'strict'
+        : 'lenient')
+    : mode
 }
 
 /**
@@ -951,13 +1013,21 @@ function safeParseZodLike(
   if (typeof slot.safeParse === 'function')
     return slot.safeParse(input)
   try {
-    return { success: true, data: slot.parse(input) }
+    return {
+      success: true,
+      data: slot.parse(input),
+    }
   }
   catch (error) {
     if (isZodError(error))
       return { success: false, error }
-    const message = error instanceof Error ? error.message : String(error)
-    return { success: false, error: createCustomZodError(message) }
+    const message = error instanceof Error
+      ? error.message
+      : String(error)
+    return {
+      success: false,
+      error: createCustomZodError(message),
+    }
   }
 }
 
@@ -990,7 +1060,16 @@ function isNuxtRpcDeferredSchema(schema: NuxtRpcSchema): schema is NuxtRpcDeferr
   return '_tag' in schema && schema._tag === 'deferred-schema'
 }
 
-const NUXT_RPC_ERROR_TYPES = ['fetch', 'request-validation', 'response-validation', 'schema-load', 'timeout', 'connection', 'aborted', 'unknown']
+const NUXT_RPC_ERROR_TYPES = [
+  'fetch',
+  'request-validation',
+  'response-validation',
+  'schema-load',
+  'timeout',
+  'connection',
+  'aborted',
+  'unknown',
+]
 
 function isNuxtRpcErrorData(error: unknown): error is NuxtRpcErrorData {
   return typeof error === 'object'
@@ -1016,7 +1095,9 @@ function firstIssueMessage(issues: NuxtRpcValidationIssue[]): string | undefined
   const issue = issues[0]
   if (!issue)
     return undefined
-  return issue.path ? `${issue.path}: ${issue.message}` : issue.message
+  return issue.path
+    ? `${issue.path}: ${issue.message}`
+    : issue.message
 }
 
 async function notifyRpcSuccess(options: {
@@ -1051,7 +1132,11 @@ async function notifyRpcError(options: {
     durationMs: options.durationMs,
   }
   await runIsolatedHooks([
-    ...(options.silent ? [] : [() => options.onError?.(event)]),
+    ...(options.silent
+      ? []
+      : [
+          () => options.onError?.(event),
+        ]),
     () => options.onSettled?.(event),
   ], '[nuxt-use-query] an RPC lifecycle hook threw; the call outcome is unaffected:')
 }

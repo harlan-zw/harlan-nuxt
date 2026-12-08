@@ -51,8 +51,12 @@ export function globRegex(glob: string) {
 
 function sourceBase(include: string) {
   const wildcard = include.search(/[*?{]/)
-  const directory = wildcard === -1 ? posix.dirname(include) : include.slice(0, wildcard).replace(/[^/]*$/, '')
-  return directory === '.' ? '' : directory.replace(/^\/+|\/+$/g, '')
+  const directory = wildcard === -1
+    ? posix.dirname(include)
+    : include.slice(0, wildcard).replace(/[^/]*$/, '')
+  return directory === '.'
+    ? ''
+    : directory.replace(/^\/+|\/+$/g, '')
 }
 
 export function resolveCollectionSource(definition: CollectionDefinition, rootDir: string, remoteCwd?: string): ResolvedSource {
@@ -66,12 +70,16 @@ export function resolveCollectionSource(definition: CollectionDefinition, rootDi
     }
   }
   const localCwd = source.cwd
-    ? isAbsolute(source.cwd) ? source.cwd : resolve(rootDir, source.cwd)
+    ? isAbsolute(source.cwd)
+      ? source.cwd
+      : resolve(rootDir, source.cwd)
     : resolve(rootDir, 'content')
   return {
     cwd: remoteCwd ?? localCwd,
     include: source.include,
-    exclude: typeof source.exclude === 'string' ? [source.exclude] : source.exclude ?? [],
+    exclude: typeof source.exclude === 'string'
+      ? [source.exclude]
+      : source.exclude ?? [],
     prefix: source.prefix ?? '',
     repository: source.repository,
   }
@@ -83,7 +91,9 @@ export async function scanSource(source: ResolvedSource) {
   const base = sourceBase(source.include)
   const files: Array<{ key: string, path: string }> = []
   const visit = async (directory: string) => {
-    const entries = await readdir(directory, { withFileTypes: true }).catch(error => error.code === 'ENOENT' ? [] : Promise.reject(error))
+    const entries = await readdir(directory, { withFileTypes: true }).catch(error => error.code === 'ENOENT'
+      ? []
+      : Promise.reject(error))
     for (const entry of entries) {
       const path = join(directory, entry.name)
       if (entry.isDirectory()) {
@@ -94,7 +104,9 @@ export async function scanSource(source: ResolvedSource) {
         continue
       const key = relative(source.cwd, path).replaceAll('\\', '/')
       if (include.test(key) && !excludes.some(pattern => pattern.test(key))) {
-        const sourceKey = base && key.startsWith(`${base}/`) ? key.slice(base.length + 1) : key
+        const sourceKey = base && key.startsWith(`${base}/`)
+          ? key.slice(base.length + 1)
+          : key
         files.push({ key: sourceKey, path })
       }
     }

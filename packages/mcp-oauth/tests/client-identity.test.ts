@@ -10,7 +10,9 @@ import {
   readMcpUrl,
 } from '../src/index'
 
-const policy = { reservedNames: ['Acme Cloud', 'gscdump'] }
+const policy = {
+  reservedNames: ['Acme Cloud', 'gscdump'],
+}
 
 describe('assessMcpClientName', () => {
   it('accepts a client registering under its own product name', () => {
@@ -43,19 +45,25 @@ describe('assessMcpClientName', () => {
   it('leaves a non-string name to the provider', () => {
     // Made observable: a reserved word that a coerced value would contain must
     // still pass, which pins the early return rather than the coercion.
-    expect(assessMcpClientName(undefined, { reservedNames: ['undefined'] })).toEqual({ _tag: 'Ok' })
+    expect(assessMcpClientName(undefined, {
+      reservedNames: ['undefined'],
+    })).toEqual({ _tag: 'Ok' })
     expect(assessMcpClientName(42, policy)).toEqual({ _tag: 'Ok' })
   })
 
   it('does not refuse everything when a reserved entry is blank', () => {
     // A blank entry reducing to an empty skeleton would match every name, so
     // every registration on the server fails: an outage, not a guard.
-    expect(assessMcpClientName('ChatGPT', { reservedNames: ['', '   ', '---'] }))
+    expect(assessMcpClientName('ChatGPT', {
+      reservedNames: ['', '   ', '---'],
+    }))
       .toEqual({ _tag: 'Ok' })
   })
 
   it('still enforces a real entry alongside a blank one', () => {
-    expect(assessMcpClientName('Acme Cloud', { reservedNames: ['', 'Acme Cloud'] }))
+    expect(assessMcpClientName('Acme Cloud', {
+      reservedNames: ['', 'Acme Cloud'],
+    }))
       .toMatchObject({ _tag: 'Err' })
   })
 
@@ -121,7 +129,10 @@ describe('assessMcpRedirectUri', () => {
 })
 
 describe('assessMcpClientIdentity', () => {
-  const full = { ...policy, ownedHosts: ['acmecloud.com'] }
+  const full = {
+    ...policy,
+    ownedHosts: ['acmecloud.com'],
+  }
 
   it('marks an ordinary registered client unverified', () => {
     expect(assessMcpClientIdentity(
@@ -180,7 +191,12 @@ describe('assessMcpClientIdentity', () => {
     // route can never verify it and the operator's own DCR-registered
     // connector would be permanently refused its own brand.
     expect(assessMcpClientIdentity(
-      { clientId: 'C6o_YeNTyRaZmHjA', clientName: 'Acme Cloud', redirectUri: 'https://acmecloud.com/cb', trusted: true },
+      {
+        clientId: 'C6o_YeNTyRaZmHjA',
+        clientName: 'Acme Cloud',
+        redirectUri: 'https://acmecloud.com/cb',
+        trusted: true,
+      },
       full,
     )).toEqual({ _tag: 'Ok', verification: 'verified' })
   })
@@ -188,7 +204,10 @@ describe('assessMcpClientIdentity', () => {
   it('does not let a hostless client id claim a blank owned host', () => {
     expect(assessMcpClientIdentity(
       { clientId: 'urn:foo:bar', clientName: 'Acme Cloud', redirectUri: 'https://x.example/cb' },
-      { ...policy, ownedHosts: [''] },
+      {
+        ...policy,
+        ownedHosts: [''],
+      },
     )).toMatchObject({ _tag: 'Err', reason: 'reserved_client_name' })
   })
 

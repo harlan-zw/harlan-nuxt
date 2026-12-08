@@ -80,7 +80,12 @@ export function createSentryDataCollection(setting: DataCollection) {
       userInfo: true,
       cookies: true,
       httpHeaders: { request: true, response: true },
-      httpBodies: ['incomingRequest', 'outgoingRequest', 'incomingResponse', 'outgoingResponse'] as HttpBodyCollectionTarget[],
+      httpBodies: [
+        'incomingRequest',
+        'outgoingRequest',
+        'incomingResponse',
+        'outgoingResponse',
+      ] as HttpBodyCollectionTarget[],
       urlQueryParams: true,
       graphQL: { document: true, variables: true },
       genAI: { inputs: true, outputs: true },
@@ -127,7 +132,9 @@ export function createSentryInitOptions(input: SentryInitOptionsInput) {
   return {
     dataCollection: createSentryDataCollection(input.dataCollection),
     attachStacktrace: false,
-    ...(input.logs && sentryMajor(input.sdkVersion) < 11 ? { enableLogs: true } : {}),
+    ...(input.logs && sentryMajor(input.sdkVersion) < 11
+      ? { enableLogs: true }
+      : {}),
   }
 }
 
@@ -154,7 +161,9 @@ export function resolveEnvironment(policy: EnvironmentPolicy, hostname?: string)
 
 export function resolveTracesSampleRate(policy: SampleRatePolicy, environment: string): number {
   const rate = policy.byEnvironment[environment]
-  return typeof rate === 'number' ? rate : policy.fallback
+  return typeof rate === 'number'
+    ? rate
+    : policy.fallback
 }
 
 /**
@@ -184,7 +193,9 @@ export function isLocalReportingHost(hostname: string): boolean {
 export function resolveClientTarget(target: ReportTarget, hostname: string): ReportTarget {
   if (target._tag === 'disabled')
     return target
-  return isLocalReportingHost(hostname) ? { _tag: 'disabled', reason: 'local-host' } : target
+  return isLocalReportingHost(hostname)
+    ? { _tag: 'disabled', reason: 'local-host' }
+    : target
 }
 
 /** One line saying why this build sends nothing. Written for a developer, not a user. */

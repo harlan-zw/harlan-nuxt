@@ -33,7 +33,9 @@ describe('scheduleWideEventDrain', () => {
 
     scheduleWideEventDrain(
       nitroApp(() => Promise.reject(error)),
-      { waitUntil: promise => pending.push(promise) },
+      {
+        waitUntil: promise => pending.push(promise),
+      },
       record,
     )
     await Promise.all(pending)
@@ -50,7 +52,9 @@ describe('scheduleWideEventDrain', () => {
         await Promise.resolve()
         drained = true
       }),
-      { waitUntil: promise => pending.push(promise) },
+      {
+        waitUntil: promise => pending.push(promise),
+      },
       record,
     )
 

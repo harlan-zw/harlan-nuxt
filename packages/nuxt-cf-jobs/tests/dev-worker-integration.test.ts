@@ -31,13 +31,20 @@ function createSqliteD1(): D1DatabaseLike & { _db: DatabaseSync } {
           return api
         },
         async run() {
-          return { success: true, meta: { changes: Number(stmt.run(...(bound as never[])).changes) } }
+          return {
+            success: true,
+            meta: {
+              changes: Number(stmt.run(...(bound as never[])).changes),
+            },
+          }
         },
         async first<Result = T>() {
           return (stmt.get(...(bound as never[])) ?? null) as Result | null
         },
         async all<Result = T>() {
-          return { results: stmt.all(...(bound as never[])) as Result[] }
+          return {
+            results: stmt.all(...(bound as never[])) as Result[],
+          }
         },
       }
       return api
@@ -46,7 +53,11 @@ function createSqliteD1(): D1DatabaseLike & { _db: DatabaseSync } {
 }
 
 async function seedJob(repo: ReturnType<typeof createD1DurableJobRepository>, queue: string, jobType: string) {
-  const rec = await prepareDurableJob({ name: jobType, payload: { jobType }, route: { queue, jobType } })
+  const rec = await prepareDurableJob({
+    name: jobType,
+    payload: { jobType },
+    route: { queue, jobType },
+  })
   await repo.insertJob(rec)
   return rec.id
 }

@@ -8,7 +8,10 @@ import {
 } from '../src/wrangler'
 
 describe('enrichQueuesWithConsumerConfig', () => {
-  const queues = { billing: { binding: 'Q_BILLING', queueName: 'nuxtseo-billing' }, crawl: 'Q_CRAWL' }
+  const queues = {
+    billing: { binding: 'Q_BILLING', queueName: 'nuxtseo-billing' },
+    crawl: 'Q_CRAWL',
+  }
   const expectations = buildQueueExpectations(queues)
 
   it('fills maxConcurrency / maxBatchSize from the matching wrangler consumer', () => {
@@ -22,7 +25,9 @@ describe('enrichQueuesWithConsumerConfig', () => {
   })
 
   it('never overrides a value the module option already declares', () => {
-    const declared = { crawl: { binding: 'Q_CRAWL', maxConcurrency: 8 } }
+    const declared = {
+      crawl: { binding: 'Q_CRAWL', maxConcurrency: 8 },
+    }
     const out = enrichQueuesWithConsumerConfig(declared, buildQueueExpectations(declared), [
       { queue: 'crawl', maxConcurrency: 2, maxBatchSize: 10 },
     ])
@@ -31,20 +36,34 @@ describe('enrichQueuesWithConsumerConfig', () => {
 
   it('passes queues through unchanged when there is no consumer or no concurrency', () => {
     expect(enrichQueuesWithConsumerConfig(queues, expectations, []).crawl).toBe('Q_CRAWL')
-    expect(enrichQueuesWithConsumerConfig(queues, expectations, [{ queue: 'crawl' }]).crawl).toBe('Q_CRAWL')
+    expect(enrichQueuesWithConsumerConfig(queues, expectations, [
+      { queue: 'crawl' },
+    ]).crawl).toBe('Q_CRAWL')
   })
 })
 
 describe('buildQueueExpectations', () => {
   it('treats a string value as the binding name and the logical key as the cf queue name', () => {
     expect(buildQueueExpectations({ 'sync-critical': 'SYNC_CRITICAL' })).toEqual([
-      { logical: 'sync-critical', binding: 'SYNC_CRITICAL', cfQueueName: 'sync-critical', explicitQueueName: false },
+      {
+        logical: 'sync-critical',
+        binding: 'SYNC_CRITICAL',
+        cfQueueName: 'sync-critical',
+        explicitQueueName: false,
+      },
     ])
   })
 
   it('honours an explicit queueName and flags it explicit', () => {
-    expect(buildQueueExpectations({ webhook: { binding: 'WEBHOOK', queueName: 'wh-prod' } })).toEqual([
-      { logical: 'webhook', binding: 'WEBHOOK', cfQueueName: 'wh-prod', explicitQueueName: true },
+    expect(buildQueueExpectations({
+      webhook: { binding: 'WEBHOOK', queueName: 'wh-prod' },
+    })).toEqual([
+      {
+        logical: 'webhook',
+        binding: 'WEBHOOK',
+        cfQueueName: 'wh-prod',
+        explicitQueueName: true,
+      },
     ])
   })
 
@@ -60,23 +79,43 @@ describe('normalizeNitroQueues', () => {
       cloudflare: {
         wrangler: {
           queues: {
-            producers: [{ binding: 'Q', queue: 'q-prod' }],
-            consumers: [{ queue: 'q-prod', max_retries: 5, max_batch_size: 10 }],
+            producers: [
+              { binding: 'Q', queue: 'q-prod' },
+            ],
+            consumers: [
+              { queue: 'q-prod', max_retries: 5, max_batch_size: 10 },
+            ],
           },
         },
       },
     })
     expect(result).toEqual({
-      producers: [{ binding: 'Q', queue: 'q-prod' }],
-      consumers: [{ queue: 'q-prod', maxRetries: 5, maxBatchSize: 10 }],
+      producers: [
+        { binding: 'Q', queue: 'q-prod' },
+      ],
+      consumers: [
+        { queue: 'q-prod', maxRetries: 5, maxBatchSize: 10 },
+      ],
     })
   })
 
   it('falls back to nitro.cloudflare.deploy.configuration', () => {
     const result = normalizeNitroQueues({
-      cloudflare: { deploy: { configuration: { queues: { producers: [{ binding: 'Q', queue: 'q' }] } } } },
+      cloudflare: {
+        deploy: {
+          configuration: {
+            queues: {
+              producers: [
+                { binding: 'Q', queue: 'q' },
+              ],
+            },
+          },
+        },
+      },
     })
-    expect(result?.producers).toEqual([{ binding: 'Q', queue: 'q' }])
+    expect(result?.producers).toEqual([
+      { binding: 'Q', queue: 'q' },
+    ])
   })
 
   it('returns undefined when nitro declares no queues', () => {
@@ -91,18 +130,40 @@ describe('mergeWranglerSources', () => {
   })
 
   it('lets nitro entries win over file entries on the same key', () => {
-    const file = { path: 'wrangler.toml', producers: [{ binding: 'Q', queue: 'old' }], consumers: [{ queue: 'old' }] }
+    const file = {
+      path: 'wrangler.toml',
+      producers: [
+        { binding: 'Q', queue: 'old' },
+      ],
+      consumers: [
+        { queue: 'old' },
+      ],
+    }
     const merged = mergeWranglerSources(
       file,
-      { producers: [{ binding: 'Q', queue: 'old' }], consumers: [{ queue: 'old', maxRetries: 9 }] },
+      {
+        producers: [
+          { binding: 'Q', queue: 'old' },
+        ],
+        consumers: [
+          { queue: 'old', maxRetries: 9 },
+        ],
+      },
       '/root',
     )
     expect(merged?.path).toBe('wrangler.toml')
-    expect(merged?.consumers).toEqual([{ queue: 'old', maxRetries: 9 }])
+    expect(merged?.consumers).toEqual([
+      { queue: 'old', maxRetries: 9 },
+    ])
   })
 
   it('labels the path with the nitro source when no file exists', () => {
-    const merged = mergeWranglerSources(undefined, { producers: [{ binding: 'Q', queue: 'q' }], consumers: [] }, '/root')
+    const merged = mergeWranglerSources(undefined, {
+      producers: [
+        { binding: 'Q', queue: 'q' },
+      ],
+      consumers: [],
+    }, '/root')
     expect(merged?.path).toContain('nitro.cloudflare.deploy.configuration')
   })
 })
@@ -123,8 +184,12 @@ describe('reconcileQueues', () => {
       queues: { 'sync-critical': 'SYNC_CRITICAL' },
       fileWrangler: {
         path: 'wrangler.toml',
-        producers: [{ binding: 'SYNC_CRITICAL', queue: 'sync-critical' }],
-        consumers: [{ queue: 'sync-critical' }],
+        producers: [
+          { binding: 'SYNC_CRITICAL', queue: 'sync-critical' },
+        ],
+        consumers: [
+          { queue: 'sync-critical' },
+        ],
       },
       fallbackPath: '/root',
     })
@@ -138,8 +203,12 @@ describe('reconcileQueues', () => {
         cloudflare: {
           wrangler: {
             queues: {
-              producers: [{ binding: 'SYNC_CRITICAL', queue: 'sync-critical' }],
-              consumers: [{ queue: 'sync-critical' }],
+              producers: [
+                { binding: 'SYNC_CRITICAL', queue: 'sync-critical' },
+              ],
+              consumers: [
+                { queue: 'sync-critical' },
+              ],
             },
           },
         },

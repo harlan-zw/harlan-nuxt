@@ -7,12 +7,18 @@ import {
 import { describe, expectTypeOf, it } from 'vitest'
 import { z } from 'zod'
 
-const siteSchema = z.object({ id: z.string() })
-const patchSchema = z.object({ name: z.string() })
+const siteSchema = z.object({
+  id: z.string(),
+})
+const patchSchema = z.object({
+  name: z.string(),
+})
 
 describe('rpc type contracts', () => {
   it('infers query and mutation response output types', async () => {
-    const rpc = createNuxtRpcClient({ fetch: (async () => ({ id: '1' })) as any })
+    const rpc = createNuxtRpcClient({
+      fetch: (async () => ({ id: '1' })) as any,
+    })
 
     const queryResult = await rpc.query(defineNuxtRpcQuery({
       key: ['sites', '1'],
@@ -33,14 +39,21 @@ describe('rpc type contracts', () => {
   })
 
   it('requires an explicitly idempotent schema-backed body for POST queries', async () => {
-    const rpc = createNuxtRpcClient({ fetch: (async () => ({ id: '1' })) as any })
-    const searchBody = z.object({ term: z.string() })
+    const rpc = createNuxtRpcClient({
+      fetch: (async () => ({ id: '1' })) as any,
+    })
+    const searchBody = z.object({
+      term: z.string(),
+    })
     const search = defineNuxtRpcQuery({
       key: ['sites', 'search'],
       method: 'POST',
       idempotent: true,
       path: '/api/sites/search',
-      body: { schema: searchBody, value: { term: 'docs' } },
+      body: {
+        schema: searchBody,
+        value: { term: 'docs' },
+      },
       response: siteSchema,
     })
 
@@ -51,7 +64,10 @@ describe('rpc type contracts', () => {
       key: 'missing-idempotency',
       method: 'POST',
       path: '/api/sites/search',
-      body: { schema: searchBody, value: { term: 'docs' } },
+      body: {
+        schema: searchBody,
+        value: { term: 'docs' },
+      },
       response: siteSchema,
     })
 
@@ -68,7 +84,10 @@ describe('rpc type contracts', () => {
     defineNuxtRpcQuery({
       key: 'get-with-body',
       path: '/api/sites',
-      body: { schema: searchBody, value: { term: 'docs' } },
+      body: {
+        schema: searchBody,
+        value: { term: 'docs' },
+      },
       response: siteSchema,
     })
 
@@ -103,7 +122,9 @@ describe('rpc type contracts', () => {
   })
 
   it('prevents execute body mismatch', async () => {
-    const rpc = createNuxtRpcClient({ fetch: (async () => ({ id: '1' })) as any })
+    const rpc = createNuxtRpcClient({
+      fetch: (async () => ({ id: '1' })) as any,
+    })
     const patch = defineNuxtRpcMutation({
       body: patchSchema,
       method: 'PATCH',

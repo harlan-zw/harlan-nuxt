@@ -20,7 +20,10 @@ function createSqliteD1(): D1DatabaseLike & { sqlite: DatabaseSync } {
     async batch(statements) {
       sqlite.exec('BEGIN')
       return await statements.reduce(
-        async (pending, statement) => [...await pending, await statement.run()],
+        async (pending, statement) => [
+          ...await pending,
+          await statement.run(),
+        ],
         Promise.resolve([] as Array<{ success?: boolean, meta?: { changes?: number } }>),
       )
         .then((results) => {
@@ -42,13 +45,20 @@ function createSqliteD1(): D1DatabaseLike & { sqlite: DatabaseSync } {
         },
         async run() {
           const result = statement.run(...(values as never[]))
-          return { success: true, meta: { changes: Number(result.changes) } }
+          return {
+            success: true,
+            meta: {
+              changes: Number(result.changes),
+            },
+          }
         },
         async first<Result = Output>() {
           return (statement.get(...(values as never[])) ?? null) as Result | null
         },
         async all<Result = Output>() {
-          return { results: statement.all(...(values as never[])) as Result[] }
+          return {
+            results: statement.all(...(values as never[])) as Result[],
+          }
         },
       }
       return prepared
@@ -90,11 +100,15 @@ describe('nuxt-cf-jobs D1 integration', () => {
     const { adapter, repository } = createAdapter(database, sendBatch)
     await repository.migrate()
 
-    await expect(adapter.queue.publishImmediate([publication], { observe: () => {} })).resolves.toEqual([
+    await expect(adapter.queue.publishImmediate([publication], {
+      observe: () => {},
+    })).resolves.toEqual([
       { _tag: 'published', deliveryId: publication.deliveryId, queue: 'notifications' },
     ])
 
-    expect(sendBatch).toHaveBeenCalledWith('notifications', [{ jobId: publication.deliveryId, queue: 'notifications' }], { delaySeconds: undefined })
+    expect(sendBatch).toHaveBeenCalledWith('notifications', [
+      { jobId: publication.deliveryId, queue: 'notifications' },
+    ], { delaySeconds: undefined })
     expect(database.sqlite.prepare('SELECT id, queue, job_type, max_attempts, backoff, published_at, dispatch_attempts FROM jobs').get()).toEqual({
       id: publication.deliveryId,
       queue: 'notifications',
@@ -113,7 +127,9 @@ describe('nuxt-cf-jobs D1 integration', () => {
     })
     await repository.migrate()
 
-    await expect(adapter.queue.publishImmediate([publication], { observe: () => {} })).resolves.toEqual([
+    await expect(adapter.queue.publishImmediate([publication], {
+      observe: () => {},
+    })).resolves.toEqual([
       expect.objectContaining({ _tag: 'failed', deliveryId: publication.deliveryId, status: 'failed' }),
     ])
 
@@ -147,7 +163,9 @@ describe('nuxt-cf-jobs D1 integration', () => {
     expect(database.sqlite.prepare('SELECT id FROM domain_events').get()).toEqual({ id: 'domain-1' })
     expect(database.sqlite.prepare('SELECT id, published_at FROM jobs').get()).toEqual({ id: publication.deliveryId, published_at: null })
 
-    await expect(adapter.queue.dispatchCommitted([publication], { observe: () => {} })).resolves.toEqual([
+    await expect(adapter.queue.dispatchCommitted([publication], {
+      observe: () => {},
+    })).resolves.toEqual([
       { _tag: 'published', deliveryId: publication.deliveryId, queue: 'notifications' },
     ])
   })

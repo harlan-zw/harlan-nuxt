@@ -13,8 +13,20 @@ const readinessPath = '/api/ready'
 
 describe('cloudflare Workers integration', () => {
   it('records Wide Events alongside readiness probes in workerd', async () => {
-    await command('pnpm', ['exec', 'nuxt', 'build', 'tests/fixtures/workers'], packageRoot)
-    await command('pnpm', ['exec', 'wrangler', 'deploy', '--dry-run', '--cwd', fixture], packageRoot)
+    await command('pnpm', [
+      'exec',
+      'nuxt',
+      'build',
+      'tests/fixtures/workers',
+    ], packageRoot)
+    await command('pnpm', [
+      'exec',
+      'wrangler',
+      'deploy',
+      '--dry-run',
+      '--cwd',
+      fixture,
+    ], packageRoot)
 
     const port = await availablePort()
     const child = spawn('pnpm', [
@@ -132,7 +144,9 @@ function availablePort(): Promise<number> {
         reject(new Error('Could not reserve a local port.'))
         return
       }
-      server.close(error => error ? reject(error) : resolve(address.port))
+      server.close(error => error
+        ? reject(error)
+        : resolve(address.port))
     })
   })
 }

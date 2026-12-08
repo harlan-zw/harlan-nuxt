@@ -19,7 +19,9 @@ describe('readProjectWranglerConfig', () => {
     }))
 
     try {
-      const loaded = readProjectWranglerConfig({ cwd: join(root, 'apps/site') })
+      const loaded = readProjectWranglerConfig({
+        cwd: join(root, 'apps/site'),
+      })
 
       expect(loaded._tag).toBe('loaded')
       if (loaded._tag !== 'loaded')
@@ -67,7 +69,9 @@ describe('readProjectWranglerConfig', () => {
     }))
 
     try {
-      const loaded = readProjectWranglerConfig({ cwd: join(root, 'apps/site') })
+      const loaded = readProjectWranglerConfig({
+        cwd: join(root, 'apps/site'),
+      })
 
       expect(loaded).toMatchObject({
         _tag: 'loaded',

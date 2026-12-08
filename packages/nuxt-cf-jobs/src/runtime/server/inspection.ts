@@ -129,7 +129,7 @@ export async function listD1BatchMembers(
 
 async function all<T>(statement: D1PreparedStatementLike<T>): Promise<T[]> {
   if (typeof statement.all !== 'function')
-    throw new Error('D1 all() support is required to list durable batch members')
+    throw new TypeError('D1 all() support is required to list durable batch members')
   const result = await statement.all<T>()
   return result.results ?? []
 }

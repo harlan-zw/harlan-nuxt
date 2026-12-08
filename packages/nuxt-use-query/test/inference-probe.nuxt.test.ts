@@ -12,7 +12,10 @@ import { useNuxtQuery } from '@harlan-zw/nuxt-use-query/query'
 import { registerEndpoint } from '@nuxt/test-utils/runtime'
 import { describe, expect, expectTypeOf, it } from 'vitest'
 
-registerEndpoint('/api/typed-probe', { method: 'GET', handler: () => ({ message: 'hello', count: 42 }) })
+registerEndpoint('/api/typed-probe', {
+  method: 'GET',
+  handler: () => ({ message: 'hello', count: 42 }),
+})
 
 describe('nuxt-use-query · route inference', () => {
   it('infers the response shape from the Nitro route (no explicit generic)', async () => {

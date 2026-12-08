@@ -65,9 +65,18 @@ describe('cf-jobs broadcast protocol', () => {
 
   it('parses subscribe/unsubscribe client commands', () => {
     expect(parseCfJobsBroadcastCommand(JSON.stringify({ event: 'subscribe', channel: 'job:j1' })))
-      .toEqual({ event: 'subscribe', channels: ['job:j1'] })
-    expect(parseCfJobsBroadcastCommand({ event: 'unsubscribe', channels: ['job:j1', 'job:j1', '../bad'] }))
-      .toEqual({ event: 'unsubscribe', channels: ['job:j1'] })
+      .toEqual({
+        event: 'subscribe',
+        channels: ['job:j1'],
+      })
+    expect(parseCfJobsBroadcastCommand({
+      event: 'unsubscribe',
+      channels: ['job:j1', 'job:j1', '../bad'],
+    }))
+      .toEqual({
+        event: 'unsubscribe',
+        channels: ['job:j1'],
+      })
     expect(parseCfJobsBroadcastCommand({ event: 'ping' })).toEqual({ event: 'ping' })
     expect(parseCfJobsBroadcastCommand('{bad')).toBeNull()
   })
@@ -116,7 +125,11 @@ describe('cf-jobs broadcast lifecycle adapters', () => {
     const { env, published } = createBroadcastEnv()
     const hooks = createCfJobsBroadcastRepositoryHooks(env)
 
-    await hooks.onJobCompleted!({ job: job(), durationMs: 25, result: { reportId: 'r1' } })
+    await hooks.onJobCompleted!({
+      job: job(),
+      durationMs: 25,
+      result: { reportId: 'r1' },
+    })
 
     expect(published.map(p => p.topic).sort()).toEqual([
       'cf-jobs:batch:b1',
@@ -140,7 +153,11 @@ describe('cf-jobs broadcast lifecycle adapters', () => {
     const { env, published } = createBroadcastEnv()
     const hooks = createCfJobsBroadcastRepositoryHooks(env, { includeResult: false })
 
-    await hooks.onJobCompleted!({ job: job({ batch_id: null, site_id: null, user_id: null }), durationMs: 25, result: { secret: true } })
+    await hooks.onJobCompleted!({
+      job: job({ batch_id: null, site_id: null, user_id: null }),
+      durationMs: 25,
+      result: { secret: true },
+    })
 
     const envelope = JSON.parse(published.find(p => p.topic === 'cf-jobs:job:j1')!.data as string)
     expect(envelope.data.result).toBeUndefined()
@@ -163,12 +180,18 @@ describe('cf-jobs broadcast lifecycle adapters', () => {
     const hooks = createCfJobsBroadcastRepositoryHooks(env, {}, {
       registry: {
         async loadJobDefinition(name) {
-          return name === definition.name ? definition : undefined
+          return name === definition.name
+            ? definition
+            : undefined
         },
       },
     })
 
-    await hooks.onJobCompleted!({ job: job(), durationMs: 25, result: { reportId: 'r1' } })
+    await hooks.onJobCompleted!({
+      job: job(),
+      durationMs: 25,
+      result: { reportId: 'r1' },
+    })
 
     expect(published.map(p => p.topic)).toEqual(['cf-jobs:tenant:t1'])
     expect(JSON.parse(published[0]!.data as string)).toEqual({
@@ -183,11 +206,17 @@ describe('cf-jobs broadcast lifecycle adapters', () => {
     const hooks = createCfJobsBroadcastRepositoryHooks(env, {
       async jobChannels({ job }) {
         await Promise.resolve()
-        return [cfJobChannel(job.id), `queue-lane:${job.queue}`]
+        return [
+          cfJobChannel(job.id),
+          `queue-lane:${job.queue}`,
+        ]
       },
     })
 
-    await hooks.onJobFailed!({ job: job(), error: 'boom' })
+    await hooks.onJobFailed!({
+      job: job(),
+      error: 'boom',
+    })
 
     expect(published.map(p => p.topic).sort()).toEqual([
       'cf-jobs:job:j1',
@@ -199,14 +228,27 @@ describe('cf-jobs broadcast lifecycle adapters', () => {
     const { env, published } = createBroadcastEnv()
     const onProgress = createCfJobsBroadcastBatchProgressHandler(env)
 
-    await onProgress({ batchId: 'b1', name: 'crawl', siteId: 's1', completed: 2, total: 3, failed: 1, finishedAt: null })
+    await onProgress({
+      batchId: 'b1',
+      name: 'crawl',
+      siteId: 's1',
+      completed: 2,
+      total: 3,
+      failed: 1,
+      finishedAt: null,
+    })
 
     expect(published.map(p => p.topic).sort()).toEqual([
       'cf-jobs:batch:b1',
     ])
     const envelope = JSON.parse(published[0]!.data as string)
     expect(envelope.event).toBe('batch.progress')
-    expect(envelope.data).toMatchObject({ batchId: 'b1', completed: 2, total: 3, failed: 1 })
+    expect(envelope.data).toMatchObject({
+      batchId: 'b1',
+      completed: 2,
+      total: 3,
+      failed: 1,
+    })
   })
 
   it('supports async batch channel resolvers for app-defined scopes', async () => {
@@ -214,11 +256,22 @@ describe('cf-jobs broadcast lifecycle adapters', () => {
     const onProgress = createCfJobsBroadcastBatchProgressHandler(env, {
       async batchChannels({ progress }) {
         await Promise.resolve()
-        return [cfJobBatchChannel(progress.batchId), `tenant:${progress.siteId}`]
+        return [
+          cfJobBatchChannel(progress.batchId),
+          `tenant:${progress.siteId}`,
+        ]
       },
     })
 
-    await onProgress({ batchId: 'b1', name: 'crawl', siteId: 's1', completed: 2, total: 3, failed: 1, finishedAt: null })
+    await onProgress({
+      batchId: 'b1',
+      name: 'crawl',
+      siteId: 's1',
+      completed: 2,
+      total: 3,
+      failed: 1,
+      finishedAt: null,
+    })
 
     expect(published.map(p => p.topic).sort()).toEqual([
       'cf-jobs:batch:b1',

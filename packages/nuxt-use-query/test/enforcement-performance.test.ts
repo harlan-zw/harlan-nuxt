@@ -23,9 +23,10 @@ describe('contract enforcement performance', () => {
 
   it('analyzes each parsed file with one AST traversal', async () => {
     const enforcer = createContractQueryEnforcer({
-      readSourceFiles: async () => [{
-        file: 'app/queries/site.ts',
-        source: `
+      readSourceFiles: async () => [
+        {
+          file: 'app/queries/site.ts',
+          source: `
           import { site } from '@/shared/contracts/site'
           export const query = defineNuxtRpcQuery({
             key: 'site',
@@ -33,7 +34,8 @@ describe('contract enforcement performance', () => {
             response: site,
           })
         `,
-      }],
+        },
+      ],
     })
 
     await expect(enforcer.scan('.')).resolves.toEqual([])

@@ -60,8 +60,14 @@ function collectFloatingDockRects(elements: readonly Element[]): Rect[] {
   const rects: Rect[] = []
   for (const el of elements) {
     const rect = el.getBoundingClientRect()
-    if (rect.width > 0 && rect.height > 0)
-      rects.push({ left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom })
+    if (rect.width > 0 && rect.height > 0) {
+      rects.push({
+        left: rect.left,
+        top: rect.top,
+        right: rect.right,
+        bottom: rect.bottom,
+      })
+    }
   }
   return rects
 }
@@ -330,7 +336,9 @@ function element<Tag extends keyof HTMLElementTagNameMap>(tag: Tag, className: s
 }
 
 function issueCountLabel(count: number): string {
-  return `${count} ${count === 1 ? 'issue' : 'issues'}`
+  return `${count} ${count === 1
+    ? 'issue'
+    : 'issues'}`
 }
 
 export default defineNuxtPlugin({
@@ -453,8 +461,16 @@ export default defineNuxtPlugin({
           : anchor.y - panelSize.height / 2
       const left = clamp(naturalLeft, OVERLAY_MARGIN, viewport.width - OVERLAY_MARGIN - panelSize.width)
       const top = clamp(naturalTop, OVERLAY_MARGIN, viewport.height - OVERLAY_MARGIN - panelSize.height)
-      const originX = position._tag === 'left' ? 0 : position._tag === 'right' ? panelSize.width : clamp(anchor.x - left, 0, panelSize.width)
-      const originY = position._tag === 'top' ? 0 : position._tag === 'bottom' ? panelSize.height : clamp(anchor.y - top, 0, panelSize.height)
+      const originX = position._tag === 'left'
+        ? 0
+        : position._tag === 'right'
+          ? panelSize.width
+          : clamp(anchor.x - left, 0, panelSize.width)
+      const originY = position._tag === 'top'
+        ? 0
+        : position._tag === 'bottom'
+          ? panelSize.height
+          : clamp(anchor.y - top, 0, panelSize.height)
 
       panel.style.left = `${left - anchor.x}px`
       panel.style.top = `${top - anchor.y}px`
@@ -521,17 +537,35 @@ export default defineNuxtPlugin({
       const warnings = count('warning')
       const hydration = count('hydration')
       const counts = [
-        errors ? `${errors} ${errors === 1 ? 'error' : 'errors'}` : '',
-        warnings ? `${warnings} ${warnings === 1 ? 'warning' : 'warnings'}` : '',
-        hydration ? `${hydration} hydration` : '',
+        errors
+          ? `${errors} ${errors === 1
+            ? 'error'
+            : 'errors'}`
+          : '',
+        warnings
+          ? `${warnings} ${warnings === 1
+            ? 'warning'
+            : 'warnings'}`
+          : '',
+        hydration
+          ? `${hydration} hydration`
+          : '',
       ].filter(Boolean)
 
       summary.textContent = counts.join(' · ')
-      compactSummary.textContent = issues.length ? issueCountLabel(issues.length) : ''
+      compactSummary.textContent = issues.length
+        ? issueCountLabel(issues.length)
+        : ''
       summary.hidden = issues.length === 0
       compactSummary.hidden = issues.length === 0
-      panelCount.textContent = issues.length ? issueCountLabel(issues.length) : 'No issues detected'
-      badge.dataset.status = errors ? 'error' : hydration ? 'hydration' : warnings ? 'warning' : 'ok'
+      panelCount.textContent = issues.length
+        ? issueCountLabel(issues.length)
+        : 'No issues detected'
+      badge.dataset.status = errors
+        ? 'error'
+        : hydration
+          ? 'hydration'
+          : warnings ? 'warning' : 'ok'
       badge.setAttribute('aria-label', `Nuxt DX: ${counts.join(', ') || 'no issues'}`)
 
       issueList.replaceChildren(...issues.map((issue) => {
@@ -557,7 +591,12 @@ export default defineNuxtPlugin({
 
     const removeIssueHook = nuxtApp.hook('nuxt-dx:issue', addIssue)
     const removeAppErrorHook = nuxtApp.hook('app:error', (error) => {
-      addIssue({ kind: 'error', message: error instanceof Error ? error.message : String(error) })
+      addIssue({
+        kind: 'error',
+        message: error instanceof Error
+          ? error.message
+          : String(error),
+      })
       diagnostics.status = 'failed'
     })
 
@@ -571,11 +610,15 @@ export default defineNuxtPlugin({
 
     const sourceFile = (instance: ComponentPublicInstance | null): string | undefined => {
       const file = (instance as DebugComponent | null)?.$?.type?.__file
-      return file ? relativeSourcePath(file, config.sourceRoot) : undefined
+      return file
+        ? relativeSourcePath(file, config.sourceRoot)
+        : undefined
     }
     const sourceDetails = (instance: ComponentPublicInstance | null): string => {
       const file = sourceFile(instance)
-      return file ? `\n  file: ${file}` : ''
+      return file
+        ? `\n  file: ${file}`
+        : ''
     }
 
     const originalConsoleError = console.error
@@ -588,12 +631,21 @@ export default defineNuxtPlugin({
      * and still sees the issue in the overlay.
      */
     const warnChain = chainHandler<VueWarnHandler>(
-      { read: () => vueConfig.warnHandler, write: (handler) => { vueConfig.warnHandler = handler } },
+      {
+        read: () => vueConfig.warnHandler,
+        write: (handler) => { vueConfig.warnHandler = handler },
+      },
       (next, message, instance, trace) => {
         const mismatch = parseHydrationWarning(message.trim())
         if (mismatch) {
           const chain = parseComponentTrace(trace)
-          const issue: DiagnosticIssue = { kind: 'hydration', mismatch, component: chain[0], componentFile: sourceFile(instance), trace: chain }
+          const issue: DiagnosticIssue = {
+            kind: 'hydration',
+            mismatch,
+            component: chain[0],
+            componentFile: sourceFile(instance),
+            trace: chain,
+          }
           addIssue(issue)
           if (next)
             next(message, instance, trace)
@@ -610,9 +662,14 @@ export default defineNuxtPlugin({
       },
     )
     const errorChain = chainHandler<VueErrorHandler>(
-      { read: () => vueConfig.errorHandler, write: (handler) => { vueConfig.errorHandler = handler } },
+      {
+        read: () => vueConfig.errorHandler,
+        write: (handler) => { vueConfig.errorHandler = handler },
+      },
       (next, error, instance, info) => {
-        const message = error instanceof Error ? error.stack ?? error.message : String(error)
+        const message = error instanceof Error
+          ? error.stack ?? error.message
+          : String(error)
         const formatted = `${info}: ${message}${sourceDetails(instance)}`
         addIssue({ kind: 'error', message: formatted })
         if (next)
@@ -645,7 +702,9 @@ export default defineNuxtPlugin({
     })
 
     const patchedConsoleError = (...args: unknown[]) => {
-      const message = args.map(value => value instanceof Error ? value.stack ?? value.message : String(value)).join(' ').trim()
+      const message = args.map(value => value instanceof Error
+        ? value.stack ?? value.message
+        : String(value)).join(' ').trim()
       // Vue logs its hydration summary after warning about each mismatch, which the panel already lists.
       if (message && !message.startsWith('[Vue error]:') && message !== HYDRATION_SUMMARY_ERROR)
         addIssue({ kind: 'error', message })
@@ -679,7 +738,12 @@ export default defineNuxtPlugin({
       if (dragState._tag === 'pending') {
         if (Math.hypot(event.clientX - dragState.startX, event.clientY - dragState.startY) < DRAG_THRESHOLD)
           return
-        dragState = { _tag: 'dragging', pointerId: dragState.pointerId, offsetX: dragState.offsetX, offsetY: dragState.offsetY }
+        dragState = {
+          _tag: 'dragging',
+          pointerId: dragState.pointerId,
+          offsetX: dragState.offsetX,
+          offsetY: dragState.offsetY,
+        }
         host.dataset.dragging = ''
         setPanelOpen(false)
       }
@@ -727,7 +791,9 @@ export default defineNuxtPlugin({
         const report = formatDiagnosticReport({
           url: `${window.location.origin}${route.fullPath}`,
           routeName: String(route.name),
-          pageComponent: pageFile ? relativeSourcePath(pageFile, config.sourceRoot) : undefined,
+          pageComponent: pageFile
+            ? relativeSourcePath(pageFile, config.sourceRoot)
+            : undefined,
           issues,
         })
         navigator.clipboard.writeText(report).then(() => {

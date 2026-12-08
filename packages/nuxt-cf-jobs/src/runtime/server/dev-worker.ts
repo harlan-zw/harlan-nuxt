@@ -94,7 +94,9 @@ export function resolveQueueWorkerConfig(
 }
 
 function clampPositive(value: number | undefined, fallback: number): number {
-  return typeof value === 'number' && Number.isFinite(value) && value >= 1 ? Math.floor(value) : fallback
+  return typeof value === 'number' && Number.isFinite(value) && value >= 1
+    ? Math.floor(value)
+    : fallback
 }
 
 export function chunk<T>(items: readonly T[], size: number): T[][] {
@@ -121,7 +123,9 @@ export async function runWithConcurrency<T>(
       results[index] = await tasks[index]!()
     }
   }
-  await Promise.all(Array.from({ length: Math.min(limit, tasks.length) }, worker))
+  await Promise.all(Array.from({
+    length: Math.min(limit, tasks.length),
+  }, worker))
   return results
 }
 
@@ -130,7 +134,9 @@ export async function runDevWorkerTick<Queue extends string = string>(
   opts: DevWorkerTickOptions,
 ): Promise<DevWorkerTickResult> {
   const ready = await deps.findDispatchable(opts.limit)
-  const filtered = opts.queue ? ready.filter(r => r.queue === opts.queue) : ready
+  const filtered = opts.queue
+    ? ready.filter(r => r.queue === opts.queue)
+    : ready
 
   const byQueue: Record<string, number> = {}
   if (filtered.length === 0)
@@ -159,7 +165,9 @@ export async function runDevWorkerTick<Queue extends string = string>(
   // Re-read so the CLI knows whether another tick is worth it — we may have
   // capped at `limit`, or a multi-stage job released a now-ready continuation.
   const after = await deps.findDispatchable(opts.limit)
-  const remaining = opts.queue ? after.filter(r => r.queue === opts.queue).length : after.length
+  const remaining = opts.queue
+    ? after.filter(r => r.queue === opts.queue).length
+    : after.length
 
   return { processed, byQueue, remaining }
 }
@@ -186,7 +194,11 @@ export function findD1Binding(
   if (!first)
     return undefined
   return matches.length > 1
-    ? { binding: first[0], db: first[1], ambiguous: matches.map(([name]) => name) }
+    ? {
+        binding: first[0],
+        db: first[1],
+        ambiguous: matches.map(([name]) => name),
+      }
     : { binding: first[0], db: first[1] }
 }
 

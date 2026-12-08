@@ -10,7 +10,9 @@ async function resolveOptions(inline: Record<string, unknown>) {
 
 describe('tier defaults', () => {
   it('keeps only the tiers a site authored', async () => {
-    const authored = [{ key: 'top', minimumMonthlyDollars: 100 }]
+    const authored = [
+      { key: 'top', minimumMonthlyDollars: 100 },
+    ]
     const options = await resolveOptions({ login: 'harlan-zw', tiers: authored })
     expect(resolveSponsorTiers(options.tiers)).toEqual(authored)
   })

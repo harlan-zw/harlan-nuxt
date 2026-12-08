@@ -113,9 +113,15 @@ function resolveBudgets(options: SizeBudgetOptions): ResolvedBudgets {
 
   const overrides: ResolvedBudgets['overrides'] = []
   for (const [fragment, kilobytes] of Object.entries(options.overridesKb ?? {})) {
-    if (!Number.isFinite(kilobytes) || kilobytes < 0)
+    if (!Number.isFinite(kilobytes) || kilobytes < 0) {
       logger.warn(`Ignoring \`sizeBudget.overridesKb['${fragment}']\`: expected a non-negative number of kilobytes, received ${kilobytes}`)
-    else overrides.push({ fragment, bytes: kilobytesToBytes(kilobytes) })
+    }
+    else {
+      overrides.push({
+        fragment,
+        bytes: kilobytesToBytes(kilobytes),
+      })
+    }
   }
 
   return {
@@ -147,7 +153,9 @@ async function readPluginName(src: string, nuxt: Nuxt): Promise<string | undefin
     return extractPluginName(src, virtual)
   // The name is only a label, so an unreadable plugin falls back to its path rather than failing the build.
   const source = await readFile(src, 'utf-8').catch(() => undefined)
-  return source === undefined ? undefined : extractPluginName(src, source)
+  return source === undefined
+    ? undefined
+    : extractPluginName(src, source)
 }
 
 /**
@@ -163,8 +171,16 @@ function reporter(scope: BudgetScope, defaultBytes: number, budgets: ResolvedBud
 
     const verdicts: BudgetVerdict[] = await Promise.all(candidates.map(async (target) => {
       const { path, owner, measurement } = target
-      const name = target.name ?? (named ? await readPluginName(path, nuxt) : undefined)
-      return { path, name, owner, budgetBytes: budgetFor(scope, { path, name, owner }, defaultBytes, budgets.overrides), measurement }
+      const name = target.name ?? (named
+        ? await readPluginName(path, nuxt)
+        : undefined)
+      return {
+        path,
+        name,
+        owner,
+        budgetBytes: budgetFor(scope, { path, name, owner }, defaultBytes, budgets.overrides),
+        measurement,
+      }
     }))
 
     const over = verdicts
@@ -189,7 +205,9 @@ function moduleEntryFile(entryPath: string, nuxt: Nuxt): string | undefined {
   let file = entryPath
   if (!isAbsolute(file)) {
     try {
-      file = resolveModule(entryPath, { paths: [nuxt.options.rootDir, ...nuxt.options.modulesDir] })
+      file = resolveModule(entryPath, {
+        paths: [nuxt.options.rootDir, ...nuxt.options.modulesDir],
+      })
     }
     catch {
       // A module Nuxt can no longer resolve cannot be matched to bundled files; leave it unattributed.
@@ -211,14 +229,22 @@ function installedModuleOwners(nuxt: Nuxt): ModuleOwner[] {
     if (!installed.entryPath)
       continue
     const file = moduleEntryFile(installed.entryPath, nuxt)
-    if (file)
-      owners.push({ name: installed.meta?.name, root: moduleRoot(file) })
+    if (file) {
+      owners.push({
+        name: installed.meta?.name,
+        root: moduleRoot(file),
+      })
+    }
   }
   return owners
 }
 
 function runtimeEntries(scope: BudgetScope, paths: readonly string[], owners: readonly ModuleOwner[]): RuntimeEntry[] {
-  return paths.map(path => ({ scope, path, owner: moduleOwnerOf(path, owners) }))
+  return paths.map(path => ({
+    scope,
+    path,
+    owner: moduleOwnerOf(path, owners),
+  }))
 }
 
 function setupSizeBudget(options: SizeBudgetOptions, nuxt: Nuxt, reportPath: string | undefined): void {
@@ -260,7 +286,9 @@ function setupSizeBudget(options: SizeBudgetOptions, nuxt: Nuxt, reportPath: str
     if (!unused.length)
       return
     const keys = unused.map(fragment => `\`${fragment}\``).join(', ')
-    logger.warn(`${unused.length} \`sizeBudget.overridesKb\` key${unused.length === 1 ? '' : 's'} matched no runtime entry: ${keys}. Each key must be a plugin name, a Nuxt module name, or a fragment of an entry path.`)
+    logger.warn(`${unused.length} \`sizeBudget.overridesKb\` key${unused.length === 1
+      ? ''
+      : 's'} matched no runtime entry: ${keys}. Each key must be a plugin name, a Nuxt module name, or a fragment of an entry path.`)
   }
 
   /**
@@ -271,7 +299,10 @@ function setupSizeBudget(options: SizeBudgetOptions, nuxt: Nuxt, reportPath: str
   const onMeasured = (scopes: readonly BudgetScope[]) => {
     const reports = new Map(scopes.map((scope) => {
       const defaultBytes = budgets.byScope[scope]!
-      return [scope, reporter(scope, defaultBytes, budgets, nuxt, scope === 'client')] as const
+      return [
+        scope,
+        reporter(scope, defaultBytes, budgets, nuxt, scope === 'client'),
+      ] as const
     }))
     return async (measured: readonly MeasuredTarget[]) => {
       for (const scope of scopes) {
@@ -320,14 +351,21 @@ function setupSizeBudget(options: SizeBudgetOptions, nuxt: Nuxt, reportPath: str
     nuxt.hook('nitro:init', (nitro) => {
       nitro.hooks.hook('rollup:before', (_nitro, config) => {
         const owners = installedModuleOwners(nuxt)
-        const middleware = [...nitro.scannedHandlers, ...nitro.options.handlers]
+        const middleware = [
+          ...nitro.scannedHandlers,
+          ...nitro.options.handlers,
+        ]
           .filter(handler => handler.middleware || !handler.route)
           .map(handler => handler.handler)
         const entries = [
-          ...(budgets.byScope.nitro === undefined ? [] : runtimeEntries('nitro', nitro.options.plugins, owners)),
+          ...(budgets.byScope.nitro === undefined
+            ? []
+            : runtimeEntries('nitro', nitro.options.plugins, owners)),
           ...(budgets.byScope['nitro-middleware'] === undefined
             ? []
-            : runtimeEntries('nitro-middleware', [...new Set(middleware)], owners)),
+            : runtimeEntries('nitro-middleware', [
+                ...new Set(middleware),
+              ], owners)),
         ]
         config.plugins ||= []
         ;(config.plugins as unknown[]).push(sizeBudgetRollupPlugin({
@@ -380,8 +418,12 @@ export {}
 
     const resolver = createResolver(import.meta.url)
     const prerenderUsage = typeof options.payloadUsage === 'object' && options.payloadUsage.prerender === true
-    if ((options.payloadUsage !== false && nuxt.options.dev) || prerenderUsage)
-      addPlugin({ mode: 'client', src: resolver.resolve('./runtime/app/plugins/payload-usage.client') })
+    if ((options.payloadUsage !== false && nuxt.options.dev) || prerenderUsage) {
+      addPlugin({
+        mode: 'client',
+        src: resolver.resolve('./runtime/app/plugins/payload-usage.client'),
+      })
+    }
 
     if (!nuxt.options.dev)
       return
@@ -397,6 +439,9 @@ export {}
       sourceRoot: options.sourceRoot ?? nuxt.options.rootDir,
     }
 
-    addPlugin({ mode: 'client', src: resolver.resolve('./runtime/app/plugins/error-overlay.client') })
+    addPlugin({
+      mode: 'client',
+      src: resolver.resolve('./runtime/app/plugins/error-overlay.client'),
+    })
   },
 })

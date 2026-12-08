@@ -24,13 +24,20 @@ function createSqliteD1(): D1DatabaseLike & { _db: DatabaseSync } {
           return api
         },
         async run() {
-          return { success: true, meta: { changes: Number(stmt.run(...(bound as never[])).changes) } }
+          return {
+            success: true,
+            meta: {
+              changes: Number(stmt.run(...(bound as never[])).changes),
+            },
+          }
         },
         async first<Result = T>() {
           return (stmt.get(...(bound as never[])) ?? null) as Result | null
         },
         async all<Result = T>() {
-          return { results: stmt.all(...(bound as never[])) as Result[] }
+          return {
+            results: stmt.all(...(bound as never[])) as Result[],
+          }
         },
       }
       return api
@@ -39,7 +46,11 @@ function createSqliteD1(): D1DatabaseLike & { _db: DatabaseSync } {
 }
 
 async function seedJob(d1: ReturnType<typeof createSqliteD1>, repo: ReturnType<typeof createD1DurableJobRepository>) {
-  const rec = await prepareDurableJob({ name: 'x', payload: {}, route: { queue: 'q', jobType: 'x' } })
+  const rec = await prepareDurableJob({
+    name: 'x',
+    payload: {},
+    route: { queue: 'q', jobType: 'x' },
+  })
   await repo.insertJob(rec)
   return rec.id
 }
@@ -98,9 +109,23 @@ describe('pruneFailedJobs', () => {
     const repo = createD1DurableJobRepository(d1)
     await repo.migrate()
 
-    await repo.recordFailure({ id: 'f-old', queue: 'q', jobType: 'x', payload: '{}', exception: 'boom', attempts: 3 })
+    await repo.recordFailure({
+      id: 'f-old',
+      queue: 'q',
+      jobType: 'x',
+      payload: '{}',
+      exception: 'boom',
+      attempts: 3,
+    })
     setColumn(d1, 'failed_jobs', 'failed_at', OLD, 'f-old')
-    await repo.recordFailure({ id: 'f-new', queue: 'q', jobType: 'x', payload: '{}', exception: 'boom', attempts: 3 })
+    await repo.recordFailure({
+      id: 'f-new',
+      queue: 'q',
+      jobType: 'x',
+      payload: '{}',
+      exception: 'boom',
+      attempts: 3,
+    })
     setColumn(d1, 'failed_jobs', 'failed_at', RECENT, 'f-new')
 
     const deleted = await repo.pruneFailedJobs({ before: NOW - 1000 })
@@ -115,7 +140,15 @@ describe('pruneFailedJobs', () => {
     const store = createD1DurableBatchStore(d1)
 
     await store.insertBatch({ id: 'b-unfinished', totalJobs: 1, pendingJobs: 1 })
-    await repo.recordFailure({ id: 'f-member', queue: 'q', jobType: 'x', batchId: 'b-unfinished', payload: '{}', exception: 'boom', attempts: 3 })
+    await repo.recordFailure({
+      id: 'f-member',
+      queue: 'q',
+      jobType: 'x',
+      batchId: 'b-unfinished',
+      payload: '{}',
+      exception: 'boom',
+      attempts: 3,
+    })
     setColumn(d1, 'failed_jobs', 'failed_at', OLD, 'f-member')
 
     await expect(repo.pruneFailedJobs({ before: NOW - 1000 })).resolves.toBe(0)
@@ -152,7 +185,12 @@ describe('pruneFinishedBatches', () => {
     const store = createD1DurableBatchStore(d1)
 
     await store.insertBatch({ id: 'parent', totalJobs: 1, pendingJobs: 1 })
-    await store.insertBatch({ id: 'child', parentBatchId: 'parent', totalJobs: 1, pendingJobs: 0 })
+    await store.insertBatch({
+      id: 'child',
+      parentBatchId: 'parent',
+      totalJobs: 1,
+      pendingJobs: 0,
+    })
     setColumn(d1, 'job_batches', 'finished_at', OLD, 'child')
 
     await expect(repo.pruneFinishedBatches({ before: NOW - 1000 })).resolves.toBe(0)
@@ -194,7 +232,15 @@ describe('pruneDurableJobs convenience', () => {
     setColumn(d1, 'job_batches', 'finished_at', OLD, 'b1')
     const member = await seedJob(d1, repo)
     d1._db.prepare('UPDATE jobs SET batch_id = ?, completed_at = ? WHERE id = ?').run('b1', OLD, member)
-    await repo.recordFailure({ id: 'f1', queue: 'q', jobType: 'x', batchId: 'b1', payload: '{}', exception: 'boom', attempts: 3 })
+    await repo.recordFailure({
+      id: 'f1',
+      queue: 'q',
+      jobType: 'x',
+      batchId: 'b1',
+      payload: '{}',
+      exception: 'boom',
+      attempts: 3,
+    })
     setColumn(d1, 'failed_jobs', 'failed_at', OLD, 'f1')
 
     const result = await pruneDurableJobs(repo, {

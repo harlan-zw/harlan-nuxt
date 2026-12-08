@@ -40,13 +40,27 @@ export default defineNitroPlugin((nitroApp: NitroApp) => {
   sentryCloudflareNitroPlugin({
     dsn: target.dsn,
     environment,
-    ...(target.release ? { release: target.release } : {}),
+    ...(target.release
+      ? { release: target.release }
+      : {}),
     tracesSampleRate: resolveTracesSampleRate(target.tracesSampleRate, environment),
     ...createSentryInitOptions({ sdkVersion: SDK_VERSION, dataCollection: policy.dataCollection, logs: target.logs }),
     ...(target.logs
-      ? { integrations: [consoleLoggingIntegration({ levels: ['warn', 'error'] })] }
+      ? {
+          integrations: [
+            consoleLoggingIntegration({
+              levels: ['warn', 'error'],
+            }),
+          ],
+        }
       : {}),
-    ...(target.app ? { initialScope: { tags: { app: target.app } } } : {}),
+    ...(target.app
+      ? {
+          initialScope: {
+            tags: { app: target.app },
+          },
+        }
+      : {}),
     beforeSend: createBeforeSend(policy),
   })(nitroApp)
 

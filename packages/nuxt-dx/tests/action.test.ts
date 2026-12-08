@@ -37,7 +37,13 @@ function step(name: string): ActionStep {
  * status was never written and `fail-on-breach: false` could not hold.
  */
 describe('compare step under a -e shell', () => {
-  it.each([[0, 'ok'], [1, 'breach'], [2, 'broken'], [126, 'broken'], [137, 'broken']])('maps CLI exit %i to %s', (code, status) => {
+  it.each([
+    [0, 'ok'],
+    [1, 'breach'],
+    [2, 'broken'],
+    [126, 'broken'],
+    [137, 'broken'],
+  ])('maps CLI exit %i to %s', (code, status) => {
     const directory = mkdtempSync(join(tmpdir(), 'nuxt-dx-action-'))
     const cli = join(directory, 'fake-cli')
     writeFileSync(cli, `#!/usr/bin/env bash\necho "### report"\nexit ${code}\n`, { mode: 0o755 })
@@ -67,13 +73,29 @@ describe('report identity', () => {
   it('uses the checked-out commit and isolates each invocation', () => {
     const directory = mkdtempSync(join(tmpdir(), 'nuxt-dx-identity-'))
     execFileSync('git', ['init', '-q', directory])
-    execFileSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.com', 'commit', '--allow-empty', '-qm', 'test: initial'], { cwd: directory })
+    execFileSync('git', [
+      '-c',
+      'user.name=Test',
+      '-c',
+      'user.email=test@example.com',
+      'commit',
+      '--allow-empty',
+      '-qm',
+      'test: initial',
+    ], { cwd: directory })
     const sha = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: directory, encoding: 'utf8' }).trim()
     const outputs = [1, 2].map((attempt) => {
       const output = join(directory, `output-${attempt}`)
       execFileSync('bash', ['-e', '-c', step('Identify this report').run!], {
         cwd: directory,
-        env: { ...process.env, RUNNER_TEMP: directory, GITHUB_SHA: 'f'.repeat(40), ARTIFACT_NAME: 'app-prod', REPORT_PATH: '.nuxt/dx/size-budget.json', GITHUB_OUTPUT: output },
+        env: {
+          ...process.env,
+          RUNNER_TEMP: directory,
+          GITHUB_SHA: 'f'.repeat(40),
+          ARTIFACT_NAME: 'app-prod',
+          REPORT_PATH: '.nuxt/dx/size-budget.json',
+          GITHUB_OUTPUT: output,
+        },
       })
       return Object.fromEntries(readFileSync(output, 'utf8').trim().split('\n').map(line => line.split('=')))
     })

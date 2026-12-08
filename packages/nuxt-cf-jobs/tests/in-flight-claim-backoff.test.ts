@@ -26,7 +26,16 @@ const registry = defineJobRegistry([
 ])
 
 function createJobContext() {
-  return { env: {}, db: {}, log: {}, jobId: 'job_1', batchId: null, attempt: 1, release: vi.fn(), fail: vi.fn() }
+  return {
+    env: {},
+    db: {},
+    log: {},
+    jobId: 'job_1',
+    batchId: null,
+    attempt: 1,
+    release: vi.fn(),
+    fail: vi.fn(),
+  }
 }
 
 type InFlightOptions = Pick<
@@ -57,8 +66,12 @@ describe('in-flight claim miss backoff', () => {
     const first = await runMiss('in-flight', 1)
     const second = await runMiss('in-flight', 2)
 
-    expect(first.message.retries).toEqual([{ delaySeconds: 60 }])
-    expect(second.message.retries).toEqual([{ delaySeconds: 120 }])
+    expect(first.message.retries).toEqual([
+      { delaySeconds: 60 },
+    ])
+    expect(second.message.retries).toEqual([
+      { delaySeconds: 120 },
+    ])
     expect(first.message.acked).toBe(false)
     expect(second.message.acked).toBe(false)
   })
@@ -95,21 +108,31 @@ describe('in-flight claim miss backoff', () => {
 
   it('never schedules a delay above the Cloudflare 43200s cap', async () => {
     const { message } = await runMiss('in-flight', 40, { maxInFlightRetries: Number.POSITIVE_INFINITY })
-    expect(message.retries).toEqual([{ delaySeconds: 43200 }])
+    expect(message.retries).toEqual([
+      { delaySeconds: 43200 },
+    ])
 
     const explicit = await runMiss('in-flight', 1, { inFlightRetryDelaySeconds: 999_999 })
-    expect(explicit.message.retries).toEqual([{ delaySeconds: 43200 }])
+    expect(explicit.message.retries).toEqual([
+      { delaySeconds: 43200 },
+    ])
   })
 
   it('accepts a fixed delay and a per-delivery function', async () => {
     const flat = await runMiss('in-flight', 4, { inFlightRetryDelaySeconds: 60, maxInFlightRetries: 10 })
-    expect(flat.message.retries).toEqual([{ delaySeconds: 60 }])
+    expect(flat.message.retries).toEqual([
+      { delaySeconds: 60 },
+    ])
 
     const computed = await runMiss('in-flight', 3, {
-      inFlightRetryDelaySeconds: ({ jobId, deliveries }) => (jobId === 'job_1' ? deliveries * 7 : 0),
+      inFlightRetryDelaySeconds: ({ jobId, deliveries }) => (jobId === 'job_1'
+        ? deliveries * 7
+        : 0),
       maxInFlightRetries: 10,
     })
-    expect(computed.message.retries).toEqual([{ delaySeconds: 21 }])
+    expect(computed.message.retries).toEqual([
+      { delaySeconds: 21 },
+    ])
   })
 
   it('treats a message with no delivery count as the first delivery', async () => {
@@ -133,7 +156,9 @@ describe('in-flight claim miss backoff', () => {
       toDispatchableJob: (job: StoredJob) => job,
       createJobContext,
     })
-    expect(retries).toEqual([{ delaySeconds: 60 }])
+    expect(retries).toEqual([
+      { delaySeconds: 60 },
+    ])
   })
 
   it('still acks a settled or missing row without ever retrying it', async () => {

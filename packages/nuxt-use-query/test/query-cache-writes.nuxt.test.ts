@@ -19,7 +19,13 @@ it('keeps refused extracted data cleared through native query remount without ch
     .mockResolvedValueOnce(Response.json({ value: 42 }))
     .mockImplementation(async () => Response.json({ statusMessage: 'Forbidden' }, { status: 403 }))
   const requestFetch = $fetch.create({ retry: 0 }, { fetch: transport })
-  const operation = defineNuxtRpcQuery({ key, path: '/api/controlled-static-refusal', response: z.object({ value: z.number() }) })
+  const operation = defineNuxtRpcQuery({
+    key,
+    path: '/api/controlled-static-refusal',
+    response: z.object({
+      value: z.number(),
+    }),
+  })
   const read = () => {
     const scope = effectScope()
     scopes.push(scope)

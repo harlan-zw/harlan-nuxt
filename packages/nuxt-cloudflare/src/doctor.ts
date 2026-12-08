@@ -19,24 +19,29 @@ export function diagnoseWranglerProject(options: DiagnoseWranglerProjectOptions)
   if (loaded._tag === 'invalid') {
     return {
       configPath: loaded.path,
-      diagnostics: [{
-        _tag: 'error',
-        code: 'wrangler-config-unreadable',
-        message: 'Wrangler could not read the effective config. Build Nuxt again or run Wrangler locally for validation details.',
-        sourcePath: loaded.path ?? 'wrangler config',
-      }, ...diagnoseWranglerSourceConfigs(sourceConfigPaths)],
+      diagnostics: [
+        {
+          _tag: 'error',
+          code: 'wrangler-config-unreadable',
+          message: 'Wrangler could not read the effective config. Build Nuxt again or run Wrangler locally for validation details.',
+          sourcePath: loaded.path ?? 'wrangler config',
+        },
+        ...diagnoseWranglerSourceConfigs(sourceConfigPaths),
+      ],
       sourceConfigPaths,
     }
   }
   if (!loaded.path && sourceConfigPaths.length === 0) {
     return {
       configPath: undefined,
-      diagnostics: [{
-        _tag: 'error',
-        code: 'wrangler-config-missing',
-        message: 'No authored or generated Wrangler config exists. Build Nuxt before running doctor.',
-        sourcePath: options.cwd,
-      }],
+      diagnostics: [
+        {
+          _tag: 'error',
+          code: 'wrangler-config-missing',
+          message: 'No authored or generated Wrangler config exists. Build Nuxt before running doctor.',
+          sourcePath: options.cwd,
+        },
+      ],
       sourceConfigPaths,
     }
   }

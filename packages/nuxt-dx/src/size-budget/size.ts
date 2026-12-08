@@ -16,5 +16,7 @@ export function formatBytes(bytes: number): string {
 
 /** A change in size always carries its direction, so `0 B` never reads as a shrink. */
 export function formatDelta(bytes: number): string {
-  return `${bytes < 0 ? '-' : '+'}${formatBytes(Math.abs(bytes))}`
+  return `${bytes < 0
+    ? '-'
+    : '+'}${formatBytes(Math.abs(bytes))}`
 }

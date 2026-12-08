@@ -3,7 +3,13 @@ import { afterAll, describe, it } from 'vitest'
 import { shouldEmitWideEvent } from '../src/runtime/server/production-policy'
 
 const exclude = /^(?:\/api\/_nuxt_icon\/.*|\/api\/_content\/.*|\/api\/_mdc\/.*)$/
-const sampling = { info: 10, keep: [{ duration: 1000 }, { status: 400 }] }
+const sampling = {
+  info: 10,
+  keep: [
+    { duration: 1000 },
+    { status: 400 },
+  ],
+}
 const request: WideEventRecord = {
   durationMs: 10,
   kind: 'request',

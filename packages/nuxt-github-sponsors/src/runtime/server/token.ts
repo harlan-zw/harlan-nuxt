@@ -9,6 +9,8 @@ export function readSponsorToken(
   env: Record<string, string | undefined>,
   config: { tokenEnv?: string, token?: string },
 ): string | undefined {
-  const fromEnv = config.tokenEnv ? env[config.tokenEnv]?.trim() : undefined
+  const fromEnv = config.tokenEnv
+    ? env[config.tokenEnv]?.trim()
+    : undefined
   return fromEnv || config.token?.trim() || undefined
 }

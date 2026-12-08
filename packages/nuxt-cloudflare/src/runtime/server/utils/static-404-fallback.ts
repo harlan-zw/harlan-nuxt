@@ -241,7 +241,9 @@ export function wrapNativeFetchWithStatic404(
       return fetch(request)
 
     const enclosing = options.enclosingRequest?.()
-    const enclosingUrl = enclosing ? new URL(enclosing.url) : undefined
+    const enclosingUrl = enclosing
+      ? new URL(enclosing.url)
+      : undefined
     const isInternalErrorRender = hasRenderingErrorMarker((request as InternalErrorRequest).context)
       || Boolean(enclosingUrl && !isNuxtErrorPathname(enclosingUrl.pathname))
 
@@ -303,7 +305,9 @@ function originFromHeaders(headers: Headers): string {
   if (!host)
     return 'https://localhost'
   const rawProto = firstHeaderToken(headers.get('x-forwarded-proto'))?.toLowerCase()
-  const proto = rawProto === 'http' || rawProto === 'https' ? rawProto : 'https'
+  const proto = rawProto === 'http' || rawProto === 'https'
+    ? rawProto
+    : 'https'
   try {
     return new URL(`${proto}://${host}`).origin
   }

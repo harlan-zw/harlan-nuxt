@@ -74,7 +74,9 @@ export function describeTaskFailure(name: string, error: unknown): TaskFailureRe
   return {
     error,
     tags: { task: name },
-    context: { nitro_task: { name } },
+    context: {
+      nitro_task: { name },
+    },
   }
 }
 
@@ -97,7 +99,9 @@ export function withTaskReporting<Result>(
   if (isReportingTask(task))
     return task as ReportingTask<Result>
   const wrapped: ReportingTask<Result> = {
-    ...(task.meta ? { meta: task.meta } : {}),
+    ...(task.meta
+      ? { meta: task.meta }
+      : {}),
     run: async (context) => {
       try {
         return await task.run(context ?? {})

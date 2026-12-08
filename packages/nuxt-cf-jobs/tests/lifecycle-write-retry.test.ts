@@ -22,7 +22,13 @@ const overloaded = () => new Error('D1_ERROR: D1 DB is overloaded. Requests queu
 type Outcome = 'complete' | 'throw' | 'release' | 'fail'
 
 function storedJob(outcome: Outcome): StoredJob {
-  return { id: `job_${outcome}`, queue: 'default', payload: buildJobPayload(`demo/${outcome}`, {}), attempts: 1, batchId: null }
+  return {
+    id: `job_${outcome}`,
+    queue: 'default',
+    payload: buildJobPayload(`demo/${outcome}`, {}),
+    attempts: 1,
+    batchId: null,
+  }
 }
 
 const handlers = {
@@ -33,8 +39,16 @@ const handlers = {
 const registry = defineJobRegistry([
   defineJob({ name: 'demo/complete', queue: 'default', handle: handlers.complete }),
   defineJob({ name: 'demo/throw', queue: 'default', handle: handlers.throw }),
-  defineJob({ name: 'demo/release', queue: 'default', async handle(_p, ctx) { await ctx.release(30) } }),
-  defineJob({ name: 'demo/fail', queue: 'default', async handle(_p, ctx) { await ctx.fail('bad input') } }),
+  defineJob({
+    name: 'demo/release',
+    queue: 'default',
+    async handle(_p, ctx) { await ctx.release(30) },
+  }),
+  defineJob({
+    name: 'demo/fail',
+    queue: 'default',
+    async handle(_p, ctx) { await ctx.fail('bad input') },
+  }),
 ])
 
 type Write = (...args: unknown[]) => Promise<void>
@@ -57,7 +71,9 @@ async function run(outcome: Outcome, writes: { completeJob?: Write, failJob?: Wr
     completeJob: writes.completeJob ?? vi.fn<Write>(async () => {}),
     failJob: writes.failJob ?? vi.fn<Write>(async () => {}),
     releaseJob: writes.releaseJob ?? vi.fn<Write>(async () => {}),
-    ...(writes.confirmLifecycleWrite ? { confirmLifecycleWrite: writes.confirmLifecycleWrite } : {}),
+    ...(writes.confirmLifecycleWrite
+      ? { confirmLifecycleWrite: writes.confirmLifecycleWrite }
+      : {}),
   }
   const onTerminalFailure = vi.fn()
   const result = await runDurableJobMessage<StoredJob, StoredJob>({
@@ -87,20 +103,32 @@ async function run(outcome: Outcome, writes: { completeJob?: Write, failJob?: Wr
     maxAttemptsOf: () => 1,
     isPermanentFailure: () => false,
     onTerminalFailure,
-    lifecycleWriteRetry: { backoffMs: () => 0, redeliveryDelaySeconds: 900 },
+    lifecycleWriteRetry: {
+      backoffMs: () => 0,
+      redeliveryDelaySeconds: 900,
+    },
     ...extra,
   })
-  return { result, message, lifecycle, onTerminalFailure }
+  return {
+    result,
+    message,
+    lifecycle,
+    onTerminalFailure,
+  }
 }
 
 describe('lifecycle write retry', () => {
   it('retries a transient release and then retries the message as usual', async () => {
-    const releaseJob = writeThatThrows([overloaded()])
+    const releaseJob = writeThatThrows([
+      overloaded(),
+    ])
     const { result, message } = await run('throw', { releaseJob })
 
     expect(result.status).toBe('errored')
     expect(releaseJob).toHaveBeenCalledTimes(2)
-    expect(message.retries).toEqual([{ delaySeconds: 5 }])
+    expect(message.retries).toEqual([
+      { delaySeconds: 5 },
+    ])
   })
 
   it.each([
@@ -116,11 +144,18 @@ describe('lifecycle write retry', () => {
 
     expect(result).toEqual({
       status: 'write-deferred',
-      deferral: { write, tries: 3, delaySeconds: 900, cause },
+      deferral: {
+        write,
+        tries: 3,
+        delaySeconds: 900,
+        cause,
+      },
     })
     expect(failing).toHaveBeenCalledTimes(3)
     // The redelivery reclaims the reservation once the window passes.
-    expect(message.retries).toEqual([{ delaySeconds: 900 }])
+    expect(message.retries).toEqual([
+      { delaySeconds: 900 },
+    ])
     expect(message.acked).toBe(false)
     // A write failure is never a handler failure: nothing else settles the row.
     const others = (['completeJob', 'failJob', 'releaseJob'] as const).filter(k => k !== key)
@@ -130,7 +165,10 @@ describe('lifecycle write retry', () => {
   })
 
   it('treats an ownership miss after a lost response as the earlier write committing', async () => {
-    const completeJob = writeThatThrows([new Error('D1_ERROR: Network connection lost.'), new DurableJobOwnershipError('job_complete')])
+    const completeJob = writeThatThrows([
+      new Error('D1_ERROR: Network connection lost.'),
+      new DurableJobOwnershipError('job_complete'),
+    ])
     const { result, message } = await run('complete', { completeJob })
 
     expect(result.status).toBe('completed')
@@ -138,10 +176,15 @@ describe('lifecycle write retry', () => {
   })
 
   it('still acks an obsolete delivery whose first write misses ownership', async () => {
-    const completeJob = writeThatThrows([new DurableJobOwnershipError('job_complete')])
+    const completeJob = writeThatThrows([
+      new DurableJobOwnershipError('job_complete'),
+    ])
     const { result, message } = await run('complete', { completeJob })
 
-    expect(result).toEqual({ status: 'in-flight', inFlight: { _tag: 'obsolete-delivery' } })
+    expect(result).toEqual({
+      status: 'in-flight',
+      inFlight: { _tag: 'obsolete-delivery' },
+    })
     expect(message.acked).toBe(true)
   })
 
@@ -166,17 +209,29 @@ describe('lifecycle write retry', () => {
 
 describe('lifecycle write confirmation', () => {
   it('acks a stale claimant whose retry misses ownership and whose write never landed', async () => {
-    const completeJob = writeThatThrows([overloaded(), new DurableJobOwnershipError('job_complete')])
-    const { result, message } = await run('complete', { completeJob, confirmLifecycleWrite: async () => 'not-landed' })
+    const completeJob = writeThatThrows([
+      overloaded(),
+      new DurableJobOwnershipError('job_complete'),
+    ])
+    const { result, message } = await run('complete', {
+      completeJob,
+      confirmLifecycleWrite: async () => 'not-landed',
+    })
 
-    expect(result).toEqual({ status: 'in-flight', inFlight: { _tag: 'obsolete-delivery' } })
+    expect(result).toEqual({
+      status: 'in-flight',
+      inFlight: { _tag: 'obsolete-delivery' },
+    })
     expect(message.acked).toBe(true)
   })
 
   it('treats a final transient failure as written when the read shows it landed', async () => {
     const cause = overloaded()
     const completeJob = writeThatThrows([cause, cause, cause])
-    const { result, message } = await run('complete', { completeJob, confirmLifecycleWrite: async () => 'landed' })
+    const { result, message } = await run('complete', {
+      completeJob,
+      confirmLifecycleWrite: async () => 'landed',
+    })
 
     expect(result.status).toBe('completed')
     expect(message.acked).toBe(true)
@@ -186,7 +241,11 @@ describe('lifecycle write confirmation', () => {
     const cause = overloaded()
     const releaseJob = writeThatThrows(Array.from({ length: 10 }).fill(cause))
     const { result } = await run('throw', { releaseJob }, {
-      lifecycleWriteRetry: { retries: Number.POSITIVE_INFINITY, backoffMs: () => 0, redeliveryDelaySeconds: 900 },
+      lifecycleWriteRetry: {
+        retries: Number.POSITIVE_INFINITY,
+        backoffMs: () => 0,
+        redeliveryDelaySeconds: 900,
+      },
     })
 
     expect(result.status).toBe('write-deferred')
@@ -203,11 +262,15 @@ describe('isTransientD1WriteError', () => {
     ['no such column: duration_ms', false],
     ['D1 DB\'s isolate exceeded its memory limit', false],
   ])('classifies %j as transient=%s', (message, expected) => {
-    expect(isTransientD1WriteError({ error: new Error(message) })).toBe(expected)
+    expect(isTransientD1WriteError({
+      error: new Error(message),
+    })).toBe(expected)
   })
 
   it('reads the cause chain of a wrapped driver error', () => {
-    const error = new Error('Failed query: UPDATE jobs', { cause: overloaded() })
+    const error = new Error('Failed query: UPDATE jobs', {
+      cause: overloaded(),
+    })
     expect(isTransientD1WriteError({ error })).toBe(true)
   })
 })

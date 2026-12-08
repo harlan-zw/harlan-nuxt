@@ -29,7 +29,9 @@ const GitHubSponsorsResponseSchema = z.object({
       }),
     }).nullable(),
   }).optional(),
-  errors: z.array(z.object({ message: z.string() }).passthrough()).optional(),
+  errors: z.array(z.object({
+    message: z.string(),
+  }).passthrough()).optional(),
 })
 
 const SPONSORS_QUERY = `
@@ -123,8 +125,14 @@ export async function fetchGitHubSponsorFeed(input: {
   if (!token)
     return { _tag: 'unavailable', reason: 'not-configured' }
   const result = await fetchGitHubSponsorships({ ...input, token })
-  if (result._tag === 'err')
-    return { _tag: 'unavailable', reason: 'upstream-error', errorTag: result.errorTag, errorMessage: result.errorMessage }
+  if (result._tag === 'err') {
+    return {
+      _tag: 'unavailable',
+      reason: 'upstream-error',
+      errorTag: result.errorTag,
+      errorMessage: result.errorMessage,
+    }
+  }
   const prepared = preparePublicSponsors(result.sponsorships, input.tiers, input.overrides)
   return { _tag: 'available', collection: prepared.collection, unmatchedOverrides: prepared.unmatchedOverrides }
 }
@@ -140,10 +148,16 @@ export function toGitHubSponsorsResponse(
 ): GitHubSponsorsResponse {
   if (result._tag === 'available')
     return { _tag: 'available', fetchedAt, ...result.collection }
-  if (result.reason === 'upstream-error')
+  if (result.reason === 'upstream-error') {
     // `errorMessage` deliberately stops here. The browser gets the tag, the server log
     // gets what GitHub said, so upstream detail never reaches a page.
-    return { _tag: 'unavailable', reason: 'upstream-error', errorTag: result.errorTag, ...fallback }
+    return {
+      _tag: 'unavailable',
+      reason: 'upstream-error',
+      errorTag: result.errorTag,
+      ...fallback,
+    }
+  }
   return { _tag: 'unavailable', reason: 'not-configured', ...fallback }
 }
 
@@ -160,7 +174,10 @@ async function fetchActiveGitHubSponsors(input: {
 
   for (let page = 0; page < 10; page++) {
     const response = await fetchImpl('https://api.github.com/graphql', {
-      body: JSON.stringify({ query: SPONSORS_QUERY, variables: { cursor, login: input.login } }),
+      body: JSON.stringify({
+        query: SPONSORS_QUERY,
+        variables: { cursor, login: input.login },
+      }),
       headers: {
         'accept': 'application/vnd.github+json',
         'authorization': `Bearer ${input.token}`,
@@ -171,29 +188,50 @@ async function fetchActiveGitHubSponsors(input: {
       signal: AbortSignal.timeout(input.timeoutMs ?? 10_000),
     }).then(
       response => ({ _tag: 'ok' as const, response }),
-      cause => ({ _tag: 'err' as const, error: sponsorsError('NetworkError', 'GitHub Sponsors request failed', { cause }) }),
+      cause => ({
+        _tag: 'err' as const,
+        error: sponsorsError('NetworkError', 'GitHub Sponsors request failed', { cause }),
+      }),
     )
     if (response._tag === 'err')
       return response
     if (!response.response.ok) {
-      return { _tag: 'err', error: sponsorsError('HttpError', `GitHub Sponsors request failed with status ${response.response.status}`, { status: response.response.status }) }
+      return {
+        _tag: 'err',
+        error: sponsorsError('HttpError', `GitHub Sponsors request failed with status ${response.response.status}`, { status: response.response.status }),
+      }
     }
 
     const json = await response.response.json().then(
       value => ({ _tag: 'ok' as const, value }),
-      cause => ({ _tag: 'err' as const, error: sponsorsError('InvalidResponse', 'GitHub Sponsors returned invalid JSON', { cause }) }),
+      cause => ({
+        _tag: 'err' as const,
+        error: sponsorsError('InvalidResponse', 'GitHub Sponsors returned invalid JSON', { cause }),
+      }),
     )
     if (json._tag === 'err')
       return json
     const result = GitHubSponsorsResponseSchema.safeParse(json.value)
-    if (!result.success)
-      return { _tag: 'err', error: sponsorsError('InvalidResponse', 'GitHub Sponsors response did not match the expected schema', { cause: result.error }) }
-    if (result.data.errors?.length)
-      return { _tag: 'err', error: sponsorsError('GraphQLError', result.data.errors[0]?.message || 'GitHub Sponsors returned an unknown GraphQL error') }
+    if (!result.success) {
+      return {
+        _tag: 'err',
+        error: sponsorsError('InvalidResponse', 'GitHub Sponsors response did not match the expected schema', { cause: result.error }),
+      }
+    }
+    if (result.data.errors?.length) {
+      return {
+        _tag: 'err',
+        error: sponsorsError('GraphQLError', result.data.errors[0]?.message || 'GitHub Sponsors returned an unknown GraphQL error'),
+      }
+    }
 
     const connection = result.data.data?.user?.sponsorshipsAsMaintainer
-    if (!connection)
-      return { _tag: 'err', error: sponsorsError('UserNotFound', `GitHub Sponsors user ${input.login} was not found`) }
+    if (!connection) {
+      return {
+        _tag: 'err',
+        error: sponsorsError('UserNotFound', `GitHub Sponsors user ${input.login} was not found`),
+      }
+    }
 
     for (const node of connection.nodes) {
       if (!node.isActive || !node.sponsorEntity || !node.tier || node.tier.isOneTime)
@@ -214,12 +252,19 @@ async function fetchActiveGitHubSponsors(input: {
 
     if (!connection.pageInfo.hasNextPage)
       return { _tag: 'ok', value: sponsors }
-    if (!connection.pageInfo.endCursor)
-      return { _tag: 'err', error: sponsorsError('PaginationError', 'GitHub Sponsors pagination cursor was missing') }
+    if (!connection.pageInfo.endCursor) {
+      return {
+        _tag: 'err',
+        error: sponsorsError('PaginationError', 'GitHub Sponsors pagination cursor was missing'),
+      }
+    }
     cursor = connection.pageInfo.endCursor
   }
 
-  return { _tag: 'err', error: sponsorsError('PaginationError', 'GitHub Sponsors pagination exceeded 10 pages') }
+  return {
+    _tag: 'err',
+    error: sponsorsError('PaginationError', 'GitHub Sponsors pagination exceeded 10 pages'),
+  }
 }
 
 export function preparePublicSponsors(
@@ -235,10 +280,14 @@ export function preparePublicSponsors(
     .map((sponsorship) => {
       const overrideKey = sponsorship.sponsor.login in overrides
         ? sponsorship.sponsor.login
-        : sponsorship.sponsor.name in overrides ? sponsorship.sponsor.name : undefined
+        : sponsorship.sponsor.name in overrides
+          ? sponsorship.sponsor.name
+          : undefined
       if (overrideKey !== undefined)
         matchedOverrides.add(overrideKey)
-      const override = overrideKey === undefined ? undefined : overrides[overrideKey]
+      const override = overrideKey === undefined
+        ? undefined
+        : overrides[overrideKey]
       const websiteUrl = override && 'websiteUrl' in override
         ? normalizeWebsiteUrl(override.websiteUrl ?? null)
         : normalizeWebsiteUrl(sponsorship.sponsor.websiteUrl)
@@ -269,7 +318,9 @@ function normalizeWebsiteUrl(value: string | null): string | null {
   if (!value)
     return null
   try {
-    return safeHttpUrl(/^https?:\/\//i.test(value) ? value : `https://${value}`)?.replace(/\/$/, '') ?? null
+    return safeHttpUrl(/^https?:\/\//i.test(value)
+      ? value
+      : `https://${value}`)?.replace(/\/$/, '') ?? null
   }
   catch {
     return null
@@ -279,7 +330,9 @@ function normalizeWebsiteUrl(value: string | null): string | null {
 function safeHttpUrl(value: string): string | null {
   try {
     const url = new URL(value)
-    return url.protocol === 'http:' || url.protocol === 'https:' ? url.toString() : null
+    return url.protocol === 'http:' || url.protocol === 'https:'
+      ? url.toString()
+      : null
   }
   catch {
     // Provider-controlled URLs are optional display data. Reject malformed values.
@@ -292,8 +345,12 @@ function sponsorsError(
   message: string,
   details: { cause?: unknown, status?: number } = {},
 ): GitHubSponsorsFetchError {
-  return Object.assign(new Error(message, details.cause === undefined ? undefined : { cause: details.cause }), {
+  return Object.assign(new Error(message, details.cause === undefined
+    ? undefined
+    : { cause: details.cause }), {
     _tag: tag,
-    ...(details.status === undefined ? {} : { status: details.status }),
+    ...(details.status === undefined
+      ? {}
+      : { status: details.status }),
   })
 }

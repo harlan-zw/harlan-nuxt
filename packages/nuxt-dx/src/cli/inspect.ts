@@ -25,7 +25,9 @@ export const inspect = defineCommand({
     if (!Number.isFinite(timeout) || timeout <= 0)
       throw new Error('If using --timeout, provide a positive number of milliseconds.')
     const absolute = /^[a-z][a-z\d+.-]*:/i.test(args.target)
-    const url = resolveInspectionTarget(args.target, absolute ? undefined : await discoverDevServer(args.cwd))
+    const url = resolveInspectionTarget(args.target, absolute
+      ? undefined
+      : await discoverDevServer(args.cwd))
     const browser = await chromium.launch().catch((error: unknown) => {
       throw new Error('Chromium could not start. Run `pnpm exec nuxt-dx install-browser`.', { cause: error })
     })
@@ -43,16 +45,24 @@ export const inspect = defineCommand({
           dropped = true
           return
         }
-        captured.push({ kind, message: message.slice(0, 10000) })
+        captured.push({
+          kind,
+          message: message.slice(0, 10000),
+        })
       }
       page.on('pageerror', error => record('error', error.message))
       page.on('console', (message) => {
-        if (message.type() === 'error' || message.type() === 'warning')
-          record(message.type() === 'error' ? 'error' : 'warning', message.text())
+        if (message.type() === 'error' || message.type() === 'warning') {
+          record(message.type() === 'error'
+            ? 'error'
+            : 'warning', message.text())
+        }
       })
       let incomplete: string | undefined
       const response = await page.goto(url, { waitUntil: 'load', timeout }).catch((error: unknown) => {
-        incomplete = `Navigation failed: ${error instanceof Error ? error.message : String(error)}`
+        incomplete = `Navigation failed: ${error instanceof Error
+          ? error.message
+          : String(error)}`
         record('error', incomplete)
         return null
       })
@@ -61,9 +71,13 @@ export const inspect = defineCommand({
       if (response?.ok()) {
         await page.waitForFunction(() => {
           const diagnostics = window.__NUXT_DX_DIAGNOSTICS__
-          return diagnostics ? diagnostics.status !== 'pending' : window.__NUXT_DX_PAYLOAD__ !== undefined
+          return diagnostics
+            ? diagnostics.status !== 'pending'
+            : window.__NUXT_DX_PAYLOAD__ !== undefined
         }, {}, { timeout }).catch((error: unknown) => {
-          incomplete = `No hydration signal arrived. Check Nuxt DX configuration or increase --timeout. ${error instanceof Error ? error.message : String(error)}`
+          incomplete = `No hydration signal arrived. Check Nuxt DX configuration or increase --timeout. ${error instanceof Error
+            ? error.message
+            : String(error)}`
         })
       }
       const state = await page.evaluate(() => ({ diagnostics: window.__NUXT_DX_DIAGNOSTICS__, payload: window.__NUXT_DX_PAYLOAD__ }))
@@ -79,11 +93,16 @@ export const inspect = defineCommand({
       const payload: PayloadUsageReport = state.payload ?? { status: 'unavailable', reason: 'Payload tracking is disabled or missing. For prerendered pages, enable payloadUsage.prerender and rebuild.' }
       if (dropped)
         incomplete = 'The page exceeded the limit of 500 console and browser diagnostics.'
-      const report = createInspectionReport(page.url(), [...rich, ...raw], payload, incomplete)
+      const report = createInspectionReport(page.url(), [
+        ...rich,
+        ...raw,
+      ], payload, incomplete)
       const json = `${JSON.stringify(report, null, 2)}\n`
       if (args.output)
         await writeFile(args.output, json)
-      process.stdout.write(args.json ? json : formatInspectionReport(report))
+      process.stdout.write(args.json
+        ? json
+        : formatInspectionReport(report))
       if (report.diagnostics.some(entry => entry.kind === 'error'))
         process.exitCode = 1
       else if (report.status === 'partial')

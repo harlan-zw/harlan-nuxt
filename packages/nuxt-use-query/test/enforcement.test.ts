@@ -7,7 +7,9 @@ import { resolveContractQueryEnforcementOptions } from '../src/enforcement/optio
 
 describe('contract query enforcer', () => {
   it('adds custom ignore globs without dropping safe defaults', () => {
-    const options = resolveContractQueryEnforcementOptions({ ignore: ['**/*.generated.ts'] })
+    const options = resolveContractQueryEnforcementOptions({
+      ignore: ['**/*.generated.ts'],
+    })
 
     expect(options.ignore).toContain('node_modules')
     expect(options.ignore).toContain('**/*.generated.ts')
@@ -160,7 +162,9 @@ describe('contract query enforcer', () => {
       ],
     })
 
-    const violations = await enforcer.scan('/app', { apiPrefixes: ['/api/private'] })
+    const violations = await enforcer.scan('/app', {
+      apiPrefixes: ['/api/private'],
+    })
 
     expect(violations).toEqual([])
   })

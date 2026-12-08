@@ -33,7 +33,12 @@ export function grantedMcpScopes(
     // A scope listed in both halves must appear once: the granted list is
     // stored on the grant and compared, so a duplicate makes two grants for
     // the same access look different.
-    scopes: [...new Set([...policy.required, ...policy.optional.filter(scope => asked.has(scope))])],
+    scopes: [
+      ...new Set([
+        ...policy.required,
+        ...policy.optional.filter(scope => asked.has(scope)),
+      ]),
+    ],
   }
 }
 
@@ -55,5 +60,7 @@ export function mcpRefreshTokenTtl(
   options: { ttl: number, offlineAccessScope?: string },
 ): number {
   const scope = options.offlineAccessScope ?? 'offline_access'
-  return grantedScopes.includes(scope) ? options.ttl : 0
+  return grantedScopes.includes(scope)
+    ? options.ttl
+    : 0
 }

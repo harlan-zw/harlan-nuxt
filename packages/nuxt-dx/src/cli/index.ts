@@ -22,7 +22,9 @@ async function readSource(path: string): Promise<string | undefined> {
   return await readFile(path, 'utf-8').catch((error: unknown) => {
     if ((error as { code?: string }).code === 'ENOENT')
       return undefined
-    throw new Error(`Cannot read ${path}: ${error instanceof Error ? error.message : String(error)}`)
+    throw new Error(`Cannot read ${path}: ${error instanceof Error
+      ? error.message
+      : String(error)}`)
   })
 }
 
@@ -53,10 +55,18 @@ async function readBaseline(path: string): Promise<Baseline> {
   if (source === undefined)
     return { _tag: 'absent' }
   try {
-    return { _tag: 'usable', snapshot: parseSnapshot(source, path) }
+    return {
+      _tag: 'usable',
+      snapshot: parseSnapshot(source, path),
+    }
   }
   catch (error) {
-    return { _tag: 'unusable', reason: error instanceof Error ? error.message : String(error) }
+    return {
+      _tag: 'unusable',
+      reason: error instanceof Error
+        ? error.message
+        : String(error),
+    }
   }
 }
 
@@ -75,7 +85,11 @@ const compare = defineCommand({
   args: {
     'base': { type: 'positional', description: 'Report from the build you are comparing against', required: true },
     'head': { type: 'positional', description: 'Report from the build you are checking', required: true },
-    'threshold-kb': { type: 'string', description: 'Growth allowed for a single target, never cumulative, before this fails', default: String(DEFAULT_THRESHOLD_KB) },
+    'threshold-kb': {
+      type: 'string',
+      description: 'Growth allowed for a single target, never cumulative, before this fails',
+      default: String(DEFAULT_THRESHOLD_KB),
+    },
     'allow-missing-base': { type: 'boolean', description: 'Report that there is no baseline to compare against and pass, instead of failing. Covers a baseline that is absent, truncated, or written in a format this CLI cannot read', default: false },
   },
   async run({ args }) {
@@ -84,7 +98,9 @@ const compare = defineCommand({
       const head = await readSnapshot(args.head)
       const baseline = await readBaseline(args.base)
       if (baseline._tag !== 'usable') {
-        const reason = baseline._tag === 'unusable' ? baseline.reason : undefined
+        const reason = baseline._tag === 'unusable'
+          ? baseline.reason
+          : undefined
         if (!args['allow-missing-base']) {
           throw new Error(`${reason ?? `No report at ${args.base}.`} Pass --allow-missing-base to treat a baseline you cannot compare against as a pass.`)
         }
@@ -101,7 +117,9 @@ const compare = defineCommand({
         process.exitCode = 1
     }
     catch (error) {
-      process.stderr.write(`${colors.red('✖')} ${error instanceof Error ? error.message : String(error)}\n`)
+      process.stderr.write(`${colors.red('✖')} ${error instanceof Error
+        ? error.message
+        : String(error)}\n`)
       // Distinct from a breach: nothing was compared, so nothing was proven.
       process.exitCode = 2
     }

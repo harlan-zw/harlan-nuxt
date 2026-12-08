@@ -88,7 +88,9 @@ export function registerQueryServerDeadline(
 function resolveStrictestQueryServerDeadline(deadlines: Array<QueryServerDeadline['deadline']>): number | undefined {
   let strictest: number | undefined
   for (const deadline of deadlines) {
-    const ms = typeof deadline === 'function' ? deadline() : deadline
+    const ms = typeof deadline === 'function'
+      ? deadline()
+      : deadline
     if (Number.isFinite(ms) && (strictest == null || ms < strictest))
       strictest = Math.max(0, ms)
   }
@@ -105,7 +107,10 @@ export async function runWithQuerySsrDeadline<T>(options: {
   if (options.deadline <= 0) {
     const error = createQuerySsrDeadlineError(options.deadline)
     options.onDeferred(error)
-    return { [QUERY_SSR_DEADLINE]: { deadline: options.deadline }, error }
+    return {
+      [QUERY_SSR_DEADLINE]: { deadline: options.deadline },
+      error,
+    }
   }
   const controller = new AbortController()
   const abortFromOwner = () => controller.abort(options.signal.reason)
@@ -128,7 +133,10 @@ export async function runWithQuerySsrDeadline<T>(options: {
   })
 
   try {
-    return await Promise.race([options.run(controller.signal), deadline])
+    return await Promise.race([
+      options.run(controller.signal),
+      deadline,
+    ])
   }
   finally {
     if (timeout != null)
@@ -162,6 +170,35 @@ export function isQuerySsrDeferredPayload(value: unknown): value is QuerySsrDefe
     && typeof value === 'object'
     && '_tag' in value
     && value._tag === QUERY_SSR_DEFERRED_PAYLOAD_TAG
+}
+
+export function applyQueryPick<T>(value: T, pick: readonly string[] | undefined): T {
+  if (!pick || value == null || typeof value !== 'object' || Array.isArray(value))
+    return value
+  const picked: Record<string, unknown> = {}
+  for (const key of pick) {
+    if (Object.hasOwn(value, key))
+      picked[key] = (value as Record<string, unknown>)[key]
+  }
+  return picked as T
+}
+
+export function createQueryTransform<T = unknown>(
+  transform: ((input: unknown) => T | Promise<T>) | undefined,
+  pick: readonly string[] | undefined,
+): (input: unknown) => unknown {
+  return (input: unknown) => {
+    if (isQuerySsrDeferredValue(input))
+      return createQuerySsrDeferredPayload()
+    const transformed = transform
+      ? transform(input)
+      : input
+    if (!pick)
+      return transformed
+    if (transformed != null && typeof (transformed as PromiseLike<unknown>).then === 'function')
+      return (transformed as PromiseLike<unknown>).then(resolved => applyQueryPick(resolved, pick))
+    return applyQueryPick(transformed, pick)
+  }
 }
 
 function createQuerySsrDeadlineError(deadline: number): QuerySsrDeadlineError {

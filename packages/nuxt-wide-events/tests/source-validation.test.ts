@@ -23,11 +23,13 @@ describe('validateWideEventSource', () => {
 
     expect(result).toEqual({
       _tag: 'Err',
-      issues: [expect.objectContaining({
-        _tag: 'UnknownField',
-        field: 'password',
-        file: 'server/api/user.ts',
-      })],
+      issues: [
+        expect.objectContaining({
+          _tag: 'UnknownField',
+          field: 'password',
+          file: 'server/api/user.ts',
+        }),
+      ],
     })
   })
 
@@ -42,7 +44,9 @@ describe('validateWideEventSource', () => {
 
     expect(result).toEqual({
       _tag: 'Err',
-      issues: [expect.objectContaining({ _tag: tag })],
+      issues: [
+        expect.objectContaining({ _tag: tag }),
+      ],
     })
   })
 
@@ -54,7 +58,9 @@ describe('validateWideEventSource', () => {
 
     expect(result).toEqual({
       _tag: 'Err',
-      issues: [expect.objectContaining({ _tag: 'UnknownField', field: 'token' })],
+      issues: [
+        expect.objectContaining({ _tag: 'UnknownField', field: 'token' }),
+      ],
     })
   })
 
@@ -67,7 +73,9 @@ describe('validateWideEventSource', () => {
 
     expect(result).toEqual({
       _tag: 'Err',
-      issues: [expect.objectContaining({ _tag: 'UnknownField', field: 'password' })],
+      issues: [
+        expect.objectContaining({ _tag: 'UnknownField', field: 'password' }),
+      ],
     })
   })
 
@@ -113,7 +121,9 @@ describe('validateWideEventSource', () => {
 
     expect(result).toEqual({
       _tag: 'Err',
-      issues: expect.arrayContaining([expect.objectContaining({ _tag: 'InvalidApiReference' })]),
+      issues: expect.arrayContaining([
+        expect.objectContaining({ _tag: 'InvalidApiReference' }),
+      ]),
     })
   })
 
@@ -126,7 +136,9 @@ describe('validateWideEventSource', () => {
 
     expect(result).toEqual({
       _tag: 'Err',
-      issues: [expect.objectContaining({ _tag: 'InvalidApiReference' })],
+      issues: [
+        expect.objectContaining({ _tag: 'InvalidApiReference' }),
+      ],
     })
   })
 
@@ -149,7 +161,9 @@ describe('validateWideEventSource', () => {
 
     expect(result).toEqual({
       _tag: 'Err',
-      issues: [expect.objectContaining({ _tag: 'UnknownField', field: 'password' })],
+      issues: [
+        expect.objectContaining({ _tag: 'UnknownField', field: 'password' }),
+      ],
     })
   })
 
@@ -164,7 +178,9 @@ describe('validateWideEventSource', () => {
 
     expect(result).toEqual({
       _tag: 'Err',
-      issues: [expect.objectContaining({ _tag: 'UnknownField', field: 'password' })],
+      issues: [
+        expect.objectContaining({ _tag: 'UnknownField', field: 'password' }),
+      ],
     })
   })
 
@@ -176,7 +192,9 @@ describe('validateWideEventSource', () => {
 
     expect(result).toEqual({
       _tag: 'Err',
-      issues: [expect.objectContaining({ _tag: 'UnknownField', field: 'password' })],
+      issues: [
+        expect.objectContaining({ _tag: 'UnknownField', field: 'password' }),
+      ],
     })
   })
 
@@ -200,7 +218,9 @@ describe('validateWideEventSource', () => {
 
     expect(result).toEqual({
       _tag: 'Err',
-      issues: [expect.objectContaining({ _tag: tag })],
+      issues: [
+        expect.objectContaining({ _tag: tag }),
+      ],
     })
   })
 
@@ -215,7 +235,9 @@ describe('validateWideEventSource', () => {
 
     expect(result).toEqual({
       _tag: 'Err',
-      issues: [expect.objectContaining({ _tag: 'UnknownField', field: 'password' })],
+      issues: [
+        expect.objectContaining({ _tag: 'UnknownField', field: 'password' }),
+      ],
     })
   })
 
@@ -227,7 +249,9 @@ describe('validateWideEventSource', () => {
 
     expect(result).toEqual({
       _tag: 'Err',
-      issues: [expect.objectContaining({ _tag: 'UnknownField', field: 'password' })],
+      issues: [
+        expect.objectContaining({ _tag: 'UnknownField', field: 'password' }),
+      ],
     })
   })
 

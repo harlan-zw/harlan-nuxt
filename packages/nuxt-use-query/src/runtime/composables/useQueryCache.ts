@@ -44,7 +44,9 @@ export class NuxtQueryRefreshError extends Error {
   readonly failures: ReturnType<typeof readNuxtDataRefreshFailures>
 
   constructor(failures: ReturnType<typeof readNuxtDataRefreshFailures>) {
-    super(`Failed to refresh ${failures.length} active ${failures.length === 1 ? 'query' : 'queries'}.`)
+    super(`Failed to refresh ${failures.length} active ${failures.length === 1
+      ? 'query'
+      : 'queries'}.`)
     this.name = 'NuxtQueryRefreshError'
     this.failures = failures
   }

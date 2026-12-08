@@ -19,8 +19,18 @@ export default defineNuxtModule<ModuleOptions>({
     listenersDir: 'server/listeners',
     eventsPattern: '**/*.ts',
     listenersPattern: '**/*.ts',
-    eventsIgnore: ['**/_*.ts', '**/*.d.ts', '**/*.test.ts', '**/*.spec.ts'],
-    listenersIgnore: ['**/_*.ts', '**/*.d.ts', '**/*.test.ts', '**/*.spec.ts'],
+    eventsIgnore: [
+      '**/_*.ts',
+      '**/*.d.ts',
+      '**/*.test.ts',
+      '**/*.spec.ts',
+    ],
+    listenersIgnore: [
+      '**/_*.ts',
+      '**/*.d.ts',
+      '**/*.test.ts',
+      '**/*.spec.ts',
+    ],
     scanLayers: true,
   },
   async setup(options, nuxt) {
@@ -32,12 +42,17 @@ export default defineNuxtModule<ModuleOptions>({
     const cfJobsQueues = Object.keys((nuxt.options as unknown as {
       cfJobs?: { queues?: Record<string, unknown> }
     }).cfJobs?.queues ?? {})
-    const layerRoots = [nuxt.options.rootDir, ...nuxt.options._layers.map(layer => layer.config.rootDir)]
+    const layerRoots = [
+      nuxt.options.rootDir,
+      ...nuxt.options._layers.map(layer => layer.config.rootDir),
+    ]
     const resolvedOptions: ModuleOptions = {
       ...options,
       queues: resolveQueueNames(options.queues, cfJobsQueues),
       ...(options.queuedDeliveryContext
-        ? { queuedDeliveryContext: resolveDeclaredFile('queuedDeliveryContext', options.queuedDeliveryContext, layerRoots) }
+        ? {
+            queuedDeliveryContext: resolveDeclaredFile('queuedDeliveryContext', options.queuedDeliveryContext, layerRoots),
+          }
         : {}),
     }
     const observerPath = options.observer
@@ -51,8 +66,14 @@ export default defineNuxtModule<ModuleOptions>({
     installEventRegistryTemplates(resolvedOptions, nuxt, resolve(nuxt.options.buildDir, 'domain-events'))
 
     addServerImports([
-      { name: 'defineEvent', from: resolver.resolve('./runtime/server/definitions') },
-      { name: 'defineListener', from: resolver.resolve('./runtime/server/definitions') },
+      {
+        name: 'defineEvent',
+        from: resolver.resolve('./runtime/server/definitions'),
+      },
+      {
+        name: 'defineListener',
+        from: resolver.resolve('./runtime/server/definitions'),
+      },
       { name: 'dispatchEvent', from: '#domain-events/server' },
       { name: 'dispatchEventAndDrain', from: '#domain-events/server' },
       { name: 'planEvent', from: '#domain-events/server' },

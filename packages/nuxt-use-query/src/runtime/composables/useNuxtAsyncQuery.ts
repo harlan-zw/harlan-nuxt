@@ -8,7 +8,7 @@ import { computed, ref, toValue } from 'vue'
 import { useAsyncData, useNuxtApp } from '#app'
 import { applyQueryAddon } from '../query-addon'
 import { createQueryGetCachedData } from '../query-cached-data'
-import { createQuerySsrDeferredPayload, getQuerySsrDeadline, isQuerySsrDeferredValue, registerQueryServerDeadline, resolveQueryServerOption, runWithQuerySsrDeadline } from '../query-server-option'
+import { createQueryTransform, getQuerySsrDeadline, isQuerySsrDeferredValue, registerQueryServerDeadline, resolveQueryServerOption, runWithQuerySsrDeadline } from '../query-server-option'
 import { useQueryTelemetry } from '../query-telemetry'
 import { useQueryCache } from './useQueryCache'
 
@@ -58,6 +58,7 @@ export function useNuxtAsyncQuery<ResT, DataT = ResT, ErrorT = unknown>(
     enabled: enabledOption = true,
     gcTime = 5 * 60_000,
     keepPreviousData = true,
+    pick,
     refetchInterval,
     refetchOnMount = true,
     refetchOnReconnect = true,
@@ -118,8 +119,20 @@ export function useNuxtAsyncQuery<ResT, DataT = ResT, ErrorT = unknown>(
         (error) => {
           const deadline = getQuerySsrDeadline(error)
           telemetry.finish(deadline == null
-            ? { _tag: 'started', error, state, status: 'error' }
-            : { _tag: 'started', deadline, error, reason: 'ssr-deadline', state, status: 'deferred' })
+            ? {
+                _tag: 'started',
+                error,
+                state,
+                status: 'error',
+              }
+            : {
+                _tag: 'started',
+                deadline,
+                error,
+                reason: 'ssr-deadline',
+                state,
+                status: 'deferred',
+              })
           throw error
         },
       )
@@ -134,11 +147,10 @@ export function useNuxtAsyncQuery<ResT, DataT = ResT, ErrorT = unknown>(
       enabled,
       immediate: asyncOptions.immediate ?? enabled.value,
       server: resolvedServerOption.server,
-      transform: async (input: ResT) => {
-        if (isQuerySsrDeferredValue(input))
-          return createQuerySsrDeferredPayload() as DataT
-        return asyncOptions.transform ? await asyncOptions.transform(input) : input as unknown as DataT
-      },
+      transform: createQueryTransform(
+        asyncOptions.transform as ((input: unknown) => DataT | Promise<DataT>) | undefined,
+        pick as readonly string[] | undefined,
+      ) as AsyncDataOptions<ResT, DataT>['transform'],
       dedupe: asyncOptions.dedupe ?? 'defer',
       getCachedData: createQueryGetCachedData(cache, staleTime, asyncOptions.getCachedData as QueryGetCachedData | undefined) as AsyncDataOptions<ResT, DataT>['getCachedData'],
     } as AsyncDataOptions<ResT, DataT>,

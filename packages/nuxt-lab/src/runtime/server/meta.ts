@@ -13,7 +13,9 @@ export default defineEventHandler(() => {
   const dir = config.dir ?? ''
   const rootDir = config.rootDir ?? dir
   const routePrefix = config.routePrefix ?? '/_lab'
-  const experiments = dir ? scanLabDirectory(dir, rootDir) : []
+  const experiments = dir
+    ? scanLabDirectory(dir, rootDir)
+    : []
   const warningCount = experiments.reduce((sum, exp) => sum + exp.warnings.length, 0)
 
   return {

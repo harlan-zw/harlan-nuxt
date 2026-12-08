@@ -8,7 +8,7 @@ import { computed, ref, toValue } from 'vue'
 import { useFetch, useNuxtApp, useRequestFetch } from '#app'
 import { applyQueryAddon } from '../query-addon'
 import { createQueryGetCachedData } from '../query-cached-data'
-import { createQuerySsrDeferredPayload, getQuerySsrDeadline, isQuerySsrDeferredValue, registerQueryServerDeadline, resolveQueryServerOption, runWithQuerySsrDeadline } from '../query-server-option'
+import { createQueryTransform, getQuerySsrDeadline, registerQueryServerDeadline, resolveQueryServerOption, runWithQuerySsrDeadline } from '../query-server-option'
 import { useQueryTelemetry } from '../query-telemetry'
 import { useQueryCache } from './useQueryCache'
 
@@ -93,6 +93,7 @@ export function useNuxtQuery(
     enabled: enabledOption = true,
     gcTime = 5 * 60_000,
     keepPreviousData = true,
+    pick,
     refetchInterval,
     refetchOnMount = true,
     refetchOnReconnect = true,
@@ -130,7 +131,12 @@ export function useNuxtQuery(
     const deadline = getQuerySsrDeadline(error)
     const finish = deadline == null
       ? { error, status }
-      : { deadline, error, reason: 'ssr-deadline' as const, status: 'deferred' as const }
+      : {
+          deadline,
+          error,
+          reason: 'ssr-deadline' as const,
+          status: 'deferred' as const,
+        }
     telemetry.finish(state
       ? { _tag: 'started', state, ...finish }
       : {
@@ -150,7 +156,14 @@ export function useNuxtQuery(
     if (state)
       activeTelemetryStates.delete(state)
     telemetry.finish(state
-      ? { _tag: 'started', deadline, error, reason: 'ssr-deadline', state, status: 'deferred' }
+      ? {
+          _tag: 'started',
+          deadline,
+          error,
+          reason: 'ssr-deadline',
+          state,
+          status: 'deferred',
+        }
       : {
           _tag: 'unstarted',
           deadline,
@@ -227,14 +240,14 @@ export function useNuxtQuery(
 
   const query = _useFetch(request as any, {
     ...fetchOptions,
-    ...(deadlineFetch == null ? {} : { $fetch: deadlineFetch }),
+    ...(deadlineFetch == null
+      ? {}
+      : { $fetch: deadlineFetch }),
     enabled,
     key,
     immediate: fetchOptions.immediate ?? enabled.value,
     server: resolvedServerOption.server,
-    transform: (input: unknown) => isQuerySsrDeferredValue(input)
-      ? createQuerySsrDeferredPayload()
-      : fetchOptions.transform ? fetchOptions.transform(input) : input,
+    transform: createQueryTransform(fetchOptions.transform, pick as readonly string[] | undefined),
     // Nuxt's default dedupe is 'cancel' which aborts the in-flight request on
     // a concurrent same-key call — the server has usually already received
     // the cancelled request, so two sibling components mounting the same
@@ -271,7 +284,9 @@ function createQueryDeadlineFetch(
   return (async (request: unknown, options: Record<string, any> = {}) => {
     const { $fetch: _ignored, signal = new AbortController().signal, ...fetchOptions } = options
     // Nuxt's own default: forward the request context to same-origin paths only.
-    const transport = fetch ?? (isServerRelativeRequest(request, fetchOptions.baseURL) ? requestFetch : globalThis.$fetch as unknown as QueryFetch)
+    const transport = fetch ?? (isServerRelativeRequest(request, fetchOptions.baseURL)
+      ? requestFetch
+      : globalThis.$fetch as unknown as QueryFetch)
     const deadline = resolveDeadline()
     if (deadline == null)
       return transport(request, { ...fetchOptions, signal })

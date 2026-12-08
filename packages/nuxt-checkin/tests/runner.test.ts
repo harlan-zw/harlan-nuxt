@@ -4,9 +4,18 @@ import { defineCheck, fail, pass, runChecks, skipped, warn } from '../src/runtim
 describe('runChecks', () => {
   it('keeps failures separate from missing coverage', async () => {
     const report = await runChecks([
-      defineCheck({ id: 'catalog', run: () => fail('Catalog stalled.', { hours: 24 }) }),
-      defineCheck({ id: 'provider', run: () => { throw new Error('secret token') } }),
-      defineCheck({ id: 'paused', run: () => skipped('Collection is paused.') }),
+      defineCheck({
+        id: 'catalog',
+        run: () => fail('Catalog stalled.', { hours: 24 }),
+      }),
+      defineCheck({
+        id: 'provider',
+        run: () => { throw new Error('secret token') },
+      }),
+      defineCheck({
+        id: 'paused',
+        run: () => skipped('Collection is paused.'),
+      }),
     ])
     expect(report.severity).toBe('fail')
     expect(report.coverage).toBe('incomplete')
@@ -23,10 +32,13 @@ describe('runChecks', () => {
 
   it('rejects duplicate IDs before executing checks', async () => {
     let calls = 0
-    const check = defineCheck({ id: 'same', run: () => {
-      calls++
-      return pass()
-    } })
+    const check = defineCheck({
+      id: 'same',
+      run: () => {
+        calls++
+        return pass()
+      },
+    })
     await expect(runChecks([check, check])).rejects.toThrow('Duplicate check ID: same')
     expect(calls).toBe(0)
   })
@@ -34,11 +46,17 @@ describe('runChecks', () => {
   it('aborts timed out checks and still runs later checks', async () => {
     let signal: AbortSignal | undefined
     const report = await runChecks([
-      defineCheck({ id: 'slow', run: (context) => {
-        signal = context.signal
-        return new Promise(() => {})
-      } }),
-      defineCheck({ id: 'next', run: () => warn('Needs attention.') }),
+      defineCheck({
+        id: 'slow',
+        run: (context) => {
+          signal = context.signal
+          return new Promise(() => {})
+        },
+      }),
+      defineCheck({
+        id: 'next',
+        run: () => warn('Needs attention.'),
+      }),
     ], { concurrency: 1, timeoutMs: 5 })
     expect(signal?.aborted).toBe(true)
     expect(report.results.map(r => r.result)).toEqual([
@@ -62,7 +80,10 @@ describe('runChecks', () => {
         return pass()
       },
     }))
-    const report = await runChecks(checks, { concurrency: 2, now: new Date(1234) })
+    const report = await runChecks(checks, {
+      concurrency: 2,
+      now: new Date(1234),
+    })
     expect(peak).toBe(2)
     expect(observed).toEqual([1234, 1234, 1234, 1234, 1234])
     expect(report.coverage).toBe('complete')
@@ -72,16 +93,26 @@ describe('runChecks', () => {
     const controller = new AbortController()
     controller.abort()
     let calls = 0
-    const report = await runChecks([defineCheck({ id: 'cancelled', run: () => {
-      calls++
-      return pass()
-    } })], { signal: controller.signal })
+    const report = await runChecks([
+      defineCheck({
+        id: 'cancelled',
+        run: () => {
+          calls++
+          return pass()
+        },
+      }),
+    ], { signal: controller.signal })
     expect(calls).toBe(0)
     expect(report.coverage).toBe('incomplete')
   })
 
   it('rejects evidence that cannot be returned as JSON', async () => {
-    const report = await runChecks([defineCheck({ id: 'invalid', run: () => pass({ value: 1n }) })])
+    const report = await runChecks([
+      defineCheck({
+        id: 'invalid',
+        run: () => pass({ value: 1n }),
+      }),
+    ])
     expect(report.coverage).toBe('incomplete')
     expect(() => JSON.stringify(report)).not.toThrow()
   })

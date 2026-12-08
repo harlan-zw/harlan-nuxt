@@ -30,7 +30,14 @@ export interface D1RequestStats {
 }
 
 export function createD1Stats(): D1RequestStats {
-  return { queries: 0, primaryQueries: 0, recoveries: 0, unrecovered: 0, region: null, durationMs: 0 }
+  return {
+    queries: 0,
+    primaryQueries: 0,
+    recoveries: 0,
+    unrecovered: 0,
+    region: null,
+    durationMs: 0,
+  }
 }
 
 /**
@@ -52,7 +59,9 @@ export function useD1Stats(requestContext: Record<PropertyKey, unknown>): D1Requ
 /** The stats recorded so far, or `null` when this request never touched D1. */
 export function readD1Stats(requestContext: Record<PropertyKey, unknown> | undefined): D1RequestStats | null {
   const stats = requestContext?.[REQUEST_D1_STATS]
-  return stats && typeof stats === 'object' ? stats as D1RequestStats : null
+  return stats && typeof stats === 'object'
+    ? stats as D1RequestStats
+    : null
 }
 
 interface D1ResultMetaLike {

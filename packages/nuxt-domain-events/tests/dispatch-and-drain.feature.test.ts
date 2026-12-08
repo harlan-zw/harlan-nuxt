@@ -10,18 +10,31 @@ function deferredListener(name: string, handle: AnyListenerDefinition['handle'])
     event: 'request:event',
     execution,
     hasIdempotency: false,
-    load: async () => ({ name, event: 'request:event', execution, handle } as AnyListenerDefinition),
+    load: async () => ({
+      name,
+      event: 'request:event',
+      execution,
+      handle,
+    } as AnyListenerDefinition),
   }
 }
 
 function registryWith(listeners: GeneratedListenerEntry[]) {
   return createGeneratedEventRegistry({
     manifestHash: 'hash',
-    events: [{
-      name: 'request:event',
-      transport: { _tag: 'local' },
-      load: async () => ({ name: 'request:event', transport: { _tag: 'local' }, input: { parse: input => input } }),
-    }],
+    events: [
+      {
+        name: 'request:event',
+        transport: { _tag: 'local' },
+        load: async () => ({
+          name: 'request:event',
+          transport: { _tag: 'local' },
+          input: {
+            parse: input => input,
+          },
+        }),
+      },
+    ],
     listeners,
   })
 }

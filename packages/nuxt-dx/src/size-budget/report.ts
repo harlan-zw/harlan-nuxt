@@ -19,9 +19,13 @@ import { formatBytes } from './size.ts'
 export function displayId(id: string, baseDir: string): string {
   const normalized = id.replace(/\\/g, '/').replace(/^\0/, '').split('?')[0]!
   const base = `${baseDir.replace(/\\/g, '/').replace(/\/$/, '')}/`
-  const relative = normalized.startsWith(base) ? normalized.slice(base.length) : normalized
+  const relative = normalized.startsWith(base)
+    ? normalized.slice(base.length)
+    : normalized
   const fromPackages = relative.lastIndexOf('node_modules/')
-  return fromPackages === -1 ? relative : relative.slice(fromPackages + 'node_modules/'.length)
+  return fromPackages === -1
+    ? relative
+    : relative.slice(fromPackages + 'node_modules/'.length)
 }
 
 /** The key that would widen this budget: the name when there is one, otherwise the file. */
@@ -54,27 +58,37 @@ function breakdown(scope: BudgetScope, verdict: BudgetVerdict, baseDir: string):
   const hidden = exclusiveCount - heaviestDependencies.length
   if (hidden > 0) {
     const shown = heaviestDependencies.reduce((total, dependency) => total + dependency.bytes, 0)
-    rows.push({ bytes: exclusiveBytes - shown, label: `across ${hidden} more module${hidden === 1 ? '' : 's'}`, muted: true })
+    rows.push({ bytes: exclusiveBytes - shown, label: `across ${hidden} more module${hidden === 1
+      ? ''
+      : 's'}`, muted: true })
   }
 
   const width = Math.max(...rows.map(row => formatBytes(row.bytes).length))
   return rows.map(row => ({
-    text: `${formatBytes(row.bytes).padStart(width)}  ${row.muted ? colors.gray(row.label) : colors.dim(row.label)}`,
+    text: `${formatBytes(row.bytes).padStart(width)}  ${row.muted
+      ? colors.gray(row.label)
+      : colors.dim(row.label)}`,
   }))
 }
 
 export function formatBudgetReport(scope: BudgetScope, over: readonly BudgetVerdict[], baseDir: string): string {
   const { noun, plural, bundle } = SCOPE[scope]
-  const lines = [`${over.length} ${over.length === 1 ? noun : plural} over budget in the ${bundle} bundle`]
+  const lines = [`${over.length} ${over.length === 1
+    ? noun
+    : plural} over budget in the ${bundle} bundle`]
 
   for (const verdict of over) {
     const { name, owner, path, budgetBytes, measurement } = verdict
     const file = displayId(path, baseDir)
     const overshoot = formatBytes(measurement.totalBytes - budgetBytes)
-    const label = name && name !== file ? `${colors.bold(name)}  ${colors.dim(file)}` : colors.bold(name ?? file)
+    const label = name && name !== file
+      ? `${colors.bold(name)}  ${colors.dim(file)}`
+      : colors.bold(name ?? file)
     lines.push(
       '',
-      `  ${label}${owner === undefined ? '' : colors.dim(`  Nuxt module: ${owner}`)}`,
+      `  ${label}${owner === undefined
+        ? ''
+        : colors.dim(`  Nuxt module: ${owner}`)}`,
       `  ${formatBytes(measurement.totalBytes)} bundled, ${colors.red(`${overshoot} over`)} the ${formatBytes(budgetBytes)} budget`,
       formatTree(breakdown(scope, verdict, baseDir), { prefix: '    ' }).trimEnd(),
     )

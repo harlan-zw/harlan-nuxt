@@ -26,7 +26,9 @@ import { parseJobInput } from './registry'
 import { err, ok, unwrapResult } from './result'
 
 function byteLength(value: string): number {
-  return typeof Buffer !== 'undefined' ? Buffer.byteLength(value, 'utf8') : new TextEncoder().encode(value).byteLength
+  return typeof Buffer !== 'undefined'
+    ? Buffer.byteLength(value, 'utf8')
+    : new TextEncoder().encode(value).byteLength
 }
 
 /**
@@ -474,7 +476,9 @@ export async function prepareDurableJobResult<
     ? await createJobUniqueKey(opts.name, parsedPayload.data, definition.uniqueId as never)
     : undefined
   const payload = buildJobPayload(opts.name, parsedPayload.data as Payload)
-  const serialized = JSON.stringify(continuations ? { ...payload, _continuations: continuations } : payload)
+  const serialized = JSON.stringify(continuations
+    ? { ...payload, _continuations: continuations }
+    : payload)
   const bytes = byteLength(serialized)
   if (bytes > DURABLE_JOB_MAX_PAYLOAD_BYTES)
     return err(jobErrors.payloadTooLarge(opts.name, bytes, DURABLE_JOB_MAX_PAYLOAD_BYTES))
@@ -582,7 +586,9 @@ export function normalizeDurableJobContinuations<
       normalized[stage] = entries
   }
 
-  return Object.keys(normalized).length > 0 ? normalized : undefined
+  return Object.keys(normalized).length > 0
+    ? normalized
+    : undefined
 }
 
 /**
@@ -719,7 +725,9 @@ export function createQueuePublisher<
     if (!binding)
       return undefined
     const cfQueue = env[binding] as CloudflareQueue<Message> | undefined
-    return cfQueue && typeof cfQueue.send === 'function' ? cfQueue : undefined
+    return cfQueue && typeof cfQueue.send === 'function'
+      ? cfQueue
+      : undefined
   }
 
   return {
@@ -865,8 +873,12 @@ export async function enqueueDurableJob<
       }
       if (publicationRepository) {
         const updated = await publicationRepository.markJobsPublished([record.id])
-        if (updated !== 1)
-          return { status: 'dispatch-failed', cause: new Error(`Published ${updated} of 1 durable rows`) }
+        if (updated !== 1) {
+          return {
+            status: 'dispatch-failed',
+            cause: new Error(`Published ${updated} of 1 durable rows`),
+          }
+        }
       }
       return { status: 'enqueued' }
     })
@@ -937,7 +949,9 @@ export async function dispatchDurableJobBatch<Queue extends string>(
     [...groups].map(async ([queue, messages]): Promise<DispatchDurableJobBatchResult<Queue>> => {
       try {
         const sent = await publisher.sendBatch(queue, messages, opts)
-        return sent ? { queue, status: 'sent' } : { queue, status: 'not-dispatched' }
+        return sent
+          ? { queue, status: 'sent' }
+          : { queue, status: 'not-dispatched' }
       }
       catch (cause) {
         return { queue, status: 'failed', cause }
@@ -967,8 +981,18 @@ export async function publishDurableJobBatch<Queue extends string>(
     if (sent._tag === 'failed') {
       return await repository.noteJobsDispatchFailure(jobIds, sent.cause, { at: opts?.now })
         .then((updated): PublishDurableJobBatchResult<Queue> => updated === jobIds.length
-          ? { queue, status: 'failed', jobIds, cause: sent.cause }
-          : { queue, status: 'state-failed', jobIds, cause: new AggregateError([sent.cause], `Recorded dispatch failure for ${updated} of ${jobIds.length} durable rows`) })
+          ? {
+              queue,
+              status: 'failed',
+              jobIds,
+              cause: sent.cause,
+            }
+          : {
+              queue,
+              status: 'state-failed',
+              jobIds,
+              cause: new AggregateError([sent.cause], `Recorded dispatch failure for ${updated} of ${jobIds.length} durable rows`),
+            })
         .catch((evidenceCause: unknown): PublishDurableJobBatchResult<Queue> => ({
           queue,
           status: 'state-failed',
@@ -982,15 +1006,35 @@ export async function publishDurableJobBatch<Queue extends string>(
       return await repository.noteJobsDispatchFailure(jobIds, cause, { at: opts?.now })
         .then((updated): PublishDurableJobBatchResult<Queue> => updated === jobIds.length
           ? { queue, status: 'not-dispatched', jobIds }
-          : { queue, status: 'state-failed', jobIds, cause: new AggregateError([cause], `Recorded dispatch failure for ${updated} of ${jobIds.length} durable rows`) })
-        .catch((evidenceCause: unknown): PublishDurableJobBatchResult<Queue> => ({ queue, status: 'state-failed', jobIds, cause: evidenceCause }))
+          : {
+              queue,
+              status: 'state-failed',
+              jobIds,
+              cause: new AggregateError([cause], `Recorded dispatch failure for ${updated} of ${jobIds.length} durable rows`),
+            })
+        .catch((evidenceCause: unknown): PublishDurableJobBatchResult<Queue> => ({
+          queue,
+          status: 'state-failed',
+          jobIds,
+          cause: evidenceCause,
+        }))
     }
 
     return await repository.markJobsPublished(jobIds, { at: opts?.now })
       .then((updated): PublishDurableJobBatchResult<Queue> => updated === jobIds.length
         ? { queue, status: 'published', jobIds }
-        : { queue, status: 'state-failed', jobIds, cause: new Error(`Published ${updated} of ${jobIds.length} durable rows`) })
-      .catch((cause: unknown): PublishDurableJobBatchResult<Queue> => ({ queue, status: 'state-failed', jobIds, cause }))
+        : {
+            queue,
+            status: 'state-failed',
+            jobIds,
+            cause: new Error(`Published ${updated} of ${jobIds.length} durable rows`),
+          })
+      .catch((cause: unknown): PublishDurableJobBatchResult<Queue> => ({
+        queue,
+        status: 'state-failed',
+        jobIds,
+        cause,
+      }))
   }))
 }
 
@@ -1036,7 +1080,9 @@ export type DurableJobInFlightOutcome
 
 /** A delivery count below 1, or no count at all, reads as the first delivery. */
 function normalizeDeliveries(value: number | undefined): number {
-  return typeof value === 'number' && value >= 1 ? Math.trunc(value) : 1
+  return typeof value === 'number' && value >= 1
+    ? Math.trunc(value)
+    : 1
 }
 
 function clampRetryDelaySeconds(seconds: number): number {
@@ -1071,7 +1117,11 @@ export function resolveInFlightClaimMiss(input: {
     ? input.delaySeconds({ jobId: input.jobId, deliveries })
     : input.delaySeconds
   const requested = configured ?? DEFAULT_IN_FLIGHT_BASE_DELAY_SECONDS * 2 ** (deliveries - 1)
-  return { _tag: 'retried', deliveries, delaySeconds: clampRetryDelaySeconds(requested) }
+  return {
+    _tag: 'retried',
+    deliveries,
+    delaySeconds: clampRetryDelaySeconds(requested),
+  }
 }
 
 export type DurableJobMessageStatus
@@ -1292,12 +1342,18 @@ export async function runDurableJobMessage<
         ? opts.claimRetryDelaySeconds({ error: recovered.error })
         : opts.claimRetryDelaySeconds ?? 10
       opts.message.retry({ delaySeconds })
-      return { status: 'claim-error', error: jobErrors.claimThrew(recovered.error) }
+      return {
+        status: 'claim-error',
+        error: jobErrors.claimThrew(recovered.error),
+      }
     }
     if (recovered.value && 'retryAfterSeconds' in recovered.value) {
       const delaySeconds = recovered.value.retryAfterSeconds
       opts.message.retry({ delaySeconds })
-      return { status: 'in-flight', inFlight: { _tag: 'retried', delaySeconds, deliveries: opts.message.attempts ?? 1 } }
+      return {
+        status: 'in-flight',
+        inFlight: { _tag: 'retried', delaySeconds, deliveries: opts.message.attempts ?? 1 },
+      }
     }
     if (recovered.value)
       return await runPendingSettlement(opts, recovered.value.settlement, recovered.value)
@@ -1324,14 +1380,19 @@ export async function runDurableJobMessage<
   try {
     // A marker whose write never landed reaches this claim. Pass it so the
     // reclaim evidence says the lost attempt got as far as its terminal write.
-    claimed = await claimDurableJob(opts.lifecycle, jobId, pending ? { pendingSettlement: pending } : undefined)
+    claimed = await claimDurableJob(opts.lifecycle, jobId, pending
+      ? { pendingSettlement: pending }
+      : undefined)
   }
   catch (error) {
     const delaySeconds = typeof opts.claimRetryDelaySeconds === 'function'
       ? opts.claimRetryDelaySeconds({ error })
       : opts.claimRetryDelaySeconds ?? 10
     opts.message.retry({ delaySeconds })
-    return { status: 'claim-error', error: jobErrors.claimThrew(error) }
+    return {
+      status: 'claim-error',
+      error: jobErrors.claimThrew(error),
+    }
   }
   if (claimed.status === 'in-flight') {
     const inFlight = resolveInFlightClaimMiss({
@@ -1367,7 +1428,12 @@ export async function runDurableJobMessage<
   // repeated calls add up.
   const reportedStats: JobRunStats = {}
   const reportStats = (s: JobRunStats): void => {
-    for (const k of ['rowsFetched', 'rowsInserted', 'd1RowsRead', 'd1RowsWritten'] as const) {
+    for (const k of [
+      'rowsFetched',
+      'rowsInserted',
+      'd1RowsRead',
+      'd1RowsWritten',
+    ] as const) {
       if (typeof s[k] === 'number')
         reportedStats[k] = (reportedStats[k] ?? 0) + s[k]!
     }
@@ -1388,7 +1454,9 @@ export async function runDurableJobMessage<
     const outcome = await runLifecycleWrite({
       write,
       run,
-      confirm: confirmWrite && (write === 'complete' || write === 'fail') ? () => confirmWrite(storedJob, write) : undefined,
+      confirm: confirmWrite && (write === 'complete' || write === 'fail')
+        ? () => confirmWrite(storedJob, write)
+        : undefined,
       isTransientError: opts.isTransientError,
       retry: opts.lifecycleWriteRetry,
     })
@@ -1396,7 +1464,10 @@ export async function runDurableJobMessage<
       return null
     if (outcome._tag === 'obsolete') {
       opts.message.ack()
-      return { status: 'in-flight', inFlight: { _tag: 'obsolete-delivery' } }
+      return {
+        status: 'in-flight',
+        inFlight: { _tag: 'obsolete-delivery' },
+      }
     }
     if (outcome._tag === 'unconfirmed' && settles && opts.requeueSettlement) {
       // The write may have landed. A plain retry would find a resolved row and
@@ -1406,15 +1477,24 @@ export async function runDurableJobMessage<
       // A failed send must not abort sibling messages. The row's own flag
       // still names the follow-up, so the retry below or the reconcile sweep
       // reruns it. The cause is reported on the result, not swallowed.
-      const sent = await opts.requeueSettlement({ message: { jobId, queue: job.queue, settlement }, delaySeconds })
+      const sent = await opts.requeueSettlement({
+        message: { jobId, queue: job.queue, settlement },
+        delaySeconds,
+      })
         .then(value => ({ value }), (cause: unknown) => ({ value: false, cause }))
       if (sent.value) {
         opts.message.ack()
-        return { status: 'write-deferred', deferral: { ...outcome.deferral, settlement } }
+        return {
+          status: 'write-deferred',
+          deferral: { ...outcome.deferral, settlement },
+        }
       }
       if ('cause' in sent) {
         opts.message.retry({ delaySeconds: outcome.deferral.delaySeconds })
-        return { status: 'write-deferred', deferral: { ...outcome.deferral, settlementRequeueError: sent.cause } }
+        return {
+          status: 'write-deferred',
+          deferral: { ...outcome.deferral, settlementRequeueError: sent.cause },
+        }
       }
     }
     // The row keeps its reservation. Never ack here: no message would remain
@@ -1438,7 +1518,12 @@ export async function runDurableJobMessage<
     // `job.attempts` already counts this run (claim incremented it).
     const maxAttempts = opts.maxAttemptsOf?.(storedJob)
     const permanent = opts.isPermanentFailure
-      ? opts.isPermanentFailure({ error, storedJob, attempts: job.attempts, maxAttempts })
+      ? opts.isPermanentFailure({
+          error,
+          storedJob,
+          attempts: job.attempts,
+          maxAttempts,
+        })
       : (typeof maxAttempts === 'number' && job.attempts >= maxAttempts)
     if (permanent) {
       // Terminal: this row is the ONLY record of the defect once the message is
@@ -1458,8 +1543,12 @@ export async function runDurableJobMessage<
         ...followUpFlag,
         status: 'exhausted',
         error: jobErrors.handlerThrew(error),
-        ...(terminalFailureCause === undefined ? {} : { terminalFailureCause }),
-        ...(continuationFailures.length > 0 ? { continuationFailures } : {}),
+        ...(terminalFailureCause === undefined
+          ? {}
+          : { terminalFailureCause }),
+        ...(continuationFailures.length > 0
+          ? { continuationFailures }
+          : {}),
       }
     }
     const delaySeconds = typeof opts.retryDelaySeconds === 'function'
@@ -1473,7 +1562,10 @@ export async function runDurableJobMessage<
       return unsettled
     await observeSettlement('errored', false, error)
     opts.message.retry({ delaySeconds })
-    return { status: 'errored', error: jobErrors.handlerThrew(error) }
+    return {
+      status: 'errored',
+      error: jobErrors.handlerThrew(error),
+    }
   }
 
   // Handler region: a throw here is the job's own failure. `completeResult` is
@@ -1485,15 +1577,25 @@ export async function runDurableJobMessage<
       registry: opts.registry,
       job,
       traceMarker: opts.traceMarker,
-      createContext: async input => ({ ...(await opts.createJobContext({ ...input, storedJob })), reportStats }),
+      createContext: async input => ({
+        ...(await opts.createJobContext({ ...input, storedJob })),
+        reportStats,
+      }),
     })
-    dispatch = await (scope?.wrapDispatch ? scope.wrapDispatch(runOnce) : runOnce())
+    dispatch = await (scope?.wrapDispatch
+      ? scope.wrapDispatch(runOnce)
+      : runOnce())
     if (dispatch.success && !dispatch.control?.handled) {
       const result = await opts.completeResult?.({ job: storedJob, dispatch })
       const hasStats = Object.keys(reportedStats).length > 0
       // Back-compat: with no reported stats, pass the result through untouched.
       completeWith = hasStats
-        ? { ...(result && typeof result === 'object' ? result : {}), ...reportedStats }
+        ? {
+            ...(result && typeof result === 'object'
+              ? result
+              : {}),
+            ...reportedStats,
+          }
         : result
     }
   }
@@ -1503,15 +1605,27 @@ export async function runDurableJobMessage<
 
   if (!dispatch.success) {
     if (opts.failDispatchFailure !== false) {
-      const unsettled = await writeOrDefer('fail', () => failDurableJob(opts.lifecycle, storedJob, dispatch.error ? formatJobError(dispatch.error) : 'Job dispatch failed', { settlementStatus: 'dispatch-failed' }), 'dispatch-failed')
+      const unsettled = await writeOrDefer('fail', () => failDurableJob(opts.lifecycle, storedJob, dispatch.error
+        ? formatJobError(dispatch.error)
+        : 'Job dispatch failed', { settlementStatus: 'dispatch-failed' }), 'dispatch-failed')
       if (unsettled)
         return unsettled
     }
     await observeSettlement('dispatch-failed', true, dispatch.error)
     const continuationFailures = await dispatchTerminalContinuations('catch', 'finally')
-    const followUpFlag = opts.failDispatchFailure !== false ? await finishFollowUp('dispatch-failed') : {}
+    const followUpFlag = opts.failDispatchFailure !== false
+      ? await finishFollowUp('dispatch-failed')
+      : {}
     opts.message.ack()
-    return { ...followUpFlag, status: 'dispatch-failed', dispatch, error: dispatch.error, ...(continuationFailures.length > 0 ? { continuationFailures } : {}) }
+    return {
+      ...followUpFlag,
+      status: 'dispatch-failed',
+      dispatch,
+      error: dispatch.error,
+      ...(continuationFailures.length > 0
+        ? { continuationFailures }
+        : {}),
+    }
   }
 
   if (dispatch.control?.handled) {
@@ -1531,8 +1645,12 @@ export async function runDurableJobMessage<
         ...followUpFlag,
         status: 'failed',
         dispatch,
-        ...(terminalFailureCause === undefined ? {} : { terminalFailureCause }),
-        ...(continuationFailures.length > 0 ? { continuationFailures } : {}),
+        ...(terminalFailureCause === undefined
+          ? {}
+          : { terminalFailureCause }),
+        ...(continuationFailures.length > 0
+          ? { continuationFailures }
+          : {}),
       }
     }
     const delaySeconds = dispatch.control.delaySeconds ?? 0
@@ -1553,9 +1671,18 @@ export async function runDurableJobMessage<
     return unsettled
   await observeSettlement('completed', false)
   const continuationFailures = await dispatchTerminalContinuations('then', 'finally')
-  const followUpFlag = needsCompletionSettlement ? await finishFollowUp('completed') : {}
+  const followUpFlag = needsCompletionSettlement
+    ? await finishFollowUp('completed')
+    : {}
   opts.message.ack()
-  return { ...followUpFlag, status: 'completed', dispatch, ...(continuationFailures.length > 0 ? { continuationFailures } : {}) }
+  return {
+    ...followUpFlag,
+    status: 'completed',
+    dispatch,
+    ...(continuationFailures.length > 0
+      ? { continuationFailures }
+      : {}),
+  }
 }
 
 type FollowUpOptions<StoredJob> = Pick<
@@ -1566,7 +1693,13 @@ type FollowUpOptions<StoredJob> = Pick<
 function createFollowUp<StoredJob>(opts: FollowUpOptions<StoredJob>, storedJob: StoredJob, scope: DurableJobScope<StoredJob> | undefined) {
   const startedMs = Date.now()
   const settle = async (status: RunDurableJobMessageResult['status'], permanent: boolean, error?: unknown): Promise<void> => {
-    await scope?.onSettled?.({ storedJob, status, durationMs: Date.now() - startedMs, permanent, error })
+    await scope?.onSettled?.({
+      storedJob,
+      status,
+      durationMs: Date.now() - startedMs,
+      permanent,
+      error,
+    })
   }
   const observeSettlement = async (status: RunDurableJobMessageResult['status'], permanent: boolean, error?: unknown): Promise<void> => {
     await settle(status, permanent, error).catch(async (cause: unknown) => {
@@ -1606,18 +1739,27 @@ async function runPendingSettlement<StoredJob, Job extends DispatchableJob, Mess
   recovered: { job: StoredJob, error?: string, complete: () => Promise<unknown> },
 ): Promise<RunDurableJobMessageResult> {
   const followUp = createFollowUp(opts, recovered.job, opts.createJobScope?.(recovered.job))
-  const continuationsOf = (failures: DurableJobContinuationFailure[]) => failures.length > 0 ? { continuationFailures: failures } : {}
+  const continuationsOf = (failures: DurableJobContinuationFailure[]) => failures.length > 0
+    ? { continuationFailures: failures }
+    : {}
   if (settlement.status === 'completed') {
     await followUp.observeSettlement('completed', false)
     const failures = await followUp.dispatchTerminalContinuations('then', 'finally')
     const followUpFlag = await finishSettlementWrite(opts, () => recovered.complete())
     opts.message.ack()
-    return { ...followUpFlag, status: 'settlement-recovered', settlement, ...continuationsOf(failures) }
+    return {
+      ...followUpFlag,
+      status: 'settlement-recovered',
+      settlement,
+      ...continuationsOf(failures),
+    }
   }
   const error = new Error(recovered.error ?? `Job ${settlement.status}`)
   await followUp.observeSettlement(settlement.status, true, error)
   // A dispatch failure never runs `failed`, the same as the direct path.
-  const terminalFailureCause = settlement.status === 'dispatch-failed' ? undefined : await followUp.runTerminalFailure(error)
+  const terminalFailureCause = settlement.status === 'dispatch-failed'
+    ? undefined
+    : await followUp.runTerminalFailure(error)
   const failures = await followUp.dispatchTerminalContinuations('catch', 'finally')
   const followUpFlag = await finishSettlementWrite(opts, () => recovered.complete())
   opts.message.ack()
@@ -1625,7 +1767,9 @@ async function runPendingSettlement<StoredJob, Job extends DispatchableJob, Mess
     ...followUpFlag,
     status: 'settlement-recovered',
     settlement,
-    ...(terminalFailureCause === undefined ? {} : { terminalFailureCause }),
+    ...(terminalFailureCause === undefined
+      ? {}
+      : { terminalFailureCause }),
     ...continuationsOf(failures),
   }
 }

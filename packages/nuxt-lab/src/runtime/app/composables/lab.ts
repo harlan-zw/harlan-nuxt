@@ -120,7 +120,9 @@ export function useLabState<TControls extends LabControlValues = LabControlValue
   const experiment = computed(() => findExperiment(slug.value))
 
   const state = useState<string>(() => {
-    const fromQuery = typeof route.query.state === 'string' ? route.query.state : undefined
+    const fromQuery = typeof route.query.state === 'string'
+      ? route.query.state
+      : undefined
     return fromQuery ?? experiment.value?.states[0] ?? 'default'
   })
 
@@ -130,10 +132,14 @@ export function useLabState<TControls extends LabControlValues = LabControlValue
     for (const [key, def] of Object.entries(schema)) {
       const raw = route.query[`c.${key}`]
       if (def.type === 'boolean') {
-        initial[key] = typeof raw === 'string' ? raw === '1' || raw === 'true' : def.default
+        initial[key] = typeof raw === 'string'
+          ? raw === '1' || raw === 'true'
+          : def.default
       }
       else {
-        initial[key] = typeof raw === 'string' && def.options.includes(raw) ? raw : def.default
+        initial[key] = typeof raw === 'string' && def.options.includes(raw)
+          ? raw
+          : def.default
       }
     }
     return initial
@@ -142,7 +148,9 @@ export function useLabState<TControls extends LabControlValues = LabControlValue
   watch(experiment, (exp) => {
     if (!exp)
       return
-    const fromQuery = typeof route.query.state === 'string' ? route.query.state : undefined
+    const fromQuery = typeof route.query.state === 'string'
+      ? route.query.state
+      : undefined
     if (fromQuery && exp.states.includes(fromQuery)) {
       state.value = fromQuery
     }
@@ -155,12 +163,16 @@ export function useLabState<TControls extends LabControlValues = LabControlValue
       if (def.type === 'boolean') {
         next[key] = typeof raw === 'string'
           ? raw === '1' || raw === 'true'
-          : (typeof controls.value[key] === 'boolean' ? controls.value[key] : def.default)
+          : (typeof controls.value[key] === 'boolean'
+              ? controls.value[key]
+              : def.default)
       }
       else {
         next[key] = typeof raw === 'string' && def.options.includes(raw)
           ? raw
-          : (typeof controls.value[key] === 'string' && def.options.includes(controls.value[key]) ? controls.value[key] : def.default)
+          : (typeof controls.value[key] === 'string' && def.options.includes(controls.value[key])
+              ? controls.value[key]
+              : def.default)
       }
     }
     controls.value = next
@@ -189,7 +201,9 @@ export function useLabColorMode() {
 
   function toggle() {
     if (nuxtApp.$colorMode) {
-      nuxtApp.$colorMode.preference = nuxtApp.$colorMode.value === 'dark' ? 'light' : 'dark'
+      nuxtApp.$colorMode.preference = nuxtApp.$colorMode.value === 'dark'
+        ? 'light'
+        : 'dark'
       return
     }
     fallbackDark.value = !fallbackDark.value

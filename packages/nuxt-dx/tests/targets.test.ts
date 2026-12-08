@@ -8,7 +8,12 @@ describe('runtimeTargets', () => {
       { scope: 'client-middleware', path: '/app/middleware/auth.ts', owner: '@fixture/auth' },
     ], ['/app/plugins/analytics.ts', '/app/middleware/auth.ts', '/app/entry.js']))
       .toEqual([
-        { key: 'client:/app/plugins/analytics.ts', scope: 'client', path: '/app/plugins/analytics', ids: ['/app/plugins/analytics.ts'] },
+        {
+          key: 'client:/app/plugins/analytics.ts',
+          scope: 'client',
+          path: '/app/plugins/analytics',
+          ids: ['/app/plugins/analytics.ts'],
+        },
         {
           key: 'client-middleware:/app/middleware/auth.ts',
           scope: 'client-middleware',
@@ -20,7 +25,9 @@ describe('runtimeTargets', () => {
   })
 
   it('drops runtime entries that never landed in the bundle', () => {
-    expect(runtimeTargets([{ scope: 'client', path: '/app/plugins/gone.ts' }], ['/app/entry.js'])).toEqual([])
+    expect(runtimeTargets([
+      { scope: 'client', path: '/app/plugins/gone.ts' },
+    ], ['/app/entry.js'])).toEqual([])
   })
 
   it('charges one file once when it is registered twice', () => {

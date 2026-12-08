@@ -10,8 +10,18 @@ const CONFIGURED = resolveJevConfig({ apiToken: 'token', accountId: 'account' })
 function jevResponse(answers: Record<string, unknown>): Response {
   return new Response(JSON.stringify({
     success: true,
-    result: { state: null, result: { model: 'typesafe/jev', answers, usage: { input_tokens: 10, output_tokens: 5 } } },
-  }), { status: 200, headers: { 'content-type': 'application/json' } })
+    result: {
+      state: null,
+      result: {
+        model: 'typesafe/jev',
+        answers,
+        usage: { input_tokens: 10, output_tokens: 5 },
+      },
+    },
+  }), {
+    status: 200,
+    headers: { 'content-type': 'application/json' },
+  })
 }
 
 const noulAnswer = (noul: number) => ({ type: 'noul', noul })
@@ -33,7 +43,10 @@ function recordingJournal(): { journal: JevJournal, inserted: NewDecision[] } {
 }
 
 beforeEach(() => {
-  vi.stubGlobal('fetch', vi.fn(async () => jevResponse({ brand: noulAnswer(0.91), q: noulAnswer(0.91) })))
+  vi.stubGlobal('fetch', vi.fn(async () => jevResponse({
+    brand: noulAnswer(0.91),
+    q: noulAnswer(0.91),
+  })))
 })
 
 afterEach(() => {
@@ -43,7 +56,10 @@ afterEach(() => {
 describe('decideJev', () => {
   it('asks, records the decision, and reuses the row on the same input without a second call', async () => {
     const { journal, inserted } = recordingJournal()
-    const state = { query: 'nuxtseo', brandTerms: ['nuxt seo'] }
+    const state = {
+      query: 'nuxtseo',
+      brandTerms: ['nuxt seo'],
+    }
     const base = {
       journal,
       config: CONFIGURED,
@@ -51,7 +67,9 @@ describe('decideJev', () => {
       questionVersion: 'v1',
       subject: 'q:nuxtseo',
       state,
-      questions: { brand: noul('Is `query` a search for the site brand?') },
+      questions: {
+        brand: noul('Is `query` a search for the site brand?'),
+      },
       siteId: 's_1',
     }
     const first = await decideJev(base)
@@ -73,11 +91,22 @@ describe('decideJev', () => {
       inputTokens: 10,
       outputTokens: 5,
       latencyMs: expect.any(Number),
-      subjectDigest: digestKey(canonicalJson({ seat: 'brand-query', subject: 'q:nuxtseo', state, questionVersion: 'v1' })),
+      subjectDigest: digestKey(canonicalJson({
+        seat: 'brand-query',
+        subject: 'q:nuxtseo',
+        state,
+        questionVersion: 'v1',
+      })),
       stateDigest: digestKey(canonicalJson(state)),
     })
-    expect(inserted[0]?.stateSnapshot).toEqual({ query: 'nuxtseo', brandTerms: ['nuxt seo'] })
-    expect(inserted[0]?.answers).toEqual({ brand: noulAnswer(0.91), q: noulAnswer(0.91) })
+    expect(inserted[0]?.stateSnapshot).toEqual({
+      query: 'nuxtseo',
+      brandTerms: ['nuxt seo'],
+    })
+    expect(inserted[0]?.answers).toEqual({
+      brand: noulAnswer(0.91),
+      q: noulAnswer(0.91),
+    })
   })
 
   it('re-asks when the state changes under the same subject', async () => {
@@ -88,10 +117,18 @@ describe('decideJev', () => {
       seat: 'brand-query',
       questionVersion: 'v1',
       subject: 'q:nuxtseo',
-      questions: { brand: noul() },
+      questions: {
+        brand: noul(),
+      },
     }
-    await decideJev({ ...base, state: { query: 'nuxtseo' } })
-    await decideJev({ ...base, state: { query: 'nuxtseo pro' } })
+    await decideJev({
+      ...base,
+      state: { query: 'nuxtseo' },
+    })
+    await decideJev({
+      ...base,
+      state: { query: 'nuxtseo pro' },
+    })
     expect(vi.mocked(globalThis.fetch)).toHaveBeenCalledTimes(2)
     expect(inserted).toHaveLength(2)
   })
@@ -104,7 +141,9 @@ describe('decideJev', () => {
       seat: 'brand-query',
       subject: 'q:nuxtseo',
       state: { query: 'nuxtseo' },
-      questions: { brand: noul() },
+      questions: {
+        brand: noul(),
+      },
     }
     await decideJev({ ...base, questionVersion: 'v1' })
     await decideJev({ ...base, questionVersion: 'v2' })
@@ -122,16 +161,27 @@ describe('decideJev', () => {
       questionVersion: 'v1',
       subject: 'q:x',
       state: { query: 'x' },
-      questions: { brand: noul() },
+      questions: {
+        brand: noul(),
+      },
     })
-    expect(result).toMatchObject({ _tag: 'Unavailable', message: expect.stringContaining('500') })
+    expect(result).toMatchObject({
+      _tag: 'Unavailable',
+      message: expect.stringContaining('500'),
+    })
     expect(inserted).toHaveLength(0)
   })
 
   it('treats a 2xx body without answers as a failure', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => {
-      const inner: Partial<SystemOneResult> = { model: 'typesafe/jev', usage: { input_tokens: 1, output_tokens: 1 } }
-      return new Response(JSON.stringify({ success: true, result: { state: null, result: inner } }), { status: 200 })
+      const inner: Partial<SystemOneResult> = {
+        model: 'typesafe/jev',
+        usage: { input_tokens: 1, output_tokens: 1 },
+      }
+      return new Response(JSON.stringify({
+        success: true,
+        result: { state: null, result: inner },
+      }), { status: 200 })
     }))
     const { journal, inserted } = recordingJournal()
     const result = await decideJev({
@@ -141,7 +191,9 @@ describe('decideJev', () => {
       questionVersion: 'v1',
       subject: 'q:y',
       state: { query: 'y' },
-      questions: { brand: noul() },
+      questions: {
+        brand: noul(),
+      },
     })
     expect(result).toMatchObject({ _tag: 'Unavailable' })
     expect(inserted).toHaveLength(0)
@@ -156,7 +208,9 @@ describe('decideJev', () => {
       questionVersion: 'v1',
       subject: 'q:z',
       state: { query: 'z' },
-      questions: { brand: noul() },
+      questions: {
+        brand: noul(),
+      },
     })
     expect(result).toMatchObject({ _tag: 'Unconfigured' })
     expect(vi.mocked(globalThis.fetch)).not.toHaveBeenCalled()
@@ -172,7 +226,9 @@ describe('decideJev', () => {
       questionVersion: 'v1',
       subject: 'sub',
       state: { a: 1 },
-      questions: { q: noul() },
+      questions: {
+        q: noul(),
+      },
     }
     await decideJev(ask)
     expect(vi.mocked(globalThis.fetch)).toHaveBeenCalledTimes(1)
@@ -181,7 +237,9 @@ describe('decideJev', () => {
     const racing: JevJournal = {
       find: (key) => {
         finds++
-        return finds === 1 ? Promise.resolve(undefined) : base.find(key)
+        return finds === 1
+          ? Promise.resolve(undefined)
+          : base.find(key)
       },
       insert: row => base.insert(row),
       isUniqueViolation: base.isUniqueViolation,
@@ -200,7 +258,9 @@ describe('decideJev', () => {
       questionVersion: 'v1',
       subject: 'q:null',
       state: null,
-      questions: { brand: noul() },
+      questions: {
+        brand: noul(),
+      },
     } as unknown as Parameters<typeof decideJev>[0]
     expect(() => decideJev(ask)).toThrow(TypeError)
     const missing = { ...ask, state: undefined } as unknown as Parameters<typeof decideJev>[0]
@@ -223,7 +283,9 @@ describe('decideJev', () => {
       questionVersion: 'v1',
       subject: 'sub',
       state: { a: 1 },
-      questions: { q: noul() },
+      questions: {
+        q: noul(),
+      },
     })).rejects.toThrow('db offline')
   })
 })
@@ -237,7 +299,9 @@ describe('createInMemoryJevJournal', () => {
       questionVersion: 'v1',
       stateDigest: 'sd',
       stateSnapshot: { a: 1 },
-      answers: { q: { type: 'noul', noul: 0.5 } },
+      answers: {
+        q: { type: 'noul', noul: 0.5 },
+      },
       provenance: 'model',
       model: 'typesafe/jev',
     })
@@ -249,7 +313,16 @@ describe('createInMemoryJevJournal', () => {
 
   it('throws a unique-style error on a duplicate key and recognises it', async () => {
     const journal = createInMemoryJevJournal()
-    const row = { seat: 's', subjectDigest: 'd', questionVersion: 'v1', stateDigest: 'sd', stateSnapshot: null, answers: {}, provenance: 'model' as const, model: 'm' }
+    const row = {
+      seat: 's',
+      subjectDigest: 'd',
+      questionVersion: 'v1',
+      stateDigest: 'sd',
+      stateSnapshot: null,
+      answers: {},
+      provenance: 'model' as const,
+      model: 'm',
+    }
     await journal.insert(row)
     const error = await journal.insert(row).catch((err: unknown) => err)
     expect(journal.isUniqueViolation(error)).toBe(true)

@@ -6,11 +6,17 @@ export function defineTask<T = unknown>(def: T): T {
 }
 
 export function useRuntimeConfig(): unknown {
-  return { cfJobs: { queues: {} } }
+  return {
+    cfJobs: { queues: {} },
+  }
 }
 
 export function useNitroApp(): unknown {
-  return { hooks: { callHook: async () => undefined } }
+  return {
+    hooks: {
+      callHook: async () => undefined,
+    },
+  }
 }
 
 // Nitro plugins call `defineNitroPlugin(setup)` at module load; the stub just

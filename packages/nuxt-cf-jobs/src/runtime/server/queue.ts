@@ -21,7 +21,9 @@ const CF_QUEUE_MESSAGE_METADATA_BYTES = 100
 const TRANSIENT_QUEUE_ERROR_RE = /\b(?:429|rate limit|too many requests|backpressure)\b/i
 
 function utf8ByteLength(value: string): number {
-  return typeof Buffer !== 'undefined' ? Buffer.byteLength(value, 'utf8') : new TextEncoder().encode(value).byteLength
+  return typeof Buffer !== 'undefined'
+    ? Buffer.byteLength(value, 'utf8')
+    : new TextEncoder().encode(value).byteLength
 }
 
 function estimateQueueMessageBytes(message: CloudflareQueueSendBatchMessage<unknown>): number | undefined {
@@ -54,7 +56,9 @@ function estimateQueueMessageBytes(message: CloudflareQueueSendBatchMessage<unkn
       // batch still respects the 256 KB batch cap whenever the 128 KB item cap is met.
       break
   }
-  return bodyBytes === undefined ? undefined : bodyBytes + CF_QUEUE_MESSAGE_METADATA_BYTES
+  return bodyBytes === undefined
+    ? undefined
+    : bodyBytes + CF_QUEUE_MESSAGE_METADATA_BYTES
 }
 
 function chunkQueueBatchMessages<T>(
@@ -151,7 +155,9 @@ export async function sendBatchChunked<T>(
     : { delaySeconds: opts.delaySeconds }
   const batchMessages: Array<CloudflareQueueSendBatchMessage<T>> = messages.map(body => ({
     body,
-    ...(opts?.contentType === undefined ? {} : { contentType: opts.contentType }),
+    ...(opts?.contentType === undefined
+      ? {}
+      : { contentType: opts.contentType }),
   }))
   for (const slice of chunkQueueBatchMessages(batchMessages)) {
     if (typeof cfQueue.sendBatch === 'function') {
@@ -329,7 +335,9 @@ export function resolveQueueBindingName(
   queueName: string,
 ): string | undefined {
   const config = queues[queueName]
-  return typeof config === 'string' ? config : config?.binding
+  return typeof config === 'string'
+    ? config
+    : config?.binding
 }
 
 export function resolveCloudflareQueueName(
@@ -337,7 +345,9 @@ export function resolveCloudflareQueueName(
   queueName: string,
 ): string {
   const config = queues[queueName]
-  return typeof config === 'string' ? queueName : config?.queueName ?? queueName
+  return typeof config === 'string'
+    ? queueName
+    : config?.queueName ?? queueName
 }
 
 export function resolveLogicalQueueName(
@@ -357,7 +367,9 @@ export function resolveQueueJobType(
   queueName: string,
 ): string | undefined {
   const config = queues[queueName]
-  return typeof config === 'string' ? undefined : config?.jobType
+  return typeof config === 'string'
+    ? undefined
+    : config?.jobType
 }
 
 export function getQueueBinding<T>(
@@ -367,7 +379,9 @@ export function getQueueBinding<T>(
   if (!binding)
     return undefined
   const queue = env?.[binding] as CloudflareQueue<T> | undefined
-  return queue && typeof queue.send === 'function' ? queue : undefined
+  return queue && typeof queue.send === 'function'
+    ? queue
+    : undefined
 }
 
 export function getQueueBindingByName<T>(
@@ -376,7 +390,9 @@ export function getQueueBindingByName<T>(
   queueName: string,
 ): CloudflareQueue<T> | undefined {
   const binding = resolveQueueBindingName(queues, queueName)
-  return binding ? getQueueBinding<T>(env, binding) : undefined
+  return binding
+    ? getQueueBinding<T>(env, binding)
+    : undefined
 }
 
 export async function sendQueueMessage<T>(
@@ -462,8 +478,11 @@ export function resolveDlqBinding(
   if (config.deadLetterQueue) {
     for (const [name, c] of Object.entries(queues)) {
       const cfName = resolveCloudflareQueueName(queues, name)
-      if (cfName === config.deadLetterQueue)
-        return typeof c === 'string' ? c : c?.binding
+      if (cfName === config.deadLetterQueue) {
+        return typeof c === 'string'
+          ? c
+          : c?.binding
+      }
     }
   }
   return undefined
@@ -522,7 +541,9 @@ export function validateQueueBindingShape(queues: QueueBindingsConfig): QueueSha
       issues.push({ queue: logical, reason: 'missing-binding', detail: 'queue entry is empty' })
       continue
     }
-    const binding = typeof config === 'string' ? config : config.binding
+    const binding = typeof config === 'string'
+      ? config
+      : config.binding
     if (!binding) {
       issues.push({ queue: logical, reason: 'missing-binding', detail: 'no Cloudflare binding name' })
       continue
@@ -598,7 +619,9 @@ export function registerQueueConsumer<T, Env extends Record<string, unknown>>(
   nitroApp.hooks.hook('cloudflare:queue', async (payload: QueuePayload<T, Env>) => {
     const cfQueue = payload.batch.queue
     const matchesCfName = cfQueue === queueName
-    const matchesLogical = queues ? resolveCloudflareQueueName(queues, queueName) === cfQueue : false
+    const matchesLogical = queues
+      ? resolveCloudflareQueueName(queues, queueName) === cfQueue
+      : false
     if (matchesCfName || matchesLogical)
       await handler(payload)
   })
@@ -719,7 +742,9 @@ export async function processRegisteredQueueBatch<Env extends Record<string, unk
   payload: RegisteredQueueConsumerPayload<Env>,
   opts: RegisterRegisteredQueueConsumerOptions<Env, Db, Logger>,
 ) {
-  const queues = typeof opts.queues === 'function' ? opts.queues(runtimeConfigSource(payload.env)) : opts.queues
+  const queues = typeof opts.queues === 'function'
+    ? opts.queues(runtimeConfigSource(payload.env))
+    : opts.queues
   const logicalQueue = resolveLogicalQueueName(queues, payload.batch.queue)
   const unknownDelay = clampDelay(opts.unknownQueueRetryDelaySeconds ?? 60) ?? 60
 
@@ -727,26 +752,47 @@ export async function processRegisteredQueueBatch<Env extends Record<string, unk
     if (isDlqQueue(payload.batch.queue, opts.dlqQueues)) {
       const handler = resolveDlqHandler(payload.batch.queue, opts.dlqQueues)
       for (const message of payload.batch.messages) {
-        const body = isRecord(message.body) ? message.body : {}
-        const taskName = typeof body._task === 'string' ? body._task : undefined
-        const jobId = typeof body.jobId === 'string' ? body.jobId : undefined
-        const dlqInput: DlqMessageInput<typeof payload.env> = { env: payload.env, batch: payload.batch, message, taskName, jobId }
+        const body = isRecord(message.body)
+          ? message.body
+          : {}
+        const taskName = typeof body._task === 'string'
+          ? body._task
+          : undefined
+        const jobId = typeof body.jobId === 'string'
+          ? body.jobId
+          : undefined
+        const dlqInput: DlqMessageInput<typeof payload.env> = {
+          env: payload.env,
+          batch: payload.batch,
+          message,
+          taskName,
+          jobId,
+        }
         if (handler?.persist) {
           if (!opts.dlqRepository)
             throw new Error(`DLQ queue "${payload.batch.queue}" has persist:true but requires dlqRepository`)
-          const definition = taskName ? opts.registry.getJobDefinition?.(taskName) : undefined
+          const definition = taskName
+            ? opts.registry.getJobDefinition?.(taskName)
+            : undefined
           try {
             await opts.dlqRepository.recordFailure({
               id: jobId,
               queue: definition?.queue ?? payload.batch.queue,
               jobType: definition?.jobType ?? taskName ?? payload.batch.queue,
-              payload: typeof message.body === 'string' ? message.body : JSON.stringify(message.body),
+              payload: typeof message.body === 'string'
+                ? message.body
+                : JSON.stringify(message.body),
               exception: `[DLQ ${payload.batch.queue}]`,
               attempts: message.attempts,
             })
           }
           catch (error) {
-            await reportRegisteredQueueError(opts, { env: payload.env, batch: payload.batch, message, error })
+            await reportRegisteredQueueError(opts, {
+              env: payload.env,
+              batch: payload.batch,
+              message,
+              error,
+            })
             throw error
           }
         }
@@ -773,7 +819,12 @@ export async function processRegisteredQueueBatch<Env extends Record<string, unk
   }
 
   if (opts.registry.jobs && !opts.registry.jobs.some(job => job.queue === logicalQueue)) {
-    await opts.onMissingQueue?.({ env: payload.env, batch: payload.batch, message: payload.batch.messages[0]!, logicalQueue })
+    await opts.onMissingQueue?.({
+      env: payload.env,
+      batch: payload.batch,
+      message: payload.batch.messages[0]!,
+      logicalQueue,
+    })
     if (typeof payload.batch.retryAll === 'function') {
       payload.batch.retryAll({ delaySeconds: unknownDelay })
     }
@@ -783,17 +834,29 @@ export async function processRegisteredQueueBatch<Env extends Record<string, unk
     return
   }
 
-  for (const message of payload.batch.messages)
-    await processRegisteredQueueMessage({ env: payload.env, batch: payload.batch, message, logicalQueue }, opts)
+  for (const message of payload.batch.messages) {
+    await processRegisteredQueueMessage({
+      env: payload.env,
+      batch: payload.batch,
+      message,
+      logicalQueue,
+    }, opts)
+  }
 }
 
 async function processRegisteredQueueMessage<Env extends Record<string, unknown>, Db, Logger>(
   input: RegisteredQueueConsumerHookInput<Env> & { logicalQueue: string, message: RegisteredQueueConsumerMessage },
   opts: RegisterRegisteredQueueConsumerOptions<Env, Db, Logger>,
 ) {
-  const payload = isRecord(input.message.body) ? input.message.body : {}
-  const taskName = typeof payload._task === 'string' ? payload._task : ''
-  const definition = taskName ? opts.registry.getJobDefinition?.(taskName) : undefined
+  const payload = isRecord(input.message.body)
+    ? input.message.body
+    : {}
+  const taskName = typeof payload._task === 'string'
+    ? payload._task
+    : ''
+  const definition = taskName
+    ? opts.registry.getJobDefinition?.(taskName)
+    : undefined
   const dedup = opts.dedupCacheSize === undefined || opts.dedupCacheSize > 0
     ? createObjectMessageDedup(opts, opts.dedupCacheSize)
     : undefined
@@ -802,7 +865,14 @@ async function processRegisteredQueueMessage<Env extends Record<string, unknown>
   }
 
   if (!definition || definition.queue !== input.logicalQueue) {
-    await opts.onInvalidPayload?.({ ...input, taskName, definition, error: taskName ? `No handler for task: ${taskName}` : 'No _task in payload' })
+    await opts.onInvalidPayload?.({
+      ...input,
+      taskName,
+      definition,
+      error: taskName
+        ? `No handler for task: ${taskName}`
+        : 'No _task in payload',
+    })
     markTerminal()
     input.message.ack()
     return
@@ -816,14 +886,23 @@ async function processRegisteredQueueMessage<Env extends Record<string, unknown>
   }
 
   const job: DispatchableJob = {
-    id: opts.getJobId?.({ ...input, taskName, definition, payload })
-      ?? `${taskName}:${stablePayloadId(payload)}`,
+    id: opts.getJobId?.({
+      ...input,
+      taskName,
+      definition,
+      payload,
+    })
+    ?? `${taskName}:${stablePayloadId(payload)}`,
     queue: input.logicalQueue,
     payload,
     attempts: input.message.attempts,
     batchId: null,
-    siteId: opts.getSiteId?.(payload) ?? (typeof payload.siteId === 'string' ? payload.siteId : null),
-    userId: opts.getUserId?.(payload) ?? (typeof payload.userId === 'number' ? payload.userId : null),
+    siteId: opts.getSiteId?.(payload) ?? (typeof payload.siteId === 'string'
+      ? payload.siteId
+      : null),
+    userId: opts.getUserId?.(payload) ?? (typeof payload.userId === 'number'
+      ? payload.userId
+      : null),
   }
 
   try {
@@ -847,8 +926,12 @@ async function processRegisteredQueueMessage<Env extends Record<string, unknown>
         taskName,
         definition,
         job,
-        error: result.error ? formatJobError(result.error) : undefined,
-        validationError: result.error?._tag === 'invalid-payload' ? result.error.cause : undefined,
+        error: result.error
+          ? formatJobError(result.error)
+          : undefined,
+        validationError: result.error?._tag === 'invalid-payload'
+          ? result.error.cause
+          : undefined,
       })
       markTerminal()
       input.message.ack()
@@ -862,9 +945,27 @@ async function processRegisteredQueueMessage<Env extends Record<string, unknown>
 
     if (result.control?.action === 'failed') {
       const error = new Error(result.control.error ?? 'Job failed via ctx.fail()')
-      await reportRegisteredQueueError(opts, { ...input, taskName, definition, job, error })
-      await runRegisteredJobFailed({ ...input, taskName, definition, job, payload }, opts, error)
-        .catch(failedError => reportRegisteredQueueError(opts, { ...input, taskName, definition, job, error: failedError }))
+      await reportRegisteredQueueError(opts, {
+        ...input,
+        taskName,
+        definition,
+        job,
+        error,
+      })
+      await runRegisteredJobFailed({
+        ...input,
+        taskName,
+        definition,
+        job,
+        payload,
+      }, opts, error)
+        .catch(failedError => reportRegisteredQueueError(opts, {
+          ...input,
+          taskName,
+          definition,
+          job,
+          error: failedError,
+        }))
       markTerminal()
       input.message.ack()
       return
@@ -874,11 +975,21 @@ async function processRegisteredQueueMessage<Env extends Record<string, unknown>
     input.message.ack()
   }
   catch (error) {
-    await reportRegisteredQueueError(opts, { ...input, taskName, definition, job, error })
+    await reportRegisteredQueueError(opts, {
+      ...input,
+      taskName,
+      definition,
+      job,
+      error,
+    })
 
-    const queues = typeof opts.queues === 'function' ? opts.queues(runtimeConfigSource(input.env as Record<string, unknown>)) : opts.queues
+    const queues = typeof opts.queues === 'function'
+      ? opts.queues(runtimeConfigSource(input.env as Record<string, unknown>))
+      : opts.queues
     const maxAttempts = resolveJobMaxAttempts(definition)
-      ?? (typeof queues[input.logicalQueue] === 'object' ? (queues[input.logicalQueue] as { maxRetries?: number }).maxRetries : undefined)
+      ?? (typeof queues[input.logicalQueue] === 'object'
+        ? (queues[input.logicalQueue] as { maxRetries?: number }).maxRetries
+        : undefined)
     const exhausted = shouldSendToDlq({ attempts: input.message.attempts, maxAttempts })
 
     if (exhausted) {
@@ -891,13 +1002,31 @@ async function processRegisteredQueueMessage<Env extends Record<string, unknown>
           sent = await sendQueueMessage(input.env as Record<string, unknown>, dlqBindingName, input.message.body)
         }
         catch (dlqError) {
-          await reportRegisteredQueueError(opts, { ...input, taskName, definition, job, error: dlqError })
+          await reportRegisteredQueueError(opts, {
+            ...input,
+            taskName,
+            definition,
+            job,
+            error: dlqError,
+          })
           throw dlqError
         }
         if (sent) {
           await opts.onDlq?.({ ...input, taskName, definition, job })
-          await runRegisteredJobFailed({ ...input, taskName, definition, job, payload }, opts, error)
-            .catch(failedError => reportRegisteredQueueError(opts, { ...input, taskName, definition, job, error: failedError }))
+          await runRegisteredJobFailed({
+            ...input,
+            taskName,
+            definition,
+            job,
+            payload,
+          }, opts, error)
+            .catch(failedError => reportRegisteredQueueError(opts, {
+              ...input,
+              taskName,
+              definition,
+              job,
+              error: failedError,
+            }))
           markTerminal()
           input.message.ack()
           return
@@ -906,9 +1035,17 @@ async function processRegisteredQueueMessage<Env extends Record<string, unknown>
       // No DLQ producer configured — let CF's own DLQ config handle it (ack to drop, or fall through).
     }
 
-    const raw = opts.retryDelaySeconds?.({ ...input, taskName, definition, job, error })
-      ?? resolveJobRetryDelay(definition, input.message.attempts)
-    input.message.retry({ delaySeconds: clampDelay(raw) })
+    const raw = opts.retryDelaySeconds?.({
+      ...input,
+      taskName,
+      definition,
+      job,
+      error,
+    })
+    ?? resolveJobRetryDelay(definition, input.message.attempts)
+    input.message.retry({
+      delaySeconds: clampDelay(raw),
+    })
   }
 }
 

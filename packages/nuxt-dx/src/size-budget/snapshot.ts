@@ -32,7 +32,9 @@ export const SNAPSHOT_FILE = '.nuxt/dx/size-budget.json'
 export function resolveReportPath(option: boolean | { path?: string } | undefined): string | undefined {
   if (!option)
     return undefined
-  return (option === true ? undefined : option.path) ?? SNAPSHOT_FILE
+  return (option === true
+    ? undefined
+    : option.path) ?? SNAPSHOT_FILE
 }
 
 export interface SnapshotEntry {
@@ -67,8 +69,12 @@ function toEntry(scope: BudgetScope, target: MeasuredTarget, baseDir: string): S
   const { ownBytes, exclusiveBytes, totalBytes } = target.measurement
   return {
     scope,
-    ...(target.name === undefined ? {} : { name: target.name }),
-    ...(target.owner === undefined ? {} : { owner: target.owner }),
+    ...(target.name === undefined
+      ? {}
+      : { name: target.name }),
+    ...(target.owner === undefined
+      ? {}
+      : { owner: target.owner }),
     path: displayId(target.path, baseDir),
     ownBytes,
     exclusiveBytes,
@@ -86,7 +92,9 @@ export function createSnapshotWriter(file: string, baseDir: string) {
   const byScope = new Map<BudgetScope, SnapshotEntry[]>()
   return async (scope: BudgetScope, measured: readonly MeasuredTarget[]): Promise<void> => {
     byScope.set(scope, measured.map(target => toEntry(scope, target, baseDir)))
-    const entries = [...byScope.values()]
+    const entries = [
+      ...byScope.values(),
+    ]
       .flat()
       .sort((a, b) => entryKey(a).localeCompare(entryKey(b)))
     await mkdir(dirname(file), { recursive: true })

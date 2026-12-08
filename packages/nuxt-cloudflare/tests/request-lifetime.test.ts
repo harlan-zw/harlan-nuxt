@@ -24,7 +24,9 @@ describe('keepRequestAlive', () => {
     const waitUntil = vi.fn<(promise: Promise<unknown>) => void>()
     const localFetch = keepRequestAlive(() => pending.promise)
 
-    const response = localFetch('/api/slow', { context: { waitUntil } })
+    const response = localFetch('/api/slow', {
+      context: { waitUntil },
+    })
 
     expect(waitUntil).toHaveBeenCalledTimes(1)
     let lifetimeSettled = false
@@ -44,7 +46,9 @@ describe('keepRequestAlive', () => {
     const failure = new Error('render failed')
     const localFetch = keepRequestAlive(() => Promise.reject(failure))
 
-    await expect(localFetch('/broken', { context: { waitUntil } })).rejects.toBe(failure)
+    await expect(localFetch('/broken', {
+      context: { waitUntil },
+    })).rejects.toBe(failure)
     await expect(waitUntil.mock.calls[0]![0]).resolves.toBeUndefined()
   })
 
@@ -61,7 +65,9 @@ describe('keepNativeRequestAlive', () => {
   type WorkerRequest = Request & { waitUntil?: (promise: Promise<unknown>) => void }
 
   function workerRequest(url: string, kept: Promise<unknown>[]): WorkerRequest {
-    return Object.assign(new Request(url), { waitUntil: (promise: Promise<unknown>) => void kept.push(promise) })
+    return Object.assign(new Request(url), {
+      waitUntil: (promise: Promise<unknown>) => void kept.push(promise),
+    })
   }
 
   // `serverFetch` and `$fetch('/api/…')` dispatch a new Request with no `waitUntil`. A cached
@@ -118,7 +124,9 @@ describe('request lifetime plugin', () => {
     const pending = deferred<Response>()
     const waitUntil = vi.fn<(promise: Promise<unknown>) => void>()
     const request = Object.assign(new Request('https://example.test/'), { waitUntil })
-    const nitroApp = { fetch: vi.fn<(request: Request) => Promise<Response>>(() => pending.promise) }
+    const nitroApp = {
+      fetch: vi.fn<(request: Request) => Promise<Response>>(() => pending.promise),
+    }
 
     setup(nitroApp)
     const response = nitroApp.fetch(request)
@@ -138,10 +146,17 @@ describe('request lifetime plugin', () => {
   it('replaces localFetch on the Nitro app the Worker entry calls', async () => {
     const waitUntil = vi.fn<(promise: Promise<unknown>) => void>()
     const original = vi.fn<LocalFetch>(async () => new Response('ok'))
-    const nitroApp: { hooks: object, localFetch: LocalFetch } = { hooks: { hook: vi.fn() }, localFetch: original }
+    const nitroApp: { hooks: object, localFetch: LocalFetch } = {
+      hooks: {
+        hook: vi.fn(),
+      },
+      localFetch: original,
+    }
 
     setup(nitroApp)
-    await nitroApp.localFetch('/', { context: { waitUntil } })
+    await nitroApp.localFetch('/', {
+      context: { waitUntil },
+    })
 
     expect(nitroApp.localFetch).not.toBe(original)
     expect(original).toHaveBeenCalledTimes(1)
@@ -150,7 +165,9 @@ describe('request lifetime plugin', () => {
 
   it('keeps synchronous Nitro 3 responses synchronous outside Workers', () => {
     const body = new Response('internal')
-    const nitroApp = { fetch: vi.fn<(request: Request) => Response>(() => body) }
+    const nitroApp = {
+      fetch: vi.fn<(request: Request) => Response>(() => body),
+    }
 
     setup(nitroApp)
 
@@ -158,7 +175,11 @@ describe('request lifetime plugin', () => {
   })
 
   it('leaves an app without localFetch unchanged', () => {
-    const nitroApp = { hooks: { hook: vi.fn() } }
+    const nitroApp = {
+      hooks: {
+        hook: vi.fn(),
+      },
+    }
 
     expect(() => setup(nitroApp)).not.toThrow()
     expect(nitroApp).not.toHaveProperty('localFetch')

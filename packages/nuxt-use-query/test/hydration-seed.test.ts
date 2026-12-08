@@ -10,13 +10,18 @@ import { seedCacheFromPayload } from '../src/runtime/query-cache-hydration'
 // makes `isQueryStale` honour `staleTime` against the hydrated keys.
 
 function fakeNuxt(dataKeys: Record<string, unknown>) {
-  return { payload: { data: dataKeys } }
+  return {
+    payload: { data: dataKeys },
+  }
 }
 
 describe('seedCacheFromPayload (hydration)', () => {
   it('stamps every payload key so a staleTime-windowed query is fresh after hydration', () => {
     const cache = createQueryCache()
-    const nuxt = fakeNuxt({ 'pro:sites': { sites: [] }, 'pro:groups': { groups: [] } })
+    const nuxt = fakeNuxt({
+      'pro:sites': { sites: [] },
+      'pro:groups': { groups: [] },
+    })
 
     // Before seeding: no timestamp → stale → would refetch the SSR data.
     expect(isQueryStale(cache, 'pro:sites', 60_000, 1_000)).toBe(true)
@@ -32,7 +37,9 @@ describe('seedCacheFromPayload (hydration)', () => {
 
   it('leaves staleTime: 0 queries stale (TanStack always-stale default)', () => {
     const cache = createQueryCache()
-    seedCacheFromPayload(cache, fakeNuxt({ q: { x: 1 } }), 1_000)
+    seedCacheFromPayload(cache, fakeNuxt({
+      q: { x: 1 },
+    }), 1_000)
     // now − stampedAt = 0 ≥ 0 → stale, so a staleTime:0 query still refetches.
     expect(isQueryStale(cache, 'q', 0, 1_000)).toBe(true)
   })
@@ -55,7 +62,14 @@ describe('seedCacheFromPayload (hydration)', () => {
     // Server fetched at t=1_000 and stashed it in payload.nuxtQueryMeta; client
     // hydrates at t=4_000. Seeding must use 1_000, not 4_000, so a short
     // staleTime measures from the real fetch time.
-    const nuxt = { payload: { data: { q: { x: 1 } }, nuxtQueryMeta: { q: 1_000 } } }
+    const nuxt = {
+      payload: {
+        data: {
+          q: { x: 1 },
+        },
+        nuxtQueryMeta: { q: 1_000 },
+      },
+    }
     seedCacheFromPayload(cache, nuxt, 4_000)
     expect(cache.lastFetched.get('q')).toBe(1_000)
     // With a 2s staleTime the data fetched at 1_000 is already stale at 4_000…
@@ -65,7 +79,12 @@ describe('seedCacheFromPayload (hydration)', () => {
 
   it('falls back to the hydration moment for keys without a serialized stamp', () => {
     const cache = createQueryCache()
-    const nuxt = { payload: { data: { a: 1, b: 2 }, nuxtQueryMeta: { a: 1_000 } } }
+    const nuxt = {
+      payload: {
+        data: { a: 1, b: 2 },
+        nuxtQueryMeta: { a: 1_000 },
+      },
+    }
     seedCacheFromPayload(cache, nuxt, 4_000)
     expect(cache.lastFetched.get('a')).toBe(1_000)
     expect(cache.lastFetched.get('b')).toBe(4_000)
@@ -75,7 +94,14 @@ describe('seedCacheFromPayload (hydration)', () => {
     const cache = createQueryCache()
     // Prerendered pages hydrate from `static.data`, not `payload.data` — mirror
     // readNuxtData's fallback so those keys are seeded too.
-    const nuxt = { payload: { data: { ssrKey: 1 } }, static: { data: { prerenderedKey: 2 } } }
+    const nuxt = {
+      payload: {
+        data: { ssrKey: 1 },
+      },
+      static: {
+        data: { prerenderedKey: 2 },
+      },
+    }
     seedCacheFromPayload(cache, nuxt, 1_000)
     expect(cache.lastFetched.has('ssrKey')).toBe(true)
     expect(cache.lastFetched.has('prerenderedKey')).toBe(true)

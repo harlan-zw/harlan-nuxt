@@ -61,5 +61,7 @@ function errorStatus(error: unknown): number {
     return 500
   const input = error as Record<string, unknown>
   const status = input.statusCode ?? input.status
-  return typeof status === 'number' && Number.isInteger(status) ? status : 500
+  return typeof status === 'number' && Number.isInteger(status)
+    ? status
+    : 500
 }

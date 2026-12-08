@@ -84,16 +84,29 @@ export default defineNuxtModule<ModuleOptions>().with({
     queues: {},
     jobsDir: 'server/jobs',
     jobsPattern: '**/*.ts',
-    jobsIgnore: ['**/_*.ts', '**/*.d.ts', '**/*.test.ts', '**/*.spec.ts'],
+    jobsIgnore: [
+      '**/_*.ts',
+      '**/*.d.ts',
+      '**/*.test.ts',
+      '**/*.spec.ts',
+    ],
     // tasksDir is opt-in: scanning + registering tasks mutates nitro.tasks /
     // scheduledTasks / triggers.crons, so it only runs when explicitly set.
     tasksPattern: '**/*.ts',
-    tasksIgnore: ['**/_*.ts', '**/*.d.ts', '**/*.test.ts', '**/*.spec.ts'],
+    tasksIgnore: [
+      '**/_*.ts',
+      '**/*.d.ts',
+      '**/*.test.ts',
+      '**/*.spec.ts',
+    ],
     registryAlias: '#cf-jobs/app',
   },
   setup(options, nuxt) {
     const resolver = createResolver(import.meta.url)
-    const serverRuntime = resolveServerVariant({ nitro2: resolver.resolve('./runtime/server/nitro2'), nitro3: resolver.resolve('./runtime/server/nitro3') })!
+    const serverRuntime = resolveServerVariant({
+      nitro2: resolver.resolve('./runtime/server/nitro2'),
+      nitro3: resolver.resolve('./runtime/server/nitro3'),
+    })!
     nuxt.options.alias['#nuxt-cf-jobs/nitro'] = serverRuntime
     ;(nuxt.options.nitro.alias ??= {})['#nuxt-cf-jobs/nitro'] = serverRuntime
     nuxt.options.alias['@harlan-zw/nuxt-cf-jobs/nitro'] = serverRuntime
@@ -104,7 +117,11 @@ export default defineNuxtModule<ModuleOptions>().with({
       for (const check of options.checks ?? []) {
         if (!(check.queue in queues))
           throw new Error(`Check queue is not configured: ${check.queue}`)
-        registry.add({ id: check.id, handler: resolver.resolve('./checks'), options: { ...check } })
+        registry.add({
+          id: check.id,
+          handler: resolver.resolve('./checks'),
+          options: { ...check },
+        })
       }
     })
     const broadcast = resolveBroadcastOptions(options.broadcast)
@@ -119,8 +136,14 @@ export default defineNuxtModule<ModuleOptions>().with({
     nitro.alias['@harlan-zw/nuxt-cf-jobs/runtime-config'] = resolver.resolve('./runtime/server/nitro-runtime-config')
     addImportsDir(resolver.resolve('./runtime/app/composables'))
     addServerImports([
-      { name: 'defineJob', from: resolver.resolve('./runtime/server/registry') },
-      { name: 'defineScheduledTask', from: resolver.resolve('./runtime/server/scheduled') },
+      {
+        name: 'defineJob',
+        from: resolver.resolve('./runtime/server/registry'),
+      },
+      {
+        name: 'defineScheduledTask',
+        from: resolver.resolve('./runtime/server/scheduled'),
+      },
     ])
     installRegistryTemplates(options, nuxt, resolve(nuxt.options.buildDir, 'cf-jobs'))
     if (reconcile)
@@ -140,7 +163,9 @@ export default defineNuxtModule<ModuleOptions>().with({
         : findProjectWranglerConfig(nuxt.options.rootDir)
       const { expectations, merged } = reconcileQueues({
         queues,
-        fileWrangler: wranglerPath ? parseWranglerConfig(wranglerPath) : undefined,
+        fileWrangler: wranglerPath
+          ? parseWranglerConfig(wranglerPath)
+          : undefined,
         nitroOptions: (nuxt.options as { nitro?: unknown }).nitro,
         fallbackPath: wranglerPath ?? nuxt.options.rootDir,
       })
@@ -193,7 +218,9 @@ function resolveBroadcastOptions(input: ModuleOptions['broadcast']): ResolvedBro
     return null
   if (input !== true && input.enabled === false)
     return null
-  const opts = input === true ? {} : input
+  const opts = input === true
+    ? {}
+    : input
   return {
     route: normalizeRoute(opts.route ?? CF_JOBS_BROADCAST_DEFAULT_ROUTE),
     durableObjectBinding: opts.durableObjectBinding ?? '$DurableObject',
@@ -204,7 +231,9 @@ function resolveBroadcastOptions(input: ModuleOptions['broadcast']): ResolvedBro
 export function resolveReconcileOptions(input: ModuleOptions['reconcile']): ResolvedReconcileOptions | null {
   if (!isReconcileEnabled(input))
     return null
-  const opts: ReconcileOptions = typeof input === 'object' ? input : {}
+  const opts: ReconcileOptions = typeof input === 'object'
+    ? input
+    : {}
   const orphanedSeconds = opts.orphanedSeconds ?? CF_JOBS_DEFAULT_ORPHANED_SECONDS
   return {
     staleSeconds: opts.staleSeconds ?? CF_JOBS_DEFAULT_RESERVATION_SECONDS,
@@ -216,7 +245,9 @@ export function resolveReconcileOptions(input: ModuleOptions['reconcile']): Reso
     redeliveryGraceSeconds: opts.redeliveryGraceSeconds ?? 120,
     orphanedBatchSeconds: opts.orphanedBatchSeconds ?? 7 * 86400,
     limit: opts.limit ?? 100,
-    ...(opts.d1Binding ? { d1Binding: opts.d1Binding } : {}),
+    ...(opts.d1Binding
+      ? { d1Binding: opts.d1Binding }
+      : {}),
   }
 }
 
@@ -225,7 +256,9 @@ function isReconcileEnabled(input: ModuleOptions['reconcile']): boolean {
 }
 
 export function installReconcileContextTemplate(input: ModuleOptions['reconcile'], nuxt: Nuxt): void {
-  const contextModule = typeof input === 'object' ? input.terminalFailureContext : undefined
+  const contextModule = typeof input === 'object'
+    ? input.terminalFailureContext
+    : undefined
   const template = addTemplate({
     filename: 'cf-jobs/reconcile-context.mjs',
     write: true,
@@ -247,7 +280,9 @@ export function renderReconcileContextProxy(rootDir: string, contextModule?: str
 }
 
 function normalizeRoute(route: string): string {
-  return route.startsWith('/') ? route : `/${route}`
+  return route.startsWith('/')
+    ? route
+    : `/${route}`
 }
 
 function enableNitroWebSocket(nuxt: Nuxt): void {
@@ -289,17 +324,27 @@ async function wireScheduledTasks(options: ModuleOptions, nuxt: Nuxt, templateDi
   // this repo's playground), so scan it with an extension-agnostic pattern of its
   // own — reusing the user's `**/*.ts` here silently dropped `reconcile.js`, so
   // the recovery cron never registered in any built app.
-  const userTasksDir = options.tasksDir ? resolveTaskDirs(options.tasksDir, nuxt) : []
+  const userTasksDir = options.tasksDir
+    ? resolveTaskDirs(options.tasksDir, nuxt)
+    : []
   const { tasks: userTasks, unnamed } = userTasksDir.length
     ? await collectTasks({ ...options, tasksDir: userTasksDir }, rootDir)
     : { tasks: [], unnamed: [] as string[] }
   const { tasks: moduleTasks } = isReconcileEnabled(options.reconcile)
     ? await collectTasks(
-        { ...options, tasksDir: [moduleTasksDir], tasksPattern: '**/*.{ts,mts,cts,js,mjs,cjs}', tasksIgnore: ['**/*.d.ts', '**/*.d.mts'] },
+        {
+          ...options,
+          tasksDir: [moduleTasksDir],
+          tasksPattern: '**/*.{ts,mts,cts,js,mjs,cjs}',
+          tasksIgnore: ['**/*.d.ts', '**/*.d.mts'],
+        },
         rootDir,
       )
     : { tasks: [] as DiscoveredTask[] }
-  const tasks = [...userTasks, ...moduleTasks]
+  const tasks = [
+    ...userTasks,
+    ...moduleTasks,
+  ]
 
   for (const file of unnamed)
     logger.warn(`nuxt-cf-jobs: task at ${relative(rootDir, file)} declares a cron but no statically-readable string-literal \`name\` — skipped.`)
@@ -351,7 +396,9 @@ async function wireScheduledTasks(options: ModuleOptions, nuxt: Nuxt, templateDi
       write: true,
       getContents: () => renderSuggestedCronsToml(cronUnion),
     })
-    const wranglerPath = options.wranglerPath ? resolve(rootDir, options.wranglerPath) : findProjectWranglerConfig(rootDir)
+    const wranglerPath = options.wranglerPath
+      ? resolve(rootDir, options.wranglerPath)
+      : findProjectWranglerConfig(rootDir)
     if (wranglerPath) {
       const { crons } = parseWranglerConfig(wranglerPath)
       if (crons !== undefined) {
@@ -384,7 +431,9 @@ function runWranglerCrossCheck(options: ModuleOptions, rootDir: string, template
 
   const { expectations, suggestedToml, merged, issues } = reconcileQueues({
     queues: options.queues,
-    fileWrangler: wranglerPath ? parseWranglerConfig(wranglerPath) : undefined,
+    fileWrangler: wranglerPath
+      ? parseWranglerConfig(wranglerPath)
+      : undefined,
     nitroOptions,
     fallbackPath: wranglerPath ?? rootDir,
   })

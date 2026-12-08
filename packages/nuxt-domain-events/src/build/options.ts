@@ -2,7 +2,14 @@ import type { ModuleOptions } from '../types'
 import { existsSync, statSync } from 'node:fs'
 import { isAbsolute, join, resolve } from 'node:path'
 
-const FILE_EXTENSIONS = ['.ts', '.mts', '.cts', '.js', '.mjs', '.cjs']
+const FILE_EXTENSIONS = [
+  '.ts',
+  '.mts',
+  '.cts',
+  '.js',
+  '.mjs',
+  '.cjs',
+]
 
 /**
  * A layer declares a path relative to its own root. An absolute path is used as
@@ -13,7 +20,9 @@ export type LayerFileResult
     | { _tag: 'err', searched: string[] }
 
 export function resolveLayerFile(path: string, roots: readonly string[]): LayerFileResult {
-  const candidates = isAbsolute(path) ? [path] : roots.map(root => resolve(root, path))
+  const candidates = isAbsolute(path)
+    ? [path]
+    : roots.map(root => resolve(root, path))
   for (const candidate of candidates) {
     const match = existingFile(candidate)
     if (match)
@@ -27,7 +36,9 @@ export function resolveLayerFile(path: string, roots: readonly string[]): LayerF
  * an omitted list express the same intent, so both derive from the host.
  */
 export function resolveQueueNames(configured: string[] | undefined, derived: readonly string[]): string[] {
-  return configured && configured.length > 0 ? [...configured] : [...derived]
+  return configured && configured.length > 0
+    ? [...configured]
+    : [...derived]
 }
 
 export function collectSetupWarnings(options: ModuleOptions): string[] {

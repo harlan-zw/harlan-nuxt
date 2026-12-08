@@ -22,13 +22,20 @@ function createSqliteD1(): D1DatabaseLike & { _db: DatabaseSync } {
           return api
         },
         async run() {
-          return { success: true, meta: { changes: Number(stmt.run(...(bound as never[])).changes) } }
+          return {
+            success: true,
+            meta: {
+              changes: Number(stmt.run(...(bound as never[])).changes),
+            },
+          }
         },
         async first<Result = T>() {
           return (stmt.get(...(bound as never[])) ?? null) as Result | null
         },
         async all<Result = T>() {
-          return { results: stmt.all(...(bound as never[])) as Result[] }
+          return {
+            results: stmt.all(...(bound as never[])) as Result[],
+          }
         },
       }
       return api
@@ -37,7 +44,11 @@ function createSqliteD1(): D1DatabaseLike & { _db: DatabaseSync } {
 }
 
 async function seedReservedJob(d1: ReturnType<typeof createSqliteD1>, repo: ReturnType<typeof createD1DurableJobRepository>, reservedAt: number) {
-  const rec = await prepareDurableJob({ name: 'x', payload: {}, route: { queue: 'q', jobType: 'x' } })
+  const rec = await prepareDurableJob({
+    name: 'x',
+    payload: {},
+    route: { queue: 'q', jobType: 'x' },
+  })
   await repo.insertJob(rec)
   d1._db.prepare('UPDATE jobs SET reserved_at = ? WHERE id = ?').run(reservedAt, rec.id)
   return rec.id
@@ -80,7 +91,11 @@ describe('claimJob reclaimAfterSeconds (Laravel retry_after)', () => {
     const d1 = createSqliteD1()
     const repo = createD1DurableJobRepository(d1, { reclaimAfterSeconds: 300 })
     await repo.migrate()
-    const rec = await prepareDurableJob({ name: 'x', payload: {}, route: { queue: 'q', jobType: 'x' } })
+    const rec = await prepareDurableJob({
+      name: 'x',
+      payload: {},
+      route: { queue: 'q', jobType: 'x' },
+    })
     await repo.insertJob(rec)
     expect(await repo.claimJob(rec.id)).not.toBeNull()
   })

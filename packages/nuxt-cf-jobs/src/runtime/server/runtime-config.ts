@@ -48,5 +48,7 @@ export function useJobRuntimeConfig(event?: unknown): ReturnType<typeof useRunti
   if (event)
     return injectedUseRuntimeConfig(event as never)
   const env = resolveCloudflareBindings<Record<string, unknown>>()
-  return injectedUseRuntimeConfig(env ? runtimeConfigSource(env) as never : undefined)
+  return injectedUseRuntimeConfig(env
+    ? runtimeConfigSource(env) as never
+    : undefined)
 }

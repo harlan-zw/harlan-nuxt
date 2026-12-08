@@ -129,7 +129,10 @@ export function assessMcpClientIdentity(
       return { _tag: 'Err', reason: 'reserved_callback_scheme', detail: scheme.matched }
   }
 
-  return { _tag: 'Ok', verification: verified ? 'verified' : 'unverified' }
+  return {
+    _tag: 'Ok',
+    verification: verified ? 'verified' : 'unverified',
+  }
 }
 
 export type McpClientNameDecision

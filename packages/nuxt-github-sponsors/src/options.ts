@@ -30,7 +30,9 @@ export type SponsorDeliveryPlan
  * server route reads the value at request time, see `readSponsorToken`.
  */
 export function detectSponsorToken(env: Record<string, string | undefined>, tokenEnv: string): SponsorTokenPresence {
-  return env[tokenEnv]?.trim() ? { _tag: 'present' } : { _tag: 'missing', tokenEnv }
+  return env[tokenEnv]?.trim()
+    ? { _tag: 'present' }
+    : { _tag: 'missing', tokenEnv }
 }
 
 export function planSponsorDelivery(mode: SponsorsMode, token: SponsorTokenPresence): SponsorDeliveryPlan {

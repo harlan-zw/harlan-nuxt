@@ -7,10 +7,18 @@ import { provideJobRuntimeConfig } from '../src/runtime/server/runtime-config'
 describe('lazy generated registry runtime config', () => {
   it('uses the shared runtime config provider without app-local injection', () => {
     provideJobRuntimeConfig(() => ({
-      cfJobs: { queues: { default: { binding: 'JOBS' } } },
+      cfJobs: {
+        queues: {
+          default: { binding: 'JOBS' },
+        },
+      },
     }) as never)
     const app = createCfJobsApp([
-      defineJob({ name: 'lazy-config', queue: 'default', handle: vi.fn() }),
+      defineJob({
+        name: 'lazy-config',
+        queue: 'default',
+        handle: vi.fn(),
+      }),
     ])
 
     expect(app.validateQueueBindings()).toEqual([])

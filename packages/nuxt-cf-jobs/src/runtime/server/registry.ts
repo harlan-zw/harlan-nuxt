@@ -312,7 +312,9 @@ export function defineJobRegistry<
     const entry = byName.get(name)
     if (!entry)
       return undefined
-    return (isLazyJobEntry(entry) ? toStaticDefinition(entry) : entry) as AnyJobDefinition
+    return (isLazyJobEntry(entry)
+      ? toStaticDefinition(entry)
+      : entry) as AnyJobDefinition
   }
 
   function getJobQueue<Name extends JobNameOf<Jobs>>(name: Name): JobQueueByName<Jobs, Name> | undefined
@@ -347,12 +349,16 @@ export function defineJobRegistry<
         throw new Error(`Unknown task: ${name}`)
       // Eager defs validate via their `input` schema; lazy entries have no schema
       // here (it lives in the unloaded module), so validation defers to dispatch.
-      const definition = isLazyJobEntry(entry) ? toStaticDefinition(entry) : entry
+      const definition = isLazyJobEntry(entry)
+        ? toStaticDefinition(entry)
+        : entry
       return buildJobMessage(definition as JobDefinitionByName<Jobs, Name>, payload) as { _task: Name } & JobPayloadByName<Jobs, Name>
     },
     getJobRoute(name: string) {
       const entry = byName.get(name)
-      return entry ? { queue: entry.queue as string, jobType: entry.jobType ?? entry.name } : undefined
+      return entry
+        ? { queue: entry.queue as string, jobType: entry.jobType ?? entry.name }
+        : undefined
     },
     validate(expectedTasks: readonly string[]) {
       const registered = new Set(byName.keys())

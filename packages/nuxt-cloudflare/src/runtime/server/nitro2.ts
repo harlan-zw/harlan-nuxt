@@ -24,7 +24,9 @@ export function defineNitroPlugin(setup: NitroAppPlugin) {
               if (key === 'get') {
                 return (name: string) => {
                   const value = event.node.res.getHeader(name)
-                  return target.get(name) ?? (value === undefined ? null : String(value))
+                  return target.get(name) ?? (value === undefined
+                    ? null
+                    : String(value))
                 }
               }
               if (key === 'set') {
@@ -34,13 +36,18 @@ export function defineNitroPlugin(setup: NitroAppPlugin) {
                 }
               }
               const value = Reflect.get(target, key, target)
-              return typeof value === 'function' ? value.bind(target) : value
+              return typeof value === 'function'
+                ? value.bind(target)
+                : value
             },
           })
           const requestHeaders = new Headers()
           for (const [name, value] of Object.entries(event.node.req.headers)) {
-            if (value !== undefined)
-              requestHeaders.set(name, Array.isArray(value) ? value.join(', ') : value)
+            if (value !== undefined) {
+              requestHeaders.set(name, Array.isArray(value)
+                ? value.join(', ')
+                : value)
+            }
           }
           await handler(new Proxy(event, {
             has(target, key) {

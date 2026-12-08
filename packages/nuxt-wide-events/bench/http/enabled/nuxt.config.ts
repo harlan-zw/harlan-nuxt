@@ -3,5 +3,10 @@ import wideEvents from '../../../src/module'
 
 export default defineNuxtConfig({
   extends: ['../base'],
-  modules: [[wideEvents, { console: false }]],
+  modules: [
+    [
+      wideEvents,
+      { console: false },
+    ],
+  ],
 })

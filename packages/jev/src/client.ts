@@ -58,8 +58,12 @@ export function createJevHttpClient(options: JevHttpClientOptions) {
   return {
     async systemOne<const Q extends Questions>(req: SystemOneRequest<Q>): Promise<JevResult<Q>> {
       const problem = requestProblem(req.questions)
-      if (problem !== null)
-        return { _tag: 'Err', failure: { _tag: 'Invalid', message: problem } }
+      if (problem !== null) {
+        return {
+          _tag: 'Err',
+          failure: { _tag: 'Invalid', message: problem },
+        }
+      }
       return send(req.state, req.questions, req.model) as unknown as JevResult<Q>
     },
   }
@@ -69,10 +73,19 @@ export function createJevHttpClient(options: JevHttpClientOptions) {
       'Authorization': `Bearer ${options.apiToken}`,
       'Accept': 'application/json',
       'Content-Type': 'application/json',
-      ...(cacheTtl > 0 ? { 'cf-aig-cache-ttl': String(cacheTtl) } : {}),
-      ...(gatewayId === undefined || gatewayId === '' ? {} : { 'cf-aig-gateway-id': gatewayId }),
+      ...(cacheTtl > 0
+        ? {
+            'cf-aig-cache-ttl': String(cacheTtl),
+          }
+        : {}),
+      ...(gatewayId === undefined || gatewayId === ''
+        ? {}
+        : { 'cf-aig-gateway-id': gatewayId }),
     }
-    const body = JSON.stringify({ model: requestModel ?? model, input: { state, questions } })
+    const body = JSON.stringify({
+      model: requestModel ?? model,
+      input: { state, questions },
+    })
 
     // One deadline across the whole attempt+backoff window: the signal aborts
     // an in-flight fetch and cancels a pending backoff sleep alike.
@@ -80,14 +93,27 @@ export function createJevHttpClient(options: JevHttpClientOptions) {
 
     let res: Response
     try {
-      res = await fetcher(url, { method: 'POST', headers, body, signal: deadline })
+      res = await fetcher(url, {
+        method: 'POST',
+        headers,
+        body,
+        signal: deadline,
+      })
       for (let attempted = 0; (res.status === 429 || res.status === 529) && attempted < retries; attempted++) {
         await sleep(backoffMilliseconds(res, attempted), deadline)
-        res = await fetcher(url, { method: 'POST', headers, body, signal: deadline })
+        res = await fetcher(url, {
+          method: 'POST',
+          headers,
+          body,
+          signal: deadline,
+        })
       }
     }
     catch (error: unknown) {
-      return { _tag: 'Err', failure: failureFromError(error) }
+      return {
+        _tag: 'Err',
+        failure: failureFromError(error),
+      }
     }
 
     const parsed = await parseBody(res)
@@ -109,8 +135,12 @@ export function createJevHttpClient(options: JevHttpClientOptions) {
       return { _tag: 'Err', failure: unwrapped.failure }
 
     const invalid = validateAnswers(questions, unwrapped.result.answers as Record<string, unknown>)
-    if (invalid !== null)
-      return { _tag: 'Err', failure: { _tag: 'Invalid', message: invalid } }
+    if (invalid !== null) {
+      return {
+        _tag: 'Err',
+        failure: { _tag: 'Invalid', message: invalid },
+      }
+    }
     return { _tag: 'Ok', result: unwrapped.result as SystemOneResult<Questions> }
   }
 }
@@ -133,7 +163,12 @@ function requestProblem(questions: Questions): string | null {
 function failureFromError(error: unknown): JevFailure {
   if (error instanceof DOMException && (error.name === 'AbortError' || error.name === 'TimeoutError'))
     return { _tag: 'Timeout', message: 'The jev request window expired.' }
-  return { _tag: 'Network', message: error instanceof Error ? error.message : String(error) }
+  return {
+    _tag: 'Network',
+    message: error instanceof Error
+      ? error.message
+      : String(error),
+  }
 }
 
 // Cloudflare answers REST calls with `{ success, errors, result }` and, on
@@ -145,18 +180,42 @@ function unwrap(parsed: unknown, res: Response): { _tag: 'Ok', result: SystemOne
   let value = parsed
   if (isEnvelope(value)) {
     const envelope = value as { success: boolean, errors?: unknown, result?: unknown }
-    if (!envelope.success)
-      return { _tag: 'Err', failure: { _tag: 'Invalid', message: `cf envelope failed: ${describeBody(envelope.errors ?? envelope)}`, body: parsed, requestId: rayOf(res) } }
+    if (!envelope.success) {
+      return {
+        _tag: 'Err',
+        failure: {
+          _tag: 'Invalid',
+          message: `cf envelope failed: ${describeBody(envelope.errors ?? envelope)}`,
+          body: parsed,
+          requestId: rayOf(res),
+        },
+      }
+    }
     value = envelope.result ?? parsed
   }
   if (isRunWrapper(value))
     value = (value as JevModelResult).result
-  if (typeof value !== 'object' || value === null || typeof (value as { answers?: unknown }).answers !== 'object' || (value as { answers?: unknown }).answers === null)
-    return { _tag: 'Err', failure: { _tag: 'Invalid', message: `response carries no answers object: ${describeBody(parsed)}`, body: parsed, requestId: rayOf(res) } }
+  if (typeof value !== 'object' || value === null || typeof (value as { answers?: unknown }).answers !== 'object' || (value as { answers?: unknown }).answers === null) {
+    return {
+      _tag: 'Err',
+      failure: {
+        _tag: 'Invalid',
+        message: `response carries no answers object: ${describeBody(parsed)}`,
+        body: parsed,
+        requestId: rayOf(res),
+      },
+    }
+  }
   const result = value as SystemOneResult
   // A model response may omit usage in full or in part. Zero the gaps, so no
   // caller downstream of the client ever reads `usage` off an undefined.
-  return { _tag: 'Ok', result: { ...result, usage: normalizeUsage(result.usage) } }
+  return {
+    _tag: 'Ok',
+    result: {
+      ...result,
+      usage: normalizeUsage(result.usage),
+    },
+  }
 }
 
 function normalizeUsage(usage: { input_tokens?: number, output_tokens?: number } | undefined): { input_tokens: number, output_tokens: number } {
@@ -167,7 +226,9 @@ function normalizeUsage(usage: { input_tokens?: number, output_tokens?: number }
 }
 
 function tokenCount(value: number | undefined): number {
-  return typeof value === 'number' && Number.isFinite(value) ? value : 0
+  return typeof value === 'number' && Number.isFinite(value)
+    ? value
+    : 0
 }
 
 function rayOf(res: Response): string | undefined {
@@ -211,7 +272,9 @@ async function parseBody(res: Response): Promise<unknown> {
   const text = await res.text().catch((err: unknown) => {
     // A body that cannot be read still has a status; surface the read failure
     // for logs and treat the body as empty.
-    console.warn('jev: response body read failed', err instanceof Error ? err.message : err)
+    console.warn('jev: response body read failed', err instanceof Error
+      ? err.message
+      : err)
     return ''
   })
   if (!text)

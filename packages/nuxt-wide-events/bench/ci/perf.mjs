@@ -155,8 +155,14 @@ function measureAllocation(baseOperation, pullRequestOperation) {
     }
   }
   return {
-    base: baseOperation ? { value: Math.min(...baseSamples) } : undefined,
-    pullRequest: { value: Math.min(...pullRequestSamples) },
+    base: baseOperation
+      ? {
+          value: Math.min(...baseSamples),
+        }
+      : undefined,
+    pullRequest: {
+      value: Math.min(...pullRequestSamples),
+    },
   }
 }
 
@@ -193,11 +199,36 @@ function createScenarios(runtime) {
   }
 
   return [
-    { id: 'five', name: 'Five Fields serialized', operation: () => fixedEvent(createFiveFields), cpuBatchSize: 1_500_000 },
-    { id: 'twenty', name: 'Twenty Fields serialized', operation: () => fixedEvent(createTwentyFields), cpuBatchSize: 250_000 },
-    { id: 'layered', name: 'Two Field layers serialized', operation: layeredEvent, cpuBatchSize: 700_000 },
-    { id: 'runtime', name: 'Runtime clocks and request ID', operation: runtimeEvent, cpuBatchSize: 600_000 },
-    { id: 'error', name: 'Error lifecycle', operation: () => fixedEvent(createFiveFields, true), cpuBatchSize: 1_200_000 },
+    {
+      id: 'five',
+      name: 'Five Fields serialized',
+      operation: () => fixedEvent(createFiveFields),
+      cpuBatchSize: 1_500_000,
+    },
+    {
+      id: 'twenty',
+      name: 'Twenty Fields serialized',
+      operation: () => fixedEvent(createTwentyFields),
+      cpuBatchSize: 250_000,
+    },
+    {
+      id: 'layered',
+      name: 'Two Field layers serialized',
+      operation: layeredEvent,
+      cpuBatchSize: 700_000,
+    },
+    {
+      id: 'runtime',
+      name: 'Runtime clocks and request ID',
+      operation: runtimeEvent,
+      cpuBatchSize: 600_000,
+    },
+    {
+      id: 'error',
+      name: 'Error lifecycle',
+      operation: () => fixedEvent(createFiveFields, true),
+      cpuBatchSize: 1_200_000,
+    },
   ]
 }
 
@@ -207,10 +238,14 @@ async function loadRuntime(directory) {
 
 async function main() {
   const [baseRuntime, pullRequestRuntime] = await Promise.all([
-    baseDirectory ? loadRuntime(baseDirectory) : undefined,
+    baseDirectory
+      ? loadRuntime(baseDirectory)
+      : undefined,
     loadRuntime(pullRequestDirectory),
   ])
-  const baseScenarios = baseRuntime ? createScenarios(baseRuntime) : undefined
+  const baseScenarios = baseRuntime
+    ? createScenarios(baseRuntime)
+    : undefined
   const pullRequestScenarios = createScenarios(pullRequestRuntime)
   if (baseScenarios) {
     for (const [index, scenario] of pullRequestScenarios.entries())
@@ -230,15 +265,24 @@ async function main() {
       kind: allocationOnly ? 'alloc' : 'time',
       name: `${scenario.name} ${allocationOnly ? 'allocation' : 'CPU'}`,
     }
-    if (measurement.base)
-      baseBenches.push({ ...common, ...measurement.base })
-    pullRequestBenches.push({ ...common, ...measurement.pullRequest })
+    if (measurement.base) {
+      baseBenches.push({
+        ...common,
+        ...measurement.base,
+      })
+    }
+    pullRequestBenches.push({
+      ...common,
+      ...measurement.pullRequest,
+    })
   }
 
   if (sink === undefined)
     throw new Error('The performance sink was not written.')
   process.stdout.write(`${JSON.stringify({
-    base: baseBenches.length ? { benches: baseBenches } : null,
+    base: baseBenches.length
+      ? { benches: baseBenches }
+      : null,
     pullRequest: { benches: pullRequestBenches },
   })}\n`)
 }
@@ -261,7 +305,12 @@ function normalizedOutput(scenario, output) {
   ok(typeof record.durationMs === 'number')
   ok(typeof record.requestId === 'string')
   ok(typeof record.timestamp === 'string')
-  return { ...record, durationMs: '<duration>', requestId: '<requestId>', timestamp: '<timestamp>' }
+  return {
+    ...record,
+    durationMs: '<duration>',
+    requestId: '<requestId>',
+    timestamp: '<timestamp>',
+  }
 }
 
 main().catch((error) => {

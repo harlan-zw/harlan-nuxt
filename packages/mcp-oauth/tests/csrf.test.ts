@@ -45,7 +45,10 @@ describe('verifyMcpCsrfToken', () => {
   })
 
   it.each([
-    ['a different token', createMcpRandomToken()],
+    [
+      'a different token',
+      createMcpRandomToken(),
+    ],
     ['a truncated token', 'short'],
   ])('refuses %s', (_label, submitted) => {
     expect(verifyMcpCsrfToken(createMcpRandomToken(), submitted)).toBe(false)
@@ -66,9 +69,17 @@ describe('verifyMcpCsrfToken', () => {
 
   it.each([
     ['numbers', 1, 2],
-    ['objects', { a: 1 }, { b: 2 }],
+    [
+      'objects',
+      { a: 1 },
+      { b: 2 },
+    ],
     ['booleans', true, true],
-    ['dates', new Date(), new Date(0)],
+    [
+      'dates',
+      new Date(),
+      new Date(0),
+    ],
   ])('refuses two mismatched %s rather than reporting agreement', (_label, cookie, submitted) => {
     // These all returned TRUE before the typeof guard: `(1).length` is
     // undefined, so the length check passed and the loop body never ran.

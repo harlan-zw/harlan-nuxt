@@ -35,7 +35,10 @@ function appWithRequest() {
     app,
     close: () => close(),
     fetch: async () => {
-      const event = { context: {}, req: new Request('http://localhost/') }
+      const event = {
+        context: {},
+        req: new Request('http://localhost/'),
+      }
       requestHook(event)
       return createCloudflareBindings<{ DB: { query: () => number } }>().require('DB', event).query()
     },
@@ -46,7 +49,9 @@ describe('node proxy startup', () => {
   it('holds the first request and startup consumers until DB is ready', async () => {
     let ready!: (proxy: PlatformProxy) => void
     const pending = new Promise<PlatformProxy>(resolve => ready = resolve)
-    vi.mocked(createRequire).mockReturnValue((() => ({ getPlatformProxy: () => pending })) as never)
+    vi.mocked(createRequire).mockReturnValue((() => ({
+      getPlatformProxy: () => pending,
+    })) as never)
     const server = appWithRequest()
     let started = false
     const startup = (async () => {
@@ -62,7 +67,18 @@ describe('node proxy startup', () => {
     await Promise.resolve()
     expect(started).toBe(false)
     const dispose = vi.fn(async () => {})
-    ready({ env: { DB: { query: () => 42 } }, cf: {}, ctx: { waitUntil() {} }, dispose } as unknown as PlatformProxy)
+    ready({
+      env: {
+        DB: {
+          query: () => 42,
+        },
+      },
+      cf: {},
+      ctx: {
+        waitUntil() {},
+      },
+      dispose,
+    } as unknown as PlatformProxy)
     await startupResult
     await expect(server.fetch()).resolves.toBe(42)
     await server.close()
@@ -71,9 +87,11 @@ describe('node proxy startup', () => {
 
   it('reports the original initialization error during startup', async () => {
     const failure = new Error('missing explicit Wrangler config')
-    vi.mocked(createRequire).mockReturnValue((() => ({ getPlatformProxy: async () => {
-      throw failure
-    } })) as never)
+    vi.mocked(createRequire).mockReturnValue((() => ({
+      getPlatformProxy: async () => {
+        throw failure
+      },
+    })) as never)
     await expect(Promise.resolve().then(() => createDevProxy(options))).rejects.toBe(failure)
   })
 })

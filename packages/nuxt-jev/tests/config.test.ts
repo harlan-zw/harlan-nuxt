@@ -41,7 +41,12 @@ describe('resolveJevSeatMode', () => {
   })
 
   it('falls back to the configured default mode', () => {
-    const config = resolveJevConfig({ apiToken: 't', accountId: 'a', defaultMode: 'off', seatModes: 'a=live' })
+    const config = resolveJevConfig({
+      apiToken: 't',
+      accountId: 'a',
+      defaultMode: 'off',
+      seatModes: 'a=live',
+    })
     expect(resolveJevSeatMode('a', config)).toBe('live')
     expect(resolveJevSeatMode('b', config)).toBe('off')
   })

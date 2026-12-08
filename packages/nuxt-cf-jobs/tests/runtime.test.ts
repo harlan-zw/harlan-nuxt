@@ -4,7 +4,11 @@ import { describe, expect, it, vi } from 'vitest'
 import { consumeQueueBatch, createDurableJobsRuntime, createParentJobBatch, parseDurableJobFailureEvidence, prepareDurableJob, recoverDurableJobs, runDurableJobBatchMessage, runLightweightMessage } from '#cf-jobs/server'
 
 function prepare(name: string, payload: Record<string, unknown>) {
-  return prepareDurableJob({ name, payload, route: { queue: 'q', jobType: name } })
+  return prepareDurableJob({
+    name,
+    payload,
+    route: { queue: 'q', jobType: name },
+  })
 }
 
 function createSqliteD1(): D1DatabaseLike & { _db: DatabaseSync } {
@@ -38,12 +42,25 @@ function createSqliteD1(): D1DatabaseLike & { _db: DatabaseSync } {
           // D1 returns RETURNING rows from `run()` and from `batch()`.
           if (stmt.columns().length > 0) {
             const rows = stmt.all(...(bound as never[])) as T[]
-            return { success: true, meta: { changes: rows.length }, results: rows }
+            return {
+              success: true,
+              meta: { changes: rows.length },
+              results: rows,
+            }
           }
-          return { success: true, meta: { changes: Number(stmt.run(...(bound as never[])).changes) } }
+          return {
+            success: true,
+            meta: {
+              changes: Number(stmt.run(...(bound as never[])).changes),
+            },
+          }
         },
         async first<R = T>() { return (stmt.get(...(bound as never[])) ?? null) as R | null },
-        async all<R = T>() { return { results: stmt.all(...(bound as never[])) as R[] } },
+        async all<R = T>() {
+          return {
+            results: stmt.all(...(bound as never[])) as R[],
+          }
+        },
       }
       return api
     },
@@ -58,7 +75,9 @@ function createQueueBinding() {
     binding: {
       send: (m: { jobId: string, queue: string }) => { messages.push(m) },
       sendBatch: (batch: Array<{ body: { jobId: string, queue: string } } | { jobId: string, queue: string }>) => {
-        messages.push(...batch.map(entry => 'body' in entry ? entry.body : entry))
+        messages.push(...batch.map(entry => 'body' in entry
+          ? entry.body
+          : entry))
       },
     },
   }
@@ -71,13 +90,22 @@ function createRegistry(handlers: Handlers) {
   // (handler + definition both undefined), which is the terminal-failure path
   // that actually writes a failed_jobs row + fires the onJobFailed hook.
   const def = (name: string): JobDefinition<string, unknown, string, unknown, unknown, unknown> | undefined =>
-    name in handlers ? { name, queue: 'q', jobType: name, handle: handlers[name]! } : undefined
+    name in handlers
+      ? {
+          name,
+          queue: 'q',
+          jobType: name,
+          handle: handlers[name]!,
+        }
+      : undefined
   return {
     getHandler: (name: string) => handlers[name],
     getJobDefinition: (name: string) => def(name),
     // Only known tasks route — an unknown onFinish continuation then fails to
     // prepare, exercising the dispatchOnFinish error path.
-    getJobRoute: (name: string) => (name in handlers ? { queue: 'q', jobType: name } : undefined),
+    getJobRoute: (name: string) => (name in handlers
+      ? { queue: 'q', jobType: name }
+      : undefined),
   }
 }
 
@@ -121,7 +149,14 @@ function rows(d1: ReturnType<typeof createSqliteD1>, table: string): number {
   return Number((d1._db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get() as { n: number }).n)
 }
 
-const msg = (jobId: string) => ({ body: { jobId, queue: 'q' }, attempts: 1, ack: vi.fn(), retry: vi.fn() })
+function msg(jobId: string) {
+  return {
+    body: { jobId, queue: 'q' },
+    attempts: 1,
+    ack: vi.fn(),
+    retry: vi.fn(),
+  }
+}
 
 describe('createDurableJobsRuntime — batch happy path', () => {
   it.each([
@@ -132,11 +167,16 @@ describe('createDurableJobsRuntime — batch happy path', () => {
   ])('sends a completed batch continuation to $expected, definitionOnly=$definitionOnly', async ({ persisted, expected, definitionOnly }) => {
     const interactive = createQueueBinding()
     const defaultQueue = createQueueBinding()
-    const handlers = { work: async () => {}, finish: async () => {} }
+    const handlers = {
+      work: async () => {},
+      finish: async () => {},
+    }
     const registry = createRegistry(handlers)
     const { d1, runtime } = await setup(handlers, {
       env: { Q: defaultQueue.binding, INTERACTIVE: interactive.binding },
-      resolveQueueBinding: (queue: string) => queue === 'interactive' ? 'INTERACTIVE' : 'Q',
+      resolveQueueBinding: (queue: string) => queue === 'interactive'
+        ? 'INTERACTIVE'
+        : 'Q',
       registry: {
         ...registry,
         getJobDefinition: (name: string) => {
@@ -160,12 +200,21 @@ describe('createDurableJobsRuntime — batch happy path', () => {
 
     await runtime.consumeMessage(msg(jobIds[0]!))
 
-    const selected = expected === 'interactive' ? interactive : defaultQueue
-    const other = expected === 'interactive' ? defaultQueue : interactive
-    expect(selected.messages).toEqual([expect.objectContaining({ queue: expected })])
+    const selected = expected === 'interactive'
+      ? interactive
+      : defaultQueue
+    const other = expected === 'interactive'
+      ? defaultQueue
+      : interactive
+    expect(selected.messages).toEqual([
+      expect.objectContaining({ queue: expected }),
+    ])
     expect(other.messages).toEqual([])
     expect(d1._db.prepare('SELECT queue, job_type FROM jobs WHERE id = ?').get(selected.messages[0]!.jobId))
-      .toEqual(expect.objectContaining({ queue: expected, job_type: definitionOnly ? 'finish-definition' : 'finish-handler' }))
+      .toEqual(expect.objectContaining({
+        queue: expected,
+        job_type: definitionOnly ? 'finish-definition' : 'finish-handler',
+      }))
     d1._db.close()
   })
 
@@ -173,8 +222,16 @@ describe('createDurableJobsRuntime — batch happy path', () => {
     const events: JobMetricsEvent[] = []
     const progress: Array<{ completed: number, total: number }> = []
     const { d1, runtime, messages } = await setup(
-      { work: async () => {}, finish: async () => {} },
-      { metricsSink: { record: e => void events.push(e) }, onBatchProgress: p => void progress.push(p as never) },
+      {
+        work: async () => {},
+        finish: async () => {},
+      },
+      {
+        metricsSink: {
+          record: e => void events.push(e),
+        },
+        onBatchProgress: p => void progress.push(p as never),
+      },
     )
 
     const { jobIds } = await runtime.createBatch({
@@ -206,13 +263,19 @@ describe('createDurableJobsRuntime — batch happy path', () => {
     const sinkError = new Error('metrics unavailable')
     const observerErrors: Array<{ stage: string, cause: unknown }> = []
     const { runtime } = await setup(
-      { work: async () => {} },
       {
-        metricsSink: { record: () => { throw sinkError } },
+        work: async () => {},
+      },
+      {
+        metricsSink: {
+          record: () => { throw sinkError },
+        },
         onObserverError: (input: { stage: string, cause: unknown }) => void observerErrors.push(input),
       },
     )
-    const { jobIds } = await runtime.createBatch({ jobs: [await prepare('work', {})] })
+    const { jobIds } = await runtime.createBatch({
+      jobs: [await prepare('work', {})],
+    })
 
     const result = await runtime.consumeMessage(msg(jobIds[0]!))
 
@@ -234,17 +297,36 @@ describe('ctx.reportStats → metrics + job row (JOB_ANALYTICS parity)', () => {
         },
         finish: async () => {},
       },
-      { metricsSink: { record: e => void events.push(e) } },
+      {
+        metricsSink: {
+          record: e => void events.push(e),
+        },
+      },
     )
-    const { jobIds } = await runtime.createBatch({ jobs: [await prepare('crawl', {})], onFinish: { name: 'finish', payload: {} } })
+    const { jobIds } = await runtime.createBatch({
+      jobs: [await prepare('crawl', {})],
+      onFinish: { name: 'finish', payload: {} },
+    })
 
     await runtime.consumeMessage(msg(jobIds[0]!))
 
     const e = events.find(x => x.status === 'completed')!
-    expect(e).toMatchObject({ stats: { rowsFetched: 42, rowsInserted: 5, d1RowsRead: 12, d1RowsWritten: 4 } })
+    expect(e).toMatchObject({
+      stats: {
+        rowsFetched: 42,
+        rowsInserted: 5,
+        d1RowsRead: 12,
+        d1RowsWritten: 4,
+      },
+    })
     expect(typeof e.durationMs).toBe('number') // derived from the reservation
     const row = d1._db.prepare('SELECT rows_fetched, rows_inserted, d1_rows_read, d1_rows_written FROM jobs WHERE id = ?').get(jobIds[0]!) as Record<string, number>
-    expect(row).toMatchObject({ rows_fetched: 42, rows_inserted: 5, d1_rows_read: 12, d1_rows_written: 4 })
+    expect(row).toMatchObject({
+      rows_fetched: 42,
+      rows_inserted: 5,
+      d1_rows_read: 12,
+      d1_rows_written: 4,
+    })
   })
 })
 
@@ -253,8 +335,15 @@ describe('createDurableJobsRuntime — failed member', () => {
     const events: JobMetricsEvent[] = []
     // 'ghost' has no handler/definition → dispatch-failed (terminal) → failJob.
     const { d1, runtime } = await setup(
-      { work: async () => {}, finish: async () => {} },
-      { metricsSink: { record: e => void events.push(e) } },
+      {
+        work: async () => {},
+        finish: async () => {},
+      },
+      {
+        metricsSink: {
+          record: e => void events.push(e),
+        },
+      },
     )
 
     const { jobIds } = await runtime.createBatch({
@@ -277,10 +366,20 @@ describe('runDurableJobMessage control handling (lifecycle fix)', () => {
   it('ctx.fail() persists to failed_jobs, settles, and records a failed metric', async () => {
     const events: JobMetricsEvent[] = []
     const { d1, runtime } = await setup(
-      { stop: async (_p, ctx) => { await ctx.fail('deliberate') }, finish: async () => {} },
-      { metricsSink: { record: e => void events.push(e) } },
+      {
+        stop: async (_p, ctx) => { await ctx.fail('deliberate') },
+        finish: async () => {},
+      },
+      {
+        metricsSink: {
+          record: e => void events.push(e),
+        },
+      },
     )
-    const { jobIds } = await runtime.createBatch({ jobs: [await prepare('stop', {})], onFinish: { name: 'finish', payload: {} } })
+    const { jobIds } = await runtime.createBatch({
+      jobs: [await prepare('stop', {})],
+      onFinish: { name: 'finish', payload: {} },
+    })
 
     const r = await runtime.consumeMessage(msg(jobIds[0]!))
     expect(r.run.status).toBe('failed')
@@ -292,10 +391,15 @@ describe('runDurableJobMessage control handling (lifecycle fix)', () => {
 
   it('ctx.release() redelivers the message (retry) instead of dropping it', async () => {
     const m = msg('will-be-set')
-    const { d1, runtime } = await setup({ flaky: async (_p, ctx) => {
-      await ctx.release(7)
-    } })
-    const { jobIds } = await runtime.createBatch({ jobs: [await prepare('flaky', {})], onFinish: { name: 'flaky', payload: {} } })
+    const { d1, runtime } = await setup({
+      flaky: async (_p, ctx) => {
+        await ctx.release(7)
+      },
+    })
+    const { jobIds } = await runtime.createBatch({
+      jobs: [await prepare('flaky', {})],
+      onFinish: { name: 'flaky', payload: {} },
+    })
     m.body.jobId = jobIds[0]!
 
     const r = await runtime.consumeMessage(m)
@@ -311,8 +415,12 @@ describe('runDurableJobMessage control handling (lifecycle fix)', () => {
 
 describe('claim-error (backing store throws during claim)', () => {
   it('retries the message with backoff, leaves the row untouched, does not settle the batch', async () => {
-    const { d1, runtime } = await setup({ work: async () => {} }, { claimRetryDelaySeconds: 25 })
-    const { jobIds } = await runtime.createBatch({ jobs: [await prepare('work', {})] })
+    const { d1, runtime } = await setup({
+      work: async () => {},
+    }, { claimRetryDelaySeconds: 25 })
+    const { jobIds } = await runtime.createBatch({
+      jobs: [await prepare('work', {})],
+    })
     // Backing store overloaded → the claim UPDATE throws before any handler runs.
     const overloaded = new Error('D1 DB is overloaded. Requests queued for too long.')
     runtime.repository.claimJob = async () => {
@@ -332,8 +440,12 @@ describe('claim-error (backing store throws during claim)', () => {
   })
 
   it('defaults the claim-retry backoff to 10s when unset', async () => {
-    const { runtime } = await setup({ work: async () => {} })
-    const { jobIds } = await runtime.createBatch({ jobs: [await prepare('work', {})] })
+    const { runtime } = await setup({
+      work: async () => {},
+    })
+    const { jobIds } = await runtime.createBatch({
+      jobs: [await prepare('work', {})],
+    })
     runtime.repository.claimJob = async () => {
       throw new Error('D1 DB is overloaded')
     }
@@ -356,7 +468,10 @@ describe('reservation ownership', () => {
       finish: async () => {},
     })
     d1Ref = d1
-    const { jobIds } = await runtime.createBatch({ jobs: [await prepare('race', {})], onFinish: { name: 'finish', payload: {} } })
+    const { jobIds } = await runtime.createBatch({
+      jobs: [await prepare('race', {})],
+      onFinish: { name: 'finish', payload: {} },
+    })
     const m = msg(jobIds[0]!)
 
     const result = await runtime.consumeMessage(m)
@@ -374,10 +489,15 @@ describe('reservation ownership', () => {
 
 describe('maxAttempts (Laravel worker model)', () => {
   it('retries a throwing job below the attempt cap (released, batch not settled)', async () => {
-    const { runtime } = await setup({ boom: async () => {
-      throw new Error('transient')
-    } })
-    const { jobIds } = await runtime.createBatch({ jobs: [await prepare('boom', {})], onFinish: { name: 'boom', payload: {} } })
+    const { runtime } = await setup({
+      boom: async () => {
+        throw new Error('transient')
+      },
+    })
+    const { jobIds } = await runtime.createBatch({
+      jobs: [await prepare('boom', {})],
+      onFinish: { name: 'boom', payload: {} },
+    })
     const m = msg(jobIds[0]!) // default max_attempts 3, attempts→1 after claim < 3
     const r = await runtime.consumeMessage(m)
     expect(r.run.status).toBe('errored')
@@ -387,10 +507,16 @@ describe('maxAttempts (Laravel worker model)', () => {
   })
 
   it('fails (→ failed_jobs) + settles once attempts reach the cap', async () => {
-    const { d1, runtime } = await setup({ boom: async () => {
-      throw new Error('persistent')
-    }, finish: async () => {} })
-    const { jobIds } = await runtime.createBatch({ jobs: [await prepare('boom', {})], onFinish: { name: 'finish', payload: {} } })
+    const { d1, runtime } = await setup({
+      boom: async () => {
+        throw new Error('persistent')
+      },
+      finish: async () => {},
+    })
+    const { jobIds } = await runtime.createBatch({
+      jobs: [await prepare('boom', {})],
+      onFinish: { name: 'finish', payload: {} },
+    })
     d1._db.prepare('UPDATE jobs SET max_attempts = 1 WHERE id = ?').run(jobIds[0]!)
     const m = msg(jobIds[0]!)
     const r = await runtime.consumeMessage(m)
@@ -405,10 +531,20 @@ describe('maxAttempts (Laravel worker model)', () => {
     const events: Array<{ status: string, error?: string, cause?: unknown }> = []
     const thrown = new TypeError('Cannot assign to read only property \'name\'')
     const { d1, runtime } = await setup(
-      { boom: async () => { throw thrown }, finish: async () => {} },
-      { metricsSink: { record: (e: { status: string, error?: string, cause?: unknown }) => void events.push(e) } },
+      {
+        boom: async () => { throw thrown },
+        finish: async () => {},
+      },
+      {
+        metricsSink: {
+          record: (e: { status: string, error?: string, cause?: unknown }) => void events.push(e),
+        },
+      },
     )
-    const { jobIds } = await runtime.createBatch({ jobs: [await prepare('boom', {})], onFinish: { name: 'finish', payload: {} } })
+    const { jobIds } = await runtime.createBatch({
+      jobs: [await prepare('boom', {})],
+      onFinish: { name: 'finish', payload: {} },
+    })
     d1._db.prepare('UPDATE jobs SET max_attempts = 1 WHERE id = ?').run(jobIds[0]!)
     await runtime.consumeMessage(msg(jobIds[0]!))
 
@@ -440,21 +576,41 @@ describe('consumeBatch', () => {
     const runtime = createDurableJobsRuntime({
       db: d1,
       env: { Q: binding },
-      registry: createRegistry({ light: async p => void ran.push(p.n as number) }),
+      registry: createRegistry({
+        light: async p => void ran.push(p.n as number),
+      }),
       resolveQueueBinding: () => 'Q',
       createJobContext: ({ control }) => ctxFactory(control),
       dedup,
     })
     await runtime.repository.migrate()
 
-    const m1 = { id: 'm1', body: { _task: 'light', n: 1 }, attempts: 1, ack: vi.fn(), retry: vi.fn() }
-    await runtime.consumeBatch({ queue: 'jobs', messages: [m1] })
+    const m1 = {
+      id: 'm1',
+      body: { _task: 'light', n: 1 },
+      attempts: 1,
+      ack: vi.fn(),
+      retry: vi.fn(),
+    }
+    await runtime.consumeBatch({
+      queue: 'jobs',
+      messages: [m1],
+    })
     expect(ran).toEqual([1])
     expect(m1.ack).toHaveBeenCalled()
 
     // same message id redelivered → deduped (handler not run again)
-    const m1b = { id: 'm1', body: { _task: 'light', n: 1 }, attempts: 2, ack: vi.fn(), retry: vi.fn() }
-    await runtime.consumeBatch({ queue: 'jobs', messages: [m1b] })
+    const m1b = {
+      id: 'm1',
+      body: { _task: 'light', n: 1 },
+      attempts: 2,
+      ack: vi.fn(),
+      retry: vi.fn(),
+    }
+    await runtime.consumeBatch({
+      queue: 'jobs',
+      messages: [m1b],
+    })
     expect(ran).toEqual([1])
     expect(m1b.ack).toHaveBeenCalled()
   })
@@ -477,18 +633,40 @@ describe('consumeBatch', () => {
         },
       }),
       resolveQueueBinding: () => 'Q',
-      createJobContext: ({ control, job }) => ({ ...ctxFactory(control), jobId: job.id, attempt: job.attempts }),
+      createJobContext: ({ control, job }) => ({
+        ...ctxFactory(control),
+        jobId: job.id,
+        attempt: job.attempts,
+      }),
       dedup,
     })
     await runtime.repository.migrate()
 
-    const first = { id: 'same-id', body: { _task: 'light', n: 1 }, attempts: 1, ack: vi.fn(), retry: vi.fn() }
-    await runtime.consumeBatch({ queue: 'jobs', messages: [first] })
+    const first = {
+      id: 'same-id',
+      body: { _task: 'light', n: 1 },
+      attempts: 1,
+      ack: vi.fn(),
+      retry: vi.fn(),
+    }
+    await runtime.consumeBatch({
+      queue: 'jobs',
+      messages: [first],
+    })
     expect(first.ack).not.toHaveBeenCalled()
     expect(first.retry).toHaveBeenCalled()
 
-    const second = { id: 'same-id', body: { _task: 'light', n: 1 }, attempts: 2, ack: vi.fn(), retry: vi.fn() }
-    await runtime.consumeBatch({ queue: 'jobs', messages: [second] })
+    const second = {
+      id: 'same-id',
+      body: { _task: 'light', n: 1 },
+      attempts: 2,
+      ack: vi.fn(),
+      retry: vi.fn(),
+    }
+    await runtime.consumeBatch({
+      queue: 'jobs',
+      messages: [second],
+    })
 
     expect(ran).toEqual([1, 2])
     expect(second.ack).toHaveBeenCalled()
@@ -501,7 +679,13 @@ describe('consumeBatch', () => {
         await ctx.fail('bad')
       },
     })
-    const message = { id: 'm-fail', body: { _task: 'light' }, attempts: 1, ack: vi.fn(), retry: vi.fn() }
+    const message = {
+      id: 'm-fail',
+      body: { _task: 'light' },
+      attempts: 1,
+      ack: vi.fn(),
+      retry: vi.fn(),
+    }
     const result = await runLightweightMessage({
       message,
       registry,
@@ -519,8 +703,16 @@ describe('consumeBatch', () => {
     // got the option and no marker. This is that path.
     const lines: string[] = []
     const log = vi.spyOn(console, 'log').mockImplementation((...a: unknown[]) => void lines.push(a.join(' ')))
-    const registry = createRegistry({ light: async () => {} })
-    const message = { id: 'm-marker', body: { _task: 'light' }, attempts: 1, ack: vi.fn(), retry: vi.fn() }
+    const registry = createRegistry({
+      light: async () => {},
+    })
+    const message = {
+      id: 'm-marker',
+      body: { _task: 'light' },
+      attempts: 1,
+      ack: vi.fn(),
+      retry: vi.fn(),
+    }
 
     await runLightweightMessage({
       message,
@@ -534,15 +726,31 @@ describe('consumeBatch', () => {
   })
 
   it('settles a durable member off a DLQ batch so it cannot hang', async () => {
-    const { d1, runtime } = await setup({ work: async () => {}, finish: async () => {} })
+    const { d1, runtime } = await setup({
+      work: async () => {},
+      finish: async () => {},
+    })
     const { jobIds } = await runtime.createBatch({
       jobs: [await prepare('work', {}), await prepare('work', {})],
       onFinish: { name: 'finish', payload: {} },
     })
     // first member completes normally; second lands in the DLQ
-    await runtime.consumeBatch({ queue: 'jobs', messages: [msg(jobIds[0]!)] })
-    const dlqMsg = { body: { jobId: jobIds[1]! }, attempts: 5, ack: vi.fn(), retry: vi.fn() }
-    await runtime.consumeBatch({ queue: 'jobs-dlq', messages: [dlqMsg] })
+    await runtime.consumeBatch({
+      queue: 'jobs',
+      messages: [
+        msg(jobIds[0]!),
+      ],
+    })
+    const dlqMsg = {
+      body: { jobId: jobIds[1]! },
+      attempts: 5,
+      ack: vi.fn(),
+      retry: vi.fn(),
+    }
+    await runtime.consumeBatch({
+      queue: 'jobs-dlq',
+      messages: [dlqMsg],
+    })
 
     expect(dlqMsg.ack).toHaveBeenCalled()
     // both members settled → batch finished → onFinish enqueued 'finish' durably
@@ -558,12 +766,16 @@ describe('consumeBatch', () => {
 
 describe('runtime.prune', () => {
   it('prunes completed rows past their cutoff', async () => {
-    const { d1, runtime } = await setup({ work: async () => {} })
+    const { d1, runtime } = await setup({
+      work: async () => {},
+    })
     const rec = await prepare('work', {})
     await runtime.repository.insertJob(rec)
     d1._db.prepare('UPDATE jobs SET completed_at = ? WHERE id = ?').run(Math.floor(Date.now() / 1000) - 100_000, rec.id)
 
-    const result = await runtime.prune({ completedBefore: Math.floor(Date.now() / 1000) })
+    const result = await runtime.prune({
+      completedBefore: Math.floor(Date.now() / 1000),
+    })
     expect(result.completedJobs).toBe(1)
     expect(rows(d1, 'jobs')).toBe(0)
   })
@@ -572,7 +784,9 @@ describe('runtime.prune', () => {
   it('keeps a finished batch while a member job still references it (FK-safe)', async () => {
     const now = Math.floor(Date.now() / 1000)
     const old = now - 100_000
-    const { d1, runtime } = await setup({ work: async () => {} })
+    const { d1, runtime } = await setup({
+      work: async () => {},
+    })
     await runtime.store.insertBatch({ id: 'b1', totalJobs: 1, pendingJobs: 0 })
     d1._db.prepare('UPDATE job_batches SET finished_at = ? WHERE id = ?').run(old, 'b1')
     const rec = await prepare('work', {})
@@ -595,13 +809,25 @@ describe('runtime.prune', () => {
 describe('consumeBatch DLQ idempotency (Codex review Area 2/3)', () => {
   it('records an in-flight DLQ arrival before acknowledging the message', async () => {
     const logs: Array<{ stage: string }> = []
-    const { d1, runtime } = await setup({ work: async () => {} }, { onLog: event => logs.push(event as never) })
+    const { d1, runtime } = await setup({
+      work: async () => {},
+    }, {
+      onLog: event => logs.push(event as never),
+    })
     const job = await prepare('work', {})
     await runtime.repository.insertJob(job)
     expect(await runtime.repository.claimJob(job.id)).not.toBeNull()
-    const message = { body: { jobId: job.id }, attempts: 5, ack: vi.fn(), retry: vi.fn() }
+    const message = {
+      body: { jobId: job.id },
+      attempts: 5,
+      ack: vi.fn(),
+      retry: vi.fn(),
+    }
 
-    await runtime.consumeBatch({ queue: 'jobs-dlq', messages: [message] })
+    await runtime.consumeBatch({
+      queue: 'jobs-dlq',
+      messages: [message],
+    })
 
     expect(message.ack).toHaveBeenCalled()
     expect(message.retry).not.toHaveBeenCalled()
@@ -617,13 +843,25 @@ describe('consumeBatch DLQ idempotency (Codex review Area 2/3)', () => {
 
   it('classifies a DLQ delivery for a completed row as obsolete', async () => {
     const logs: Array<{ stage: string }> = []
-    const { runtime } = await setup({ work: async () => {} }, { onLog: event => logs.push(event as never) })
+    const { runtime } = await setup({
+      work: async () => {},
+    }, {
+      onLog: event => logs.push(event as never),
+    })
     const job = await prepare('work', {})
     await runtime.repository.insertJob(job)
     await runtime.consumeMessage(msg(job.id))
-    const message = { body: { jobId: job.id }, attempts: 5, ack: vi.fn(), retry: vi.fn() }
+    const message = {
+      body: { jobId: job.id },
+      attempts: 5,
+      ack: vi.fn(),
+      retry: vi.fn(),
+    }
 
-    await runtime.consumeBatch({ queue: 'jobs-dlq', messages: [message] })
+    await runtime.consumeBatch({
+      queue: 'jobs-dlq',
+      messages: [message],
+    })
 
     expect(message.ack).toHaveBeenCalled()
     expect(logs).toContainEqual(expect.objectContaining({ stage: 'dlq-obsolete' }))
@@ -631,14 +869,32 @@ describe('consumeBatch DLQ idempotency (Codex review Area 2/3)', () => {
   })
 
   it('does not double-settle when a DLQ message is delivered twice', async () => {
-    const { d1, runtime } = await setup({ work: async () => {}, finish: async () => {} })
+    const { d1, runtime } = await setup({
+      work: async () => {},
+      finish: async () => {},
+    })
     const { jobIds } = await runtime.createBatch({
       jobs: [await prepare('work', {}), await prepare('work', {})],
       onFinish: { name: 'finish', payload: {} },
     })
-    await runtime.consumeBatch({ queue: 'jobs', messages: [msg(jobIds[0]!)] }) // member0 completes → pending 2→1
+    await runtime.consumeBatch({
+      queue: 'jobs',
+      messages: [
+        msg(jobIds[0]!),
+      ],
+    }) // member0 completes → pending 2→1
 
-    const dlq = () => ({ queue: 'jobs-dlq', messages: [{ body: { jobId: jobIds[1]! }, attempts: 5, ack: vi.fn(), retry: vi.fn() }] })
+    const dlq = () => ({
+      queue: 'jobs-dlq',
+      messages: [
+        {
+          body: { jobId: jobIds[1]! },
+          attempts: 5,
+          ack: vi.fn(),
+          retry: vi.fn(),
+        },
+      ],
+    })
     await runtime.consumeBatch(dlq()) // first: claim+fail+settle → pending 1→0, onFinish fires
     await runtime.consumeBatch(dlq()) // duplicate: claim misses → MUST skip settle
 
@@ -651,23 +907,37 @@ describe('consumeBatch DLQ idempotency (Codex review Area 2/3)', () => {
 
   it.each(['claim', 'note', 'fail', 'settle'] as const)('retries and reports a DLQ %s failure instead of acknowledging it', async (stage) => {
     const error = new Error(`${stage} unavailable`)
-    const message = { body: { jobId: 'job_1' }, attempts: 5, ack: vi.fn(), retry: vi.fn() }
+    const message = {
+      body: { jobId: 'job_1' },
+      attempts: 5,
+      ack: vi.fn(),
+      retry: vi.fn(),
+    }
     const logs: Array<{ stage: string, error?: string, cause?: unknown }> = []
     const storedJob = { id: 'job_1' }
 
     await consumeQueueBatch({
-      batch: { queue: 'jobs-dlq', messages: [message] },
+      batch: {
+        queue: 'jobs-dlq',
+        messages: [message],
+      },
       repository: {
         claimJob: stage === 'claim'
           ? async () => { throw error }
           : stage === 'note'
             ? async () => null
             : async () => storedJob,
-        noteDlqArrival: stage === 'note' ? async () => { throw error } : async () => ({ _tag: 'recorded' }),
-        failJob: stage === 'fail' ? async () => { throw error } : async () => {},
+        noteDlqArrival: stage === 'note'
+          ? async () => { throw error }
+          : async () => ({ _tag: 'recorded' }),
+        failJob: stage === 'fail'
+          ? async () => { throw error }
+          : async () => {},
       } as never,
       store: {
-        getJobBatchId: stage === 'settle' ? async () => { throw error } : async () => null,
+        getJobBatchId: stage === 'settle'
+          ? async () => { throw error }
+          : async () => null,
       } as never,
       registry: {} as never,
       createJobContext: (() => ({})) as never,
@@ -691,7 +961,10 @@ describe('gscdump-parity hooks', () => {
     const settled: Array<{ status: string, permanent: boolean, hasDuration: boolean }> = []
     const conts: string[] = []
     const { runtime } = await setup(
-      { work: async () => { order.push('run') }, finish: async () => {} },
+      {
+        work: async () => { order.push('run') },
+        finish: async () => {},
+      },
       {
         createJobScope: () => ({
           wrapDispatch: async (run: () => Promise<unknown>) => {
@@ -705,11 +978,16 @@ describe('gscdump-parity hooks', () => {
         dispatchContinuations: ({ stage }: { stage: string }) => { conts.push(stage) },
       },
     )
-    const { jobIds } = await runtime.createBatch({ jobs: [await prepare('work', {})], onFinish: { name: 'finish', payload: {} } })
+    const { jobIds } = await runtime.createBatch({
+      jobs: [await prepare('work', {})],
+      onFinish: { name: 'finish', payload: {} },
+    })
     await runtime.consumeMessage(msg(jobIds[0]!))
 
     expect(order).toEqual(['before', 'run', 'after'])
-    expect(settled).toEqual([{ status: 'completed', permanent: false, hasDuration: true }])
+    expect(settled).toEqual([
+      { status: 'completed', permanent: false, hasDuration: true },
+    ])
     expect(conts).toEqual(['then', 'finally'])
   })
 
@@ -717,7 +995,10 @@ describe('gscdump-parity hooks', () => {
     const stages: string[] = []
     const logs: Array<{ stage: string, error?: string }> = []
     const { d1, runtime } = await setup(
-      { work: async () => {}, finish: async () => {} },
+      {
+        work: async () => {},
+        finish: async () => {},
+      },
       {
         dispatchContinuations: ({ stage }: { stage: string }) => {
           stages.push(stage)
@@ -727,7 +1008,10 @@ describe('gscdump-parity hooks', () => {
         onLog: (event: { stage: string, error?: string }) => logs.push(event),
       },
     )
-    const { jobIds } = await runtime.createBatch({ jobs: [await prepare('work', {})], onFinish: { name: 'finish', payload: {} } })
+    const { jobIds } = await runtime.createBatch({
+      jobs: [await prepare('work', {})],
+      onFinish: { name: 'finish', payload: {} },
+    })
     const m = msg(jobIds[0]!)
 
     const result = await runtime.consumeMessage(m)
@@ -735,7 +1019,12 @@ describe('gscdump-parity hooks', () => {
     expect(result.run.status).toBe('completed')
     expect(stages).toEqual(['then', 'finally'])
     expect(result.run).toMatchObject({
-      continuationFailures: [{ stage: 'then', cause: expect.any(Error) }],
+      continuationFailures: [
+        {
+          stage: 'then',
+          cause: expect.any(Error),
+        },
+      ],
     })
     expect(logs).toContainEqual(expect.objectContaining({
       stage: 'continuation-failed',
@@ -753,13 +1042,18 @@ describe('gscdump-parity hooks', () => {
     const conts: string[] = []
     // transient errors are never permanent → always released for retry
     const { d1, runtime } = await setup(
-      { boom: async () => { throw new Error('TRANSIENT: rate limited') } },
+      {
+        boom: async () => { throw new Error('TRANSIENT: rate limited') },
+      },
       {
         isPermanentFailure: ({ error }: { error: unknown }) => !/TRANSIENT/.test(String(error)),
         dispatchContinuations: ({ stage }: { stage: string }) => { conts.push(stage) },
       },
     )
-    const { jobIds } = await runtime.createBatch({ jobs: [await prepare('boom', {})], onFinish: { name: 'boom', payload: {} } })
+    const { jobIds } = await runtime.createBatch({
+      jobs: [await prepare('boom', {})],
+      onFinish: { name: 'boom', payload: {} },
+    })
     d1._db.prepare('UPDATE jobs SET max_attempts = 1 WHERE id = ?').run(jobIds[0]!) // at the cap
 
     const m = msg(jobIds[0]!)
@@ -773,12 +1067,25 @@ describe('gscdump-parity hooks', () => {
   it('maxBatchCpuMs defers remaining messages', async () => {
     const ran: string[] = []
     const { runtime } = await setup(
-      { work: async () => { ran.push('x') } },
+      {
+        work: async () => { ran.push('x') },
+      },
       { maxBatchCpuMs: -1, cpuGuardRetryDelaySeconds: 9 }, // budget already blown
     )
-    const { jobIds } = await runtime.createBatch({ jobs: [await prepare('work', {})], onFinish: { name: 'work', payload: {} } })
-    const m = { body: { jobId: jobIds[0]! }, attempts: 1, ack: vi.fn(), retry: vi.fn() }
-    await runtime.consumeBatch({ queue: 'jobs', messages: [m] })
+    const { jobIds } = await runtime.createBatch({
+      jobs: [await prepare('work', {})],
+      onFinish: { name: 'work', payload: {} },
+    })
+    const m = {
+      body: { jobId: jobIds[0]! },
+      attempts: 1,
+      ack: vi.fn(),
+      retry: vi.fn(),
+    }
+    await runtime.consumeBatch({
+      queue: 'jobs',
+      messages: [m],
+    })
 
     expect(ran).toEqual([]) // never dispatched — deferred by the guard
     expect(m.retry).toHaveBeenCalledWith({ delaySeconds: 9 })
@@ -787,12 +1094,23 @@ describe('gscdump-parity hooks', () => {
 
 describe('onFinish failure (Codex review Area 5)', () => {
   it('recovers a failed onFinish enqueue before finishing parent propagation', async () => {
-    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.useFakeTimers({
+      toFake: ['Date'],
+    })
     try {
       const logs: Array<{ stage: string }> = []
-      const { d1, runtime, messages } = await setup({ work: async () => {}, finish: async () => {} }, { onLog: (e: { stage: string }) => logs.push(e) })
+      const { d1, runtime, messages } = await setup({
+        work: async () => {},
+        finish: async () => {},
+      }, {
+        onLog: (e: { stage: string }) => logs.push(e),
+      })
       const parentId = await createParentJobBatch({ store: runtime.store })
-      const { jobIds } = await runtime.createBatch({ jobs: [await prepare('work', {})], parentBatchId: parentId, onFinish: { name: 'finish', payload: {} } })
+      const { jobIds } = await runtime.createBatch({
+        jobs: [await prepare('work', {})],
+        parentBatchId: parentId,
+        onFinish: { name: 'finish', payload: {} },
+      })
       const stageJob = runtime.repository.stageJob!.bind(runtime.repository)
       runtime.repository.stageJob = vi.fn().mockRejectedValueOnce(new Error('D1_ERROR: Network connection lost.')).mockImplementation(stageJob)
       await expect(runtime.consumeMessage(msg(jobIds[0]!))).rejects.toThrow('Network connection lost')
@@ -800,8 +1118,14 @@ describe('onFinish failure (Codex review Area 5)', () => {
       messages.length = 0
       vi.setSystemTime(Date.now() + 901_000)
       await recoverDurableJobs(runtime.repository, runtime.publisher, { limit: 10 })
-      expect(messages).toEqual([{ jobId: jobIds[0]!, queue: 'q' }])
-      await runtime.consumeMessage({ body: messages[0]!, ack: vi.fn(), retry: vi.fn() })
+      expect(messages).toEqual([
+        { jobId: jobIds[0]!, queue: 'q' },
+      ])
+      await runtime.consumeMessage({
+        body: messages[0]!,
+        ack: vi.fn(),
+        retry: vi.fn(),
+      })
       expect(d1._db.prepare('SELECT pending_jobs FROM job_batches WHERE id = ?').get(parentId)).toEqual({ pending_jobs: 0 })
       expect(d1._db.prepare('SELECT id FROM jobs WHERE job_type = ?').all('finish')).toHaveLength(1)
     }
@@ -834,7 +1158,9 @@ describe('createDurableJobsRuntime — overloaded lifecycle write', () => {
   }
 
   it('retries the message past the reservation window and logs a deferred write', async () => {
-    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.useFakeTimers({
+      toFake: ['Date'],
+    })
     try {
       const handle = vi.fn(async () => {
         throw new Error('upstream 503')
@@ -842,14 +1168,21 @@ describe('createDurableJobsRuntime — overloaded lifecycle write', () => {
       const logs: Array<{ stage: string, write?: string, jobId?: string }> = []
       const { d1, runtime } = await setup({ flaky: handle }, {
         reclaimAfterSeconds: 900,
-        lifecycleWriteRetry: { backoffMs: () => 0 },
+        lifecycleWriteRetry: {
+          backoffMs: () => 0,
+        },
         onLog: (event: { stage: string, write?: string, jobId?: string }) => logs.push(event),
       })
-      const { jobIds } = await runtime.createBatch({ jobs: [await prepare('flaky', {})] })
+      const { jobIds } = await runtime.createBatch({
+        jobs: [await prepare('flaky', {})],
+      })
       overloadReleases(d1, 3)
 
       const first = msg(jobIds[0]!)
-      await runtime.consumeBatch({ queue: 'q', messages: [first] })
+      await runtime.consumeBatch({
+        queue: 'q',
+        messages: [first],
+      })
 
       expect(first.retry).toHaveBeenCalledWith({ delaySeconds: 900 })
       expect(first.ack).not.toHaveBeenCalled()
@@ -858,7 +1191,10 @@ describe('createDurableJobsRuntime — overloaded lifecycle write', () => {
       // The redelivery arrives after the window and runs the job again.
       vi.setSystemTime(Date.now() + 901_000)
       const second = msg(jobIds[0]!)
-      await runtime.consumeBatch({ queue: 'q', messages: [second] })
+      await runtime.consumeBatch({
+        queue: 'q',
+        messages: [second],
+      })
 
       expect(handle).toHaveBeenCalledTimes(2)
       const row = d1._db.prepare('SELECT reserved_at, attempts FROM jobs').get() as { reserved_at: number | null, attempts: number }
@@ -886,7 +1222,9 @@ describe('createDurableJobsRuntime — lost response on the final lifecycle writ
     const completeStatements = new WeakSet<D1PreparedStatementLike<unknown>>()
     d1.batch = async (statements) => {
       const isComplete = statements.some(statement => completeStatements.has(statement))
-      const fault = isComplete ? complete.shift() : undefined
+      const fault = isComplete
+        ? complete.shift()
+        : undefined
       if (fault === 'overload')
         throw overloaded()
       inBatch = true
@@ -941,24 +1279,37 @@ describe('createDurableJobsRuntime — lost response on the final lifecycle writ
     const binding = {
       send: (message: Record<string, unknown>, opts?: { delaySeconds?: number }) => { sent.push({ message, delaySeconds: opts?.delaySeconds }) },
       sendBatch: (batch: Array<{ body: Record<string, unknown> } | Record<string, unknown>>) => {
-        for (const entry of batch)
-          sent.push({ message: ('body' in entry ? entry.body : entry) as Record<string, unknown> })
+        for (const entry of batch) {
+          sent.push({
+            message: ('body' in entry
+              ? entry.body
+              : entry) as Record<string, unknown>,
+          })
+        }
       },
     }
     const continuations: string[] = []
     const finished = vi.fn(async () => {})
     const onTerminalFailure = vi.fn(async () => {})
-    const { d1, runtime } = await setup({ work: async (_payload, ctx) => {
-      if (outcome === 'failed')
-        await ctx.fail('bad input')
-    }, finish: finished }, {
+    const { d1, runtime } = await setup({
+      work: async (_payload, ctx) => {
+        if (outcome === 'failed')
+          await ctx.fail('bad input')
+      },
+      finish: finished,
+    }, {
       env: { Q: binding },
       reclaimAfterSeconds: 900,
-      lifecycleWriteRetry: { backoffMs: () => 0 },
+      lifecycleWriteRetry: {
+        backoffMs: () => 0,
+      },
       dispatchContinuations: ({ stage }: { stage: string }) => { continuations.push(stage) },
       onTerminalFailure,
     })
-    const { jobIds } = await runtime.createBatch({ jobs: [await prepare('work', {})], onFinish: { name: 'finish', payload: {} } })
+    const { jobIds } = await runtime.createBatch({
+      jobs: [await prepare('work', {})],
+      onFinish: { name: 'finish', payload: {} },
+    })
     sent.length = 0
     faultD1(d1, { complete: completeFaults, confirm: confirmFailures })
     if (outcome === 'failed') {
@@ -973,7 +1324,14 @@ describe('createDurableJobsRuntime — lost response on the final lifecycle writ
         return result
       }
     }
-    return { d1, runtime, jobId: jobIds[0]!, sent, continuations, onTerminalFailure }
+    return {
+      d1,
+      runtime,
+      jobId: jobIds[0]!,
+      sent,
+      continuations,
+      onTerminalFailure,
+    }
   }
 
   const pendingJobs = (d1: ReturnType<typeof createSqliteD1>) =>
@@ -1004,13 +1362,23 @@ describe('createDurableJobsRuntime — lost response on the final lifecycle writ
     expect(first.retry).not.toHaveBeenCalled()
     expect(continuations).toEqual([])
     expect(pendingJobs(d1)).toBe(1)
-    expect(sent).toEqual([{
-      message: { jobId, queue: 'q', settlement: { status: 'completed', attempts: 1 } },
-      delaySeconds: 900,
-    }])
+    expect(sent).toEqual([
+      {
+        message: {
+          jobId,
+          queue: 'q',
+          settlement: { status: 'completed', attempts: 1 },
+        },
+        delaySeconds: 900,
+      },
+    ])
 
     // Cloudflare may deliver the settlement message twice.
-    const settlement = () => ({ body: sent[0]!.message as { jobId: string, queue: string }, ack: vi.fn(), retry: vi.fn() })
+    const settlement = () => ({
+      body: sent[0]!.message as { jobId: string, queue: string },
+      ack: vi.fn(),
+      retry: vi.fn(),
+    })
     const now = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 901_000)
     try {
       const redelivered = settlement()
@@ -1033,11 +1401,16 @@ describe('createDurableJobsRuntime — lost response on the final lifecycle writ
     const { d1, runtime, jobId, sent, continuations } = await setupBatch(1, 'completed', ['overload', 'overload', 'overload'])
 
     expect((await runtime.consumeMessage(msg(jobId))).run.status).toBe('write-deferred')
-    expect(sent[0]!.message).toMatchObject({ settlement: { status: 'completed', attempts: 1 } })
+    expect(sent[0]!.message).toMatchObject({
+      settlement: { status: 'completed', attempts: 1 },
+    })
 
     const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 901_000)
     try {
-      const marker = { ...msg(jobId), body: sent[0]!.message as { jobId: string, queue: string } }
+      const marker = {
+        ...msg(jobId),
+        body: sent[0]!.message as { jobId: string, queue: string },
+      }
       expect((await runtime.consumeMessage(marker)).run.status).toBe('completed')
     }
     finally {
@@ -1072,7 +1445,10 @@ describe('createDurableJobsRuntime — lost response on the final lifecycle writ
       }
       return statement
     }) as typeof d1.prepare
-    const marker = () => ({ ...msg(jobId), body: sent[0]!.message as { jobId: string, queue: string } })
+    const marker = () => ({
+      ...msg(jobId),
+      body: sent[0]!.message as { jobId: string, queue: string },
+    })
     const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 901_000)
     try {
       expect((await runtime.consumeMessage(marker())).run.status).toBe('claim-error')
@@ -1086,8 +1462,15 @@ describe('createDurableJobsRuntime — lost response on the final lifecycle writ
       expect((await runtime.consumeMessage(retry)).run.status).toBe('settlement-recovered')
       await runtime.consumeMessage(marker())
       expect(retry.ack).toHaveBeenCalledOnce()
-      expect(continuations).toEqual([outcome === 'completed' ? 'then' : 'catch', 'finally'])
-      expect(onTerminalFailure).toHaveBeenCalledTimes(outcome === 'failed' ? 1 : 0)
+      expect(continuations).toEqual([
+        outcome === 'completed'
+          ? 'then'
+          : 'catch',
+        'finally',
+      ])
+      expect(onTerminalFailure).toHaveBeenCalledTimes(outcome === 'failed'
+        ? 1
+        : 0)
       expect(pendingJobs(d1)).toBe(0)
     }
     finally {
@@ -1102,12 +1485,21 @@ describe('createDurableJobsRuntime — lost response on the final lifecycle writ
     try {
       // The isolate receives its claim, then stops before starting follow-up work.
       const claim = await runtime.repository.claimPendingSettlement!(jobId)
-      expect(claim && 'job' in claim ? claim.job.id : null).toBe(jobId)
+      expect(claim && 'job' in claim
+        ? claim.job.id
+        : null).toBe(jobId)
       clock.mockReturnValue(Date.now() + 901_000)
       expect((await runtime.consumeMessage(msg(jobId))).run.status).toBe('settlement-recovered')
       await runtime.consumeMessage(msg(jobId))
-      expect(continuations).toEqual([outcome === 'completed' ? 'then' : 'catch', 'finally'])
-      expect(onTerminalFailure).toHaveBeenCalledTimes(outcome === 'failed' ? 1 : 0)
+      expect(continuations).toEqual([
+        outcome === 'completed'
+          ? 'then'
+          : 'catch',
+        'finally',
+      ])
+      expect(onTerminalFailure).toHaveBeenCalledTimes(outcome === 'failed'
+        ? 1
+        : 0)
       expect(pendingJobs(d1)).toBe(0)
     }
     finally {
@@ -1129,9 +1521,18 @@ describe('createDurableJobsRuntime — lost response on the final lifecycle writ
         throw new Error('publisher unavailable')
       return false
     })
-    const original = { ...msg(jobId), attempts: 1 }
-    const next = { ...msg(sibling.id), attempts: 1 }
-    await runtime.consumeBatch({ queue: 'q', messages: [original, next] })
+    const original = {
+      ...msg(jobId),
+      attempts: 1,
+    }
+    const next = {
+      ...msg(sibling.id),
+      attempts: 1,
+    }
+    await runtime.consumeBatch({
+      queue: 'q',
+      messages: [original, next],
+    })
     expect(next.ack).toHaveBeenCalledOnce()
     expect(original.retry).toHaveBeenCalled()
     send.mockRestore()
@@ -1141,8 +1542,15 @@ describe('createDurableJobsRuntime — lost response on the final lifecycle writ
     try {
       expect((await runtime.consumeMessage(msg(jobId))).run.status).toBe('settlement-recovered')
       await runtime.consumeMessage(msg(jobId))
-      expect(continuations).toEqual([outcome === 'completed' ? 'then' : 'catch', 'finally'])
-      expect(onTerminalFailure).toHaveBeenCalledTimes(outcome === 'failed' ? 1 : 0)
+      expect(continuations).toEqual([
+        outcome === 'completed'
+          ? 'then'
+          : 'catch',
+        'finally',
+      ])
+      expect(onTerminalFailure).toHaveBeenCalledTimes(outcome === 'failed'
+        ? 1
+        : 0)
       expect(pendingJobs(d1)).toBe(0)
     }
     finally {
@@ -1153,22 +1561,35 @@ describe('createDurableJobsRuntime — lost response on the final lifecycle writ
 
 describe('createDurableJobsRuntime — follow-up recovery through reconcile', () => {
   it('counts a DLQ member once after its settlement lease expires', async () => {
-    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.useFakeTimers({
+      toFake: ['Date'],
+    })
     try {
       const finished = vi.fn(async () => {})
-      const { d1, runtime, messages } = await setup({ work: async () => {}, finish: finished })
+      const { d1, runtime, messages } = await setup({
+        work: async () => {},
+        finish: finished,
+      })
       const { batchId, jobIds } = await runtime.createBatch({
         jobs: [await prepare('work', {}), await prepare('work', {})],
         onFinish: { name: 'finish', payload: {} },
       })
       const message = msg(jobIds[0]!)
-      await runtime.consumeBatch({ queue: 'q-dlq', messages: [message] })
+      await runtime.consumeBatch({
+        queue: 'q-dlq',
+        messages: [message],
+      })
       expect(message.ack).toHaveBeenCalledOnce()
       messages.length = 0
       vi.setSystemTime(Date.now() + 901_000)
       await recoverDurableJobs(runtime.repository, runtime.publisher, { limit: 10 })
-      for (const delivery of messages.filter(m => m.jobId === jobIds[0]))
-        await runtime.consumeMessage({ body: delivery, ack: vi.fn(), retry: vi.fn() })
+      for (const delivery of messages.filter(m => m.jobId === jobIds[0])) {
+        await runtime.consumeMessage({
+          body: delivery,
+          ack: vi.fn(),
+          retry: vi.fn(),
+        })
+      }
       expect(d1._db.prepare('SELECT pending_jobs, failed_jobs FROM job_batches WHERE id = ?').get(batchId))
         .toEqual({ pending_jobs: 1, failed_jobs: 1 })
       expect(d1._db.prepare('SELECT id FROM jobs WHERE job_type = ?').all('finish')).toEqual([])
@@ -1185,24 +1606,38 @@ describe('createDurableJobsRuntime — follow-up recovery through reconcile', ()
     { deferred: false, loseAt: 2 },
     { deferred: true, loseAt: 2 },
   ].flatMap(input => (['completed', 'failed'] as const).flatMap(outcome => [false, true].map(liveSibling => ({ ...input, outcome, liveSibling })))))('recovers $outcome settlement response $loseAt, deferred=$deferred, live sibling=$liveSibling', async ({ deferred, loseAt, outcome, liveSibling }) => {
-    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.useFakeTimers({
+      toFake: ['Date'],
+    })
     try {
       const dispatch = vi.fn(async (_input: { batch: { id: string } }) => {})
-      const { d1, runtime, messages } = await setup({ work: async (_payload, ctx) => {
-        if (outcome === 'failed')
-          await ctx.fail('bad input')
-      } }, {
+      const { d1, runtime, messages } = await setup({
+        work: async (_payload, ctx) => {
+          if (outcome === 'failed')
+            await ctx.fail('bad input')
+        },
+      }, {
         dispatchOnFinish: dispatch,
-        lifecycleWriteRetry: { retries: deferred ? 0 : 2, backoffMs: () => 0 },
+        lifecycleWriteRetry: {
+          retries: deferred ? 0 : 2,
+          backoffMs: () => 0,
+        },
       })
-      const parentId = await createParentJobBatch({ store: runtime.store, onFinish: { name: 'finish', payload: {} } })
+      const parentId = await createParentJobBatch({
+        store: runtime.store,
+        onFinish: { name: 'finish', payload: {} },
+      })
       const { batchId, jobIds } = await runtime.createBatch({
         jobs: [await prepare('work', {})],
         parentBatchId: parentId,
         onFinish: { name: 'finish', payload: {} },
       })
-      if (liveSibling)
-        await runtime.createBatch({ jobs: [await prepare('work', {})], parentBatchId: parentId })
+      if (liveSibling) {
+        await runtime.createBatch({
+          jobs: [await prepare('work', {})],
+          parentBatchId: parentId,
+        })
+      }
       const batch = d1.batch!.bind(d1)
       let decrements = 0
       d1.batch = async (statements) => {
@@ -1217,12 +1652,21 @@ describe('createDurableJobsRuntime — follow-up recovery through reconcile', ()
       messages.length = 0
       vi.setSystemTime(Date.now() + 901_000)
       await recoverDurableJobs(runtime.repository, runtime.publisher, { limit: 10 })
-      for (const delivery of messages.filter(message => message.jobId === jobIds[0]))
-        await runtime.consumeMessage({ body: delivery, ack: vi.fn(), retry: vi.fn() })
+      for (const delivery of messages.filter(message => message.jobId === jobIds[0])) {
+        await runtime.consumeMessage({
+          body: delivery,
+          ack: vi.fn(),
+          retry: vi.fn(),
+        })
+      }
       await runtime.consumeMessage(msg(jobIds[0]!))
       expect(d1._db.prepare('SELECT pending_jobs FROM job_batches WHERE id = ?').get(batchId)).toEqual({ pending_jobs: 0 })
-      expect(d1._db.prepare('SELECT pending_jobs FROM job_batches WHERE id = ?').get(parentId)).toEqual({ pending_jobs: liveSibling ? 1 : 0 })
-      expect(dispatch.mock.calls.map(([input]) => input.batch.id)).toEqual(liveSibling ? [batchId] : [batchId, parentId])
+      expect(d1._db.prepare('SELECT pending_jobs FROM job_batches WHERE id = ?').get(parentId)).toEqual({
+        pending_jobs: liveSibling ? 1 : 0,
+      })
+      expect(dispatch.mock.calls.map(([input]) => input.batch.id)).toEqual(liveSibling
+        ? [batchId]
+        : [batchId, parentId])
       messages.length = 0
       vi.setSystemTime(Date.now() + 901_000)
       await recoverDurableJobs(runtime.repository, runtime.publisher, { limit: 10 })
@@ -1240,8 +1684,11 @@ describe('createDurableJobsRuntime — follow-up recovery through reconcile', ()
     const binding = {
       send: (message: { jobId: string, queue: string }) => { sent.push(message) },
       sendBatch: (batch: Array<{ body: { jobId: string, queue: string } } | { jobId: string, queue: string }>) => {
-        for (const entry of batch)
-          sent.push('body' in entry ? entry.body : entry)
+        for (const entry of batch) {
+          sent.push('body' in entry
+            ? entry.body
+            : entry)
+        }
       },
     }
     const continuations: string[] = []
@@ -1256,11 +1703,16 @@ describe('createDurableJobsRuntime — follow-up recovery through reconcile', ()
     }, {
       env: { Q: binding },
       reclaimAfterSeconds: 900,
-      lifecycleWriteRetry: { backoffMs: () => 0 },
+      lifecycleWriteRetry: {
+        backoffMs: () => 0,
+      },
       dispatchContinuations: ({ stage }: { stage: string }) => { continuations.push(stage) },
       onTerminalFailure,
     })
-    const { jobIds } = await runtime.createBatch({ jobs: [await prepare('work', {})], onFinish: { name: 'finish', payload: {} } })
+    const { jobIds } = await runtime.createBatch({
+      jobs: [await prepare('work', {})],
+      onFinish: { name: 'finish', payload: {} },
+    })
     sent.length = 0
     const reconcile = async () => {
       sent.length = 0
@@ -1268,13 +1720,27 @@ describe('createDurableJobsRuntime — follow-up recovery through reconcile', ()
       return [...sent]
     }
     const deliver = async (body: { jobId: string, queue: string }) => {
-      const message = { body, ack: vi.fn(), retry: vi.fn() }
+      const message = {
+        body,
+        ack: vi.fn(),
+        retry: vi.fn(),
+      }
       const result = await runtime.consumeMessage(message)
       return { result, message }
     }
     const finishedBatches = () => Number((d1._db.prepare('SELECT COUNT(*) AS n FROM jobs WHERE job_type = \'finish\'').get() as { n: number }).n)
     const batch = () => d1._db.prepare('SELECT pending_jobs, failed_jobs FROM job_batches').get() as { pending_jobs: number, failed_jobs: number }
-    return { d1, runtime, jobId: jobIds[0]!, continuations, onTerminalFailure, reconcile, deliver, finishedBatches, batch }
+    return {
+      d1,
+      runtime,
+      jobId: jobIds[0]!,
+      continuations,
+      onTerminalFailure,
+      reconcile,
+      deliver,
+      finishedBatches,
+      batch,
+    }
   }
 
   function overloadFollowUpFlag(d1: ReturnType<typeof createSqliteD1>) {
@@ -1294,7 +1760,9 @@ describe('createDurableJobsRuntime — follow-up recovery through reconcile', ()
   }
 
   it.each(['completed', 'failed'] as const)('reruns %s follow-up once after the isolate dies past the terminal write, and a second rerun is a no-op', async (outcome) => {
-    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.useFakeTimers({
+      toFake: ['Date'],
+    })
     try {
       const { runtime, jobId, continuations, onTerminalFailure, reconcile, deliver, finishedBatches, batch } = await setupFollowUp(outcome)
       // The isolate claims and writes the terminal outcome, then dies.
@@ -1309,13 +1777,27 @@ describe('createDurableJobsRuntime — follow-up recovery through reconcile', ()
 
       vi.setSystemTime(Date.now() + 901_000)
       const swept = await reconcile()
-      expect(swept).toEqual([{ jobId, queue: 'q' }])
+      expect(swept).toEqual([
+        { jobId, queue: 'q' },
+      ])
       const { result } = await deliver(swept[0]!)
 
       expect(result.run.status).toBe('settlement-recovered')
-      expect(continuations).toEqual([outcome === 'completed' ? 'then' : 'catch', 'finally'])
-      expect(onTerminalFailure).toHaveBeenCalledTimes(outcome === 'failed' ? 1 : 0)
-      expect(batch()).toEqual({ pending_jobs: 0, failed_jobs: outcome === 'failed' ? 1 : 0 })
+      expect(continuations).toEqual([
+        outcome === 'completed'
+          ? 'then'
+          : 'catch',
+        'finally',
+      ])
+      expect(onTerminalFailure).toHaveBeenCalledTimes(outcome === 'failed'
+        ? 1
+        : 0)
+      expect(batch()).toEqual({
+        pending_jobs: 0,
+        failed_jobs: outcome === 'failed'
+          ? 1
+          : 0,
+      })
       expect(finishedBatches()).toBe(1)
 
       // Second rerun: nothing is flagged, and a stray delivery changes nothing.
@@ -1324,7 +1806,9 @@ describe('createDurableJobsRuntime — follow-up recovery through reconcile', ()
       const stray = await deliver({ jobId, queue: 'q' })
       expect(stray.message.ack).toHaveBeenCalled()
       expect(continuations).toHaveLength(2)
-      expect(onTerminalFailure).toHaveBeenCalledTimes(outcome === 'failed' ? 1 : 0)
+      expect(onTerminalFailure).toHaveBeenCalledTimes(outcome === 'failed'
+        ? 1
+        : 0)
       expect(batch().pending_jobs).toBe(0)
       expect(finishedBatches()).toBe(1)
     }
@@ -1334,7 +1818,9 @@ describe('createDurableJobsRuntime — follow-up recovery through reconcile', ()
   })
 
   it('replays completion after the done write fails without duplicating its durable continuation', async () => {
-    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.useFakeTimers({
+      toFake: ['Date'],
+    })
     try {
       const { d1, jobId, continuations, reconcile, deliver, finishedBatches, batch } = await setupFollowUp('completed')
       const restore = overloadFollowUpFlag(d1)
@@ -1349,7 +1835,9 @@ describe('createDurableJobsRuntime — follow-up recovery through reconcile', ()
 
       vi.setSystemTime(Date.now() + 901_000)
       const swept = await reconcile()
-      expect(swept).toEqual([{ jobId, queue: 'q' }])
+      expect(swept).toEqual([
+        { jobId, queue: 'q' },
+      ])
       await deliver(swept[0]!)
 
       // Continuations are at-least-once across the crash window; settlement is once.
@@ -1391,9 +1879,13 @@ describe('createDurableJobsRuntime — settlement write-amplification fast paths
     const settledScopes: string[] = []
     const continuations: string[] = []
     const { d1, runtime } = await setup(
-      { work: async () => {} },
       {
-        metricsSink: { record: (e: JobMetricsEvent) => void metrics.push(e) },
+        work: async () => {},
+      },
+      {
+        metricsSink: {
+          record: (e: JobMetricsEvent) => void metrics.push(e),
+        },
         createJobScope: () => ({
           onSettled: (s: { status: string }) => { settledScopes.push(s.status) },
         }),
@@ -1428,18 +1920,29 @@ describe('createDurableJobsRuntime — settlement write-amplification fast paths
   })
 
   it('skips _cfJobsSettlement for standalone jobs with only catch continuations, but keeps it for then/finally', async () => {
-    const { d1, runtime } = await setup({ work: async () => {}, next: async () => {} })
+    const { d1, runtime } = await setup({
+      work: async () => {},
+      next: async () => {},
+    })
     const catchOnly = await prepareDurableJob({
       name: 'work',
       payload: {},
       route: { queue: 'q', jobType: 'work' },
-      continuations: { catch: [{ name: 'next', payload: {} }] },
+      continuations: {
+        catch: [
+          { name: 'next', payload: {} },
+        ],
+      },
     })
     const withThen = await prepareDurableJob({
       name: 'work',
       payload: {},
       route: { queue: 'q', jobType: 'work' },
-      continuations: { then: [{ name: 'next', payload: {} }] },
+      continuations: {
+        then: [
+          { name: 'next', payload: {} },
+        ],
+      },
     })
     await runtime.enqueue(catchOnly)
     await runtime.enqueue(withThen)
@@ -1464,9 +1967,15 @@ describe('createDurableJobsRuntime — settlement write-amplification fast paths
     const progress: Array<{ batchId: string, completed: number, total: number }> = []
     const onFinishCalls: string[] = []
     const { d1, runtime } = await setup(
-      { work: async () => {}, childFinish: async () => {}, parentFinish: async () => {} },
       {
-        metricsSink: { record: (e: JobMetricsEvent) => void metrics.push(e) },
+        work: async () => {},
+        childFinish: async () => {},
+        parentFinish: async () => {},
+      },
+      {
+        metricsSink: {
+          record: (e: JobMetricsEvent) => void metrics.push(e),
+        },
         createJobScope: () => ({
           onSettled: (s: { status: string }) => { settledScopes.push(s.status) },
         }),
@@ -1543,7 +2052,10 @@ describe('createDurableJobsRuntime — settlement write-amplification fast paths
     const m = msg(jobIds[0]!)
     const result = await runtime.consumeMessage(m)
 
-    expect(result.run).toEqual({ status: 'in-flight', inFlight: { _tag: 'obsolete-delivery' } })
+    expect(result.run).toEqual({
+      status: 'in-flight',
+      inFlight: { _tag: 'obsolete-delivery' },
+    })
     expect(result.settled).toBeNull()
     expect(m.ack).toHaveBeenCalledOnce()
     expect(d1._db.prepare('SELECT pending_jobs, finished_at FROM job_batches WHERE id = ?').get(batchId))
@@ -1552,8 +2064,14 @@ describe('createDurableJobsRuntime — settlement write-amplification fast paths
 
   it('does not double-decrement when a non-final batch fast path commits and loses its response', async () => {
     const { d1, runtime } = await setup(
-      { work: async () => {} },
-      { lifecycleWriteRetry: { backoffMs: () => 0 } },
+      {
+        work: async () => {},
+      },
+      {
+        lifecycleWriteRetry: {
+          backoffMs: () => 0,
+        },
+      },
     )
     const { batchId, jobIds } = await runtime.createBatch({
       jobs: [await prepare('work', {}), await prepare('work', {}), await prepare('work', {})],
@@ -1578,12 +2096,19 @@ describe('createDurableJobsRuntime — settlement write-amplification fast paths
   })
 
   it('keeps batch members with then/finally continuations on the durable settlement path', async () => {
-    const { d1, runtime } = await setup({ work: async () => {}, after: async () => {} })
+    const { d1, runtime } = await setup({
+      work: async () => {},
+      after: async () => {},
+    })
     const jobWithThen = await prepareDurableJob({
       name: 'work',
       payload: {},
       route: { queue: 'q', jobType: 'work' },
-      continuations: { then: [{ name: 'after', payload: {} }] },
+      continuations: {
+        then: [
+          { name: 'after', payload: {} },
+        ],
+      },
     })
     const { batchId, jobIds } = await runtime.createBatch({
       jobs: [jobWithThen, await prepare('work', {}), await prepare('work', {})],
@@ -1631,13 +2156,18 @@ describe('createDurableJobsRuntime — settlement write-amplification fast paths
         decrementPending,
         getJobBatchId: vi.fn(async () => 'b1'),
       },
-      registry: createRegistry({ work: async () => {} }),
+      registry: createRegistry({
+        work: async () => {},
+      }),
       toDispatchableJob: job => job,
       createJobContext: ({ control }) => ctxFactory(control),
     })
 
     expect(result.run.status).toBe('completed')
-    expect(result.settled).toMatchObject({ batchComplete: false, progress: { batchId: 'b1', completed: 1, total: 2 } })
+    expect(result.settled).toMatchObject({
+      batchComplete: false,
+      progress: { batchId: 'b1', completed: 1, total: 2 },
+    })
     expect(completeJob).toHaveBeenCalledOnce()
     expect(decrementPending).toHaveBeenCalledWith('b1', { failed: false })
     expect(m.ack).toHaveBeenCalledOnce()

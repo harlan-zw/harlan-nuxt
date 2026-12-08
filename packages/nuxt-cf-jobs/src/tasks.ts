@@ -29,9 +29,18 @@ export async function resolveTaskFiles(options: ModuleOptions, rootDir: string):
   // module.ts resolves `tasksDir: true` (auto-discover) into a concrete array
   // before calling; a bare boolean here just falls back to the convention dir.
   const raw = options.tasksDir
-  const dirs = Array.isArray(raw) ? raw : typeof raw === 'string' ? [raw] : ['server/tasks']
+  const dirs = Array.isArray(raw)
+    ? raw
+    : typeof raw === 'string'
+      ? [raw]
+      : ['server/tasks']
   const pattern = options.tasksPattern ?? '**/*.ts'
-  const ignore = options.tasksIgnore ?? ['**/_*.ts', '**/*.d.ts', '**/*.test.ts', '**/*.spec.ts']
+  const ignore = options.tasksIgnore ?? [
+    '**/_*.ts',
+    '**/*.d.ts',
+    '**/*.test.ts',
+    '**/*.spec.ts',
+  ]
   const files = await Promise.all(dirs.map((dir) => {
     const resolvedDir = resolve(rootDir, dir)
     if (!existsSync(resolvedDir))
@@ -40,7 +49,9 @@ export async function resolveTaskFiles(options: ModuleOptions, rootDir: string):
   }))
   // Dedupe — overlapping dirs (e.g. a parent + child) would otherwise list a
   // file twice and trip the duplicate-name guard.
-  return [...new Set(files.flat())]
+  return [
+    ...new Set(files.flat()),
+  ]
 }
 
 /**
@@ -59,7 +70,9 @@ export function parseTaskSource(source: string, filename = 'task.ts'): { name?: 
     ?? stringLiteralValue(getStaticObjectValue(meta, 'name'))
   const cronValue = getStaticObjectValue(arg, 'cron')
   const singleCron = stringLiteralValue(cronValue)
-  const crons = singleCron !== undefined ? [singleCron] : stringArrayValue(cronValue)
+  const crons = singleCron !== undefined
+    ? [singleCron]
+    : stringArrayValue(cronValue)
 
   return { name, crons }
 }
@@ -90,7 +103,12 @@ export async function collectTasks(options: ModuleOptions, rootDir: string): Pro
         skipped.push(file)
       continue
     }
-    tasks.push({ name, crons, file, handler: file.replace(TASK_HANDLER_EXTENSION_RE, '') })
+    tasks.push({
+      name,
+      crons,
+      file,
+      handler: file.replace(TASK_HANDLER_EXTENSION_RE, ''),
+    })
   }
 
   return { tasks, unnamed, skipped }
@@ -124,10 +142,18 @@ export function buildScheduledTasks(
     for (const cron of t.crons)
       (out[cron] ??= new Set()).add(t.name)
   }
-  return Object.fromEntries(Object.entries(out).map(([cron, names]) => [cron, [...names]]))
+  return Object.fromEntries(Object.entries(out).map(([cron, names]) => [
+    cron,
+    [...names],
+  ]))
 }
 
 /** Sorted, deduped union of every declared cron — the wrangler `triggers.crons`. */
 export function buildCronUnion(tasks: readonly DiscoveredTask[], existing: readonly string[] = []): string[] {
-  return [...new Set([...existing, ...tasks.flatMap(t => t.crons)])].sort()
+  return [
+    ...new Set([
+      ...existing,
+      ...tasks.flatMap(t => t.crons),
+    ]),
+  ].sort()
 }

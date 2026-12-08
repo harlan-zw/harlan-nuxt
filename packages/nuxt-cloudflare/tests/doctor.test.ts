@@ -23,7 +23,10 @@ describe('diagnoseWranglerProject', () => {
     await writeFile(join(root, '_headers'), Array.from({ length: 101 }, (_, i) => `/p${i}\n  X-A: 1`).join('\n'))
 
     try {
-      const result = diagnoseWranglerProject({ cwd: root, now: new Date('2026-08-11T00:00:00Z') })
+      const result = diagnoseWranglerProject({
+        cwd: root,
+        now: new Date('2026-08-11T00:00:00Z'),
+      })
 
       expect(result.diagnostics.map(diagnostic => diagnostic.code)).not.toContain('static-headers-rule-limit')
     }
@@ -44,7 +47,10 @@ describe('diagnoseWranglerProject', () => {
     await writeFile(join(root, 'dist/_headers'), Array.from({ length: 101 }, (_, i) => `/p${i}\n  X-A: 1`).join('\n'))
 
     try {
-      const result = diagnoseWranglerProject({ cwd: root, now: new Date('2026-08-11T00:00:00Z') })
+      const result = diagnoseWranglerProject({
+        cwd: root,
+        now: new Date('2026-08-11T00:00:00Z'),
+      })
 
       expect(result.diagnostics).toContainEqual(expect.objectContaining({ _tag: 'error', code: 'static-headers-rule-limit' }))
     }
@@ -68,7 +74,10 @@ describe('diagnoseWranglerProject', () => {
     await writeFile(join(root, 'public/_headers'), Array.from({ length: 101 }, (_, i) => `/p${i}\n  X-A: 1`).join('\n'))
 
     try {
-      const result = diagnoseWranglerProject({ cwd: root, now: new Date('2026-08-11T00:00:00Z') })
+      const result = diagnoseWranglerProject({
+        cwd: root,
+        now: new Date('2026-08-11T00:00:00Z'),
+      })
 
       expect(result.diagnostics).toContainEqual(expect.objectContaining({ _tag: 'error', code: 'static-headers-rule-limit' }))
     }
@@ -92,9 +101,14 @@ describe('diagnoseWranglerProject', () => {
     ].join('\n'))
 
     try {
-      const result = diagnoseWranglerProject({ cwd: join(root, 'apps/site'), now: new Date('2026-08-11T00:00:00Z') })
+      const result = diagnoseWranglerProject({
+        cwd: join(root, 'apps/site'),
+        now: new Date('2026-08-11T00:00:00Z'),
+      })
 
-      expect(result.sourceConfigPaths).toEqual([join(root, 'wrangler.toml')])
+      expect(result.sourceConfigPaths).toEqual([
+        join(root, 'wrangler.toml'),
+      ])
       expect(result.diagnostics).toContainEqual(expect.objectContaining({
         _tag: 'info',
         code: 'wrangler-jsonc-preferred',
@@ -126,7 +140,10 @@ describe('diagnoseWranglerProject', () => {
     await writeFile(join(root, 'wrangler.toml'), 'name = "shadowed"')
 
     try {
-      const result = diagnoseWranglerProject({ cwd: root, now: new Date('2026-08-11T00:00:00Z') })
+      const result = diagnoseWranglerProject({
+        cwd: root,
+        now: new Date('2026-08-11T00:00:00Z'),
+      })
       expect(result.diagnostics).toContainEqual(expect.objectContaining({
         _tag: 'warning',
         code: 'wrangler-config-shadowed',
@@ -204,7 +221,9 @@ describe('isWranglerDiagnosticBlocking', () => {
       reason: 'strict-warnings',
       schemaVersion: 1,
     })
-    expect(evaluateWranglerDiagnostics([{ ...warning, _tag: 'error' }], { _tag: 'strict' })).toMatchObject({
+    expect(evaluateWranglerDiagnostics([
+      { ...warning, _tag: 'error' },
+    ], { _tag: 'strict' })).toMatchObject({
       _tag: 'failed',
       reason: 'errors',
       schemaVersion: 1,

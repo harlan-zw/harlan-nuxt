@@ -237,7 +237,9 @@ function moduleRuleCoversMjs(rule: WranglerModuleRuleInput): boolean {
 }
 
 function unique(values: readonly string[]): string[] {
-  return [...new Set(values)]
+  return [
+    ...new Set(values),
+  ]
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -248,7 +250,9 @@ function parseDateOnly(value: string): Date | undefined {
   if (!DATE_ONLY_RE.test(value))
     return undefined
   const date = new Date(`${value}T00:00:00.000Z`)
-  return Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== value ? undefined : date
+  return Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== value
+    ? undefined
+    : date
 }
 
 function parsedCompatibilityDateBeforeV2(value: string | undefined): boolean {
@@ -458,15 +462,20 @@ export function applyCloudflareDefaults(
 ): WranglerConfigInput {
   const root = applyEnvironmentDefaults(config, options, { authored })
   const environments = config.env && Object.fromEntries(
-    Object.entries(config.env).map(([name, environment]) => [name, applyEnvironmentDefaults(environment, options, {
+    Object.entries(config.env).map(([name, environment]) => [
+      name,
+      applyEnvironmentDefaults(environment, options, {
       // Named Wrangler environments inherit the authored root for the keys
       // Wrangler itself inherits, and nothing else.
-      authored: resolveEnvironmentPolicy(authored, authored.env?.[name] ?? {}),
-      authoredEnvironment: authored.env?.[name] ?? {},
-      inherited: root,
-    })]),
+        authored: resolveEnvironmentPolicy(authored, authored.env?.[name] ?? {}),
+        authoredEnvironment: authored.env?.[name] ?? {},
+        inherited: root,
+      }),
+    ]),
   )
-  return environments ? { ...root, env: environments } : root
+  return environments
+    ? { ...root, env: environments }
+    : root
 }
 
 /**
@@ -511,9 +520,14 @@ function applyEnvironmentDefaults(
     ?? authored.compatibility_date
     ?? inherited.compatibility_date
     ?? options.compatibilityDate
-  const declaredFlags = unique([...(config.compatibility_flags ?? []), ...(authored.compatibility_flags ?? [])])
+  const declaredFlags = unique([
+    ...(config.compatibility_flags ?? []),
+    ...(authored.compatibility_flags ?? []),
+  ])
   const compatibilityFlags = withNodeCompatibilityFlags(
-    declaredFlags.length > 0 ? declaredFlags : (inherited.compatibility_flags ?? []),
+    declaredFlags.length > 0
+      ? declaredFlags
+      : (inherited.compatibility_flags ?? []),
   )
   // Workers Caching is the one policy the module keeps: it also decides whether
   // the caching Nitro plugin is registered, so both must follow one option.
@@ -526,7 +540,10 @@ function applyEnvironmentDefaults(
   // Names the authored config already requires stay in the authored config.
   // Restating them here would append a duplicate through Nitro's `defu` merge.
   const authoredSecrets = new Set(authored.secrets?.required ?? [])
-  const requiredSecrets = unique([...(config.secrets?.required ?? []), ...(options.requiredSecrets ?? [])])
+  const requiredSecrets = unique([
+    ...(config.secrets?.required ?? []),
+    ...(options.requiredSecrets ?? []),
+  ])
     .filter(name => !authoredSecrets.has(name))
   const logs = config.observability?.logs
   const authoredLogs = authored.observability?.logs
@@ -546,15 +563,22 @@ function applyEnvironmentDefaults(
   const workersDev = config.workers_dev
     ?? authored.workers_dev
     ?? inherited.workers_dev
-    ?? ((route !== undefined || (routes?.length ?? 0) > 0) ? false : undefined)
+    ?? ((route !== undefined || (routes?.length ?? 0) > 0)
+      ? false
+      : undefined)
   const versionMetadataBinding = options.versionMetadataBinding ?? 'CF_VERSION_METADATA'
-  const localBindingNames = new Set([...collectBindingNames(config), ...collectBindingNames(authored)])
+  const localBindingNames = new Set([
+    ...collectBindingNames(config),
+    ...collectBindingNames(authored),
+  ])
   const versionMetadata = config.version_metadata
     ?? authored.version_metadata
     ?? (inherited.version_metadata && !localBindingNames.has(inherited.version_metadata.binding)
       ? inherited.version_metadata
       : undefined)
-    ?? (localBindingNames.has(versionMetadataBinding) ? undefined : { binding: versionMetadataBinding })
+    ?? (localBindingNames.has(versionMetadataBinding)
+      ? undefined
+      : { binding: versionMetadataBinding })
   // Wrangler's default esbuild bundling inlines every lazy chunk into one
   // module the isolate parses at startup. Partial bundling keeps them as
   // separate uploaded modules: `find_additional_modules` discovers them and
@@ -570,22 +594,37 @@ function applyEnvironmentDefaults(
   // concatenates the generated and authored arrays within one environment,
   // so both count; anything else only reaches this environment through
   // Wrangler's root inheritance, which applies when the block declares none.
-  const environmentRules = [...(config.rules ?? []), ...(layers.authoredEnvironment?.rules ?? [])]
+  const environmentRules = [
+    ...(config.rules ?? []),
+    ...(layers.authoredEnvironment?.rules ?? []),
+  ]
   const mjsCovered = environmentRules.length > 0
     ? environmentRules.some(moduleRuleCoversMjs)
-    : [...(authored.rules ?? []), ...(inherited.rules ?? [])].some(moduleRuleCoversMjs)
+    : [
+        ...(authored.rules ?? []),
+        ...(inherited.rules ?? []),
+      ].some(moduleRuleCoversMjs)
 
   return {
     ...config,
     cache,
-    ...(compatibilityDate === undefined ? {} : { compatibility_date: compatibilityDate }),
+    ...(compatibilityDate === undefined
+      ? {}
+      : { compatibility_date: compatibilityDate }),
     compatibility_flags: compatibilityFlags,
     ...(partialBundles && !noBundle
       ? {
           find_additional_modules: findAdditionalModules ?? true,
           // Authored rules stay in the authored config: Nitro's `defu` merge
           // concatenates arrays, so restating them here would duplicate them.
-          ...(!mjsCovered ? { rules: [PARTIAL_BUNDLES_MODULE_RULE, ...(config.rules ?? [])] } : {}),
+          ...(!mjsCovered
+            ? {
+                rules: [
+                  PARTIAL_BUNDLES_MODULE_RULE,
+                  ...(config.rules ?? []),
+                ],
+              }
+            : {}),
         }
       : {}),
     observability: {
@@ -624,11 +663,19 @@ function applyEnvironmentDefaults(
       },
     },
     placement,
-    ...(requiredSecrets.length > 0 ? { secrets: { ...config.secrets, required: requiredSecrets } } : {}),
+    ...(requiredSecrets.length > 0
+      ? {
+          secrets: { ...config.secrets, required: requiredSecrets },
+        }
+      : {}),
     upload_source_maps: uploadSourceMaps,
-    ...(versionMetadata ? { version_metadata: versionMetadata } : {}),
+    ...(versionMetadata
+      ? { version_metadata: versionMetadata }
+      : {}),
     preview_urls: previewUrls,
-    ...(workersDev === undefined ? {} : { workers_dev: workersDev }),
+    ...(workersDev === undefined
+      ? {}
+      : { workers_dev: workersDev }),
   }
 }
 
@@ -674,9 +721,15 @@ function diagnoseEnvironment(
   const durableObjectExports = isRecord(config.exports)
     ? Object.entries(config.exports).filter(([, value]) => isRecord(value) && value.type === 'durable-object')
     : []
-  const migrations = Array.isArray(config.migrations) ? config.migrations : []
-  const hasExports = normalized ? durableObjectExports.length > 0 : Object.hasOwn(config, 'exports')
-  const hasMigrations = normalized ? migrations.length > 0 : Object.hasOwn(config, 'migrations')
+  const migrations = Array.isArray(config.migrations)
+    ? config.migrations
+    : []
+  const hasExports = normalized
+    ? durableObjectExports.length > 0
+    : Object.hasOwn(config, 'exports')
+  const hasMigrations = normalized
+    ? migrations.length > 0
+    : Object.hasOwn(config, 'migrations')
   if (hasExports && hasMigrations) {
     diagnostics.push({
       _tag: 'error',
@@ -685,8 +738,12 @@ function diagnoseEnvironment(
       configPath: `${prefix}exports`,
     })
   }
-  const durableObjects = isRecord(config.durable_objects) ? config.durable_objects : undefined
-  const bindings = Array.isArray(durableObjects?.bindings) ? durableObjects.bindings : []
+  const durableObjects = isRecord(config.durable_objects)
+    ? config.durable_objects
+    : undefined
+  const bindings = Array.isArray(durableObjects?.bindings)
+    ? durableObjects.bindings
+    : []
   const localClassNames = bindings.flatMap((binding) => {
     if (!isRecord(binding) || typeof binding.script_name === 'string' || typeof binding.class_name !== 'string')
       return []
@@ -709,7 +766,9 @@ function diagnoseEnvironment(
   const exportedClassStorage = new Map(durableObjectExports.flatMap(([name, value]) => {
     if (!isRecord(value) || (value.storage !== 'sqlite' && value.storage !== 'legacy-kv'))
       return []
-    return [[name, value.storage] as const]
+    return [
+      [name, value.storage] as const,
+    ]
   }))
   const migratedClassNames = new Set<string>()
   const migratedClassStorage = new Map<string, 'legacy-kv' | 'sqlite'>()
@@ -721,7 +780,9 @@ function diagnoseEnvironment(
         for (const className of migration[key]) {
           if (typeof className === 'string') {
             migratedClassNames.add(className)
-            migratedClassStorage.set(className, key === 'new_sqlite_classes' ? 'sqlite' : 'legacy-kv')
+            migratedClassStorage.set(className, key === 'new_sqlite_classes'
+              ? 'sqlite'
+              : 'legacy-kv')
           }
         }
       }
@@ -730,7 +791,9 @@ function diagnoseEnvironment(
       for (const rename of migration.renamed_classes) {
         if (!isRecord(rename))
           continue
-        const storage = typeof rename.from === 'string' ? migratedClassStorage.get(rename.from) : undefined
+        const storage = typeof rename.from === 'string'
+          ? migratedClassStorage.get(rename.from)
+          : undefined
         if (typeof rename.from === 'string') {
           migratedClassNames.delete(rename.from)
           migratedClassStorage.delete(rename.from)
@@ -1145,10 +1208,16 @@ function mergeObservability(
     ...inherited,
     ...environment,
     logs: inherited?.logs || environment?.logs
-      ? { ...inherited?.logs, ...environment?.logs }
+      ? {
+          ...inherited?.logs,
+          ...environment?.logs,
+        }
       : undefined,
     traces: inherited?.traces || environment?.traces
-      ? { ...inherited?.traces, ...environment?.traces }
+      ? {
+          ...inherited?.traces,
+          ...environment?.traces,
+        }
       : undefined,
   }
 }
@@ -1165,8 +1234,12 @@ function resolveEnvironmentPolicy(
     compatibility_date: environment.compatibility_date ?? root.compatibility_date,
     compatibility_flags: environment.compatibility_flags ?? root.compatibility_flags,
     find_additional_modules: environment.find_additional_modules ?? root.find_additional_modules,
-    ...(exports === undefined ? {} : { exports }),
-    ...(migrations === undefined ? {} : { migrations }),
+    ...(exports === undefined
+      ? {}
+      : { exports }),
+    ...(migrations === undefined
+      ? {}
+      : { migrations }),
     no_bundle: environment.no_bundle ?? root.no_bundle,
     observability: mergeObservability(root.observability, environment.observability),
     placement: environment.placement ?? root.placement,
@@ -1231,8 +1304,14 @@ export function formatWranglerDiagnostics(diagnostics: readonly WranglerDiagnost
   return diagnostics
     .map((diagnostic) => {
       const location = [diagnostic.sourcePath, diagnostic.configPath].filter(Boolean).join(':')
-      const severity = diagnostic._tag === 'error' ? 'ERROR' : diagnostic._tag === 'warning' ? 'WARN' : 'INFO'
-      return `${severity} ${diagnostic.code}${location ? ` ${location}` : ''}: ${diagnostic.message}`
+      const severity = diagnostic._tag === 'error'
+        ? 'ERROR'
+        : diagnostic._tag === 'warning'
+          ? 'WARN'
+          : 'INFO'
+      return `${severity} ${diagnostic.code}${location
+        ? ` ${location}`
+        : ''}: ${diagnostic.message}`
     })
     .join('\n')
 }
@@ -1242,10 +1321,18 @@ export async function readWranglerJsonFile(path: string): Promise<WranglerJsonFi
     .then((source): WranglerJsonFileResult => {
       const parsed = (() => {
         try {
-          return { _tag: 'parsed' as const, value: JSON.parse(source) as unknown }
+          return {
+            _tag: 'parsed' as const,
+            value: JSON.parse(source) as unknown,
+          }
         }
         catch (error) {
-          return { _tag: 'invalid' as const, reason: error instanceof Error ? error.message : String(error) }
+          return {
+            _tag: 'invalid' as const,
+            reason: error instanceof Error
+              ? error.message
+              : String(error),
+          }
         }
       })()
       if (parsed._tag === 'invalid')

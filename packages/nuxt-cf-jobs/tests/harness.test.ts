@@ -58,7 +58,9 @@ describe('createJobTestHarness', () => {
   })
 
   it('runInline passes env/db/log into ctx', async () => {
-    const log = { info: vi.fn() }
+    const log = {
+      info: vi.fn(),
+    }
     const registry = defineJobRegistry([
       defineJob({
         name: 'ctx/probe',
@@ -70,7 +72,11 @@ describe('createJobTestHarness', () => {
       }),
     ])
     const db = { calls: [] as string[] }
-    const h = createJobTestHarness(registry, { env: { GREETING: 'hi' }, db, log })
+    const h = createJobTestHarness(registry, {
+      env: { GREETING: 'hi' },
+      db,
+      log,
+    })
 
     await h.runInline('ctx/probe', { x: 1 }, { jobId: 'job_42' })
 
@@ -104,9 +110,18 @@ describe('createJobTestHarness', () => {
     const h = createJobTestHarness(buildRegistry(sink))
 
     const outbox = [
-      { id: '1', payload: JSON.stringify({ _task: 'order/ship', orderId: 'O1' }) },
-      { id: '2', payload: JSON.stringify({ _task: 'email/send', orderId: 'O1' }) },
-      { id: '3', payload: JSON.stringify({ _task: 'order/ship', orderId: 'O2', fail: true }) },
+      {
+        id: '1',
+        payload: JSON.stringify({ _task: 'order/ship', orderId: 'O1' }),
+      },
+      {
+        id: '2',
+        payload: JSON.stringify({ _task: 'email/send', orderId: 'O1' }),
+      },
+      {
+        id: '3',
+        payload: JSON.stringify({ _task: 'order/ship', orderId: 'O2', fail: true }),
+      },
     ]
     const completed: string[] = []
     const failed: string[] = []
@@ -117,7 +132,12 @@ describe('createJobTestHarness', () => {
       onFailed: record => void failed.push(record.id),
     })
 
-    expect(summary).toEqual({ processed: 3, completed: 2, released: 0, failed: 1 })
+    expect(summary).toEqual({
+      processed: 3,
+      completed: 2,
+      released: 0,
+      failed: 1,
+    })
     expect(completed).toEqual(['1', '2'])
     expect(failed).toEqual(['3'])
     expect(sink.shipped).toEqual(['O1'])
@@ -175,7 +195,14 @@ describe('createJobTestHarness — Laravel-parity assertions', () => {
 
     await fake.env.QUEUE.send({
       ...registry.buildPayload('order/ship', { orderId: 'A1' }),
-      _continuations: { then: [{ name: 'email/send', payload: { orderId: 'A1' } }] },
+      _continuations: {
+        then: [
+          {
+            name: 'email/send',
+            payload: { orderId: 'A1' },
+          },
+        ],
+      },
     })
 
     fake.assertChained('order/ship', ['email/send'])
@@ -188,8 +215,12 @@ describe('createJobTestHarness — Laravel-parity assertions', () => {
     const fake = createJobTestHarness(registry).fakeJobs(['QUEUE'])
 
     await fake.env.QUEUE.sendBatch([
-      { body: registry.buildPayload('email/send', { orderId: 'A1' }) },
-      { body: registry.buildPayload('email/send', { orderId: 'A2' }) },
+      {
+        body: registry.buildPayload('email/send', { orderId: 'A1' }),
+      },
+      {
+        body: registry.buildPayload('email/send', { orderId: 'A2' }),
+      },
     ])
 
     fake.assertBatched()

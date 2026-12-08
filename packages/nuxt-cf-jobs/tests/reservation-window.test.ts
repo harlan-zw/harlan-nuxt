@@ -19,13 +19,20 @@ function createSqliteD1(): D1DatabaseLike & { _db: DatabaseSync } {
           return api
         },
         async run() {
-          return { success: true, meta: { changes: Number(stmt.run(...(bound as never[])).changes) } }
+          return {
+            success: true,
+            meta: {
+              changes: Number(stmt.run(...(bound as never[])).changes),
+            },
+          }
         },
         async first<Result = T>() {
           return (stmt.get(...(bound as never[])) ?? null) as Result | null
         },
         async all<Result = T>() {
-          return { results: stmt.all(...(bound as never[])) as Result[] }
+          return {
+            results: stmt.all(...(bound as never[])) as Result[],
+          }
         },
       }
       return api
@@ -34,13 +41,30 @@ function createSqliteD1(): D1DatabaseLike & { _db: DatabaseSync } {
 }
 
 function createApp(reconcile?: { staleSeconds?: number }) {
-  return createCfJobsApp([defineJob({ name: 'x', queue: 'q', handle: vi.fn() })], {
-    useRuntimeConfig: () => ({ cfJobs: { queues: { q: { binding: 'Q' } }, reconcile } }) as never,
+  return createCfJobsApp([
+    defineJob({
+      name: 'x',
+      queue: 'q',
+      handle: vi.fn(),
+    }),
+  ], {
+    useRuntimeConfig: () => ({
+      cfJobs: {
+        queues: {
+          q: { binding: 'Q' },
+        },
+        reconcile,
+      },
+    }) as never,
   })
 }
 
 async function seedReserved(d1: ReturnType<typeof createSqliteD1>, runtime: { repository: { insertJob: (record: never) => Promise<boolean> } }, reservedAt: number) {
-  const record = await prepareDurableJob({ name: 'x', payload: {}, route: { queue: 'q', jobType: 'x' } })
+  const record = await prepareDurableJob({
+    name: 'x',
+    payload: {},
+    route: { queue: 'q', jobType: 'x' },
+  })
   await runtime.repository.insertJob(record as never)
   d1._db.prepare('UPDATE jobs SET reserved_at = ? WHERE id = ?').run(reservedAt, record.id)
   return record.id

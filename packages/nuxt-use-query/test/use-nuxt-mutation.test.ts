@@ -190,7 +190,10 @@ describe('useNuxtMutation onMutate + context', () => {
 
     expect(settledCalls).toEqual([
       { data: 'ok', error: null },
-      { data: undefined, error: expect.any(Error) },
+      {
+        data: undefined,
+        error: expect.any(Error),
+      },
     ])
   })
 
@@ -260,7 +263,10 @@ describe('useNuxtMutation mutateSafe (errors-as-values)', () => {
 
     const result = await m.mutateSafe({ id: 'a' })
 
-    expect(result).toEqual({ _tag: 'ok', data: { ok: true } })
+    expect(result).toEqual({
+      _tag: 'ok',
+      data: { ok: true },
+    })
     expect(invalidateSpy).toHaveBeenCalledExactlyOnceWith('pro-x-')
     expect(m.error.value).toBeNull()
     expect(m.pending.value).toBe(false)
@@ -384,7 +390,10 @@ describe('useNuxtMutation hook isolation', () => {
 
     const r = await m.mutateSafe()
 
-    expect(r).toEqual({ _tag: 'ok', data: { ok: true } })
+    expect(r).toEqual({
+      _tag: 'ok',
+      data: { ok: true },
+    })
     expect(onError).not.toHaveBeenCalled()
     expect(m.pending.value).toBe(false)
     spy.mockRestore()

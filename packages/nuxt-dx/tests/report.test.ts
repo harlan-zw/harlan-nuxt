@@ -39,7 +39,9 @@ describe('diagnostic report', () => {
       url: 'http://localhost:3000/',
       routeName: 'index',
       pageComponent: 'pages/index.vue',
-      issues: [clockIssue()],
+      issues: [
+        clockIssue(),
+      ],
     })
     expect(report).toContain('## Hydration mismatches')
     expect(report).toContain('### 1. Text mismatch in <DriftingClock>')
@@ -54,7 +56,10 @@ describe('diagnostic report', () => {
     const report = formatDiagnosticReport({
       url: 'http://localhost:3000/',
       routeName: 'index',
-      issues: [{ kind: 'error', message: 'boom' }, clockIssue()],
+      issues: [
+        { kind: 'error', message: 'boom' },
+        clockIssue(),
+      ],
     })
     expect(report.indexOf('## Hydration mismatches')).toBeLessThan(report.indexOf('## Errors'))
   })

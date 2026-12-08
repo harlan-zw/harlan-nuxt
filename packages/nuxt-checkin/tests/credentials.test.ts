@@ -9,8 +9,18 @@ it('uses runtime environment before ordered INI and dotenv fallback', async () =
   try {
     await writeFile(join(rootDir, '.sentryclirc'), '[other]\ntoken=wrong\n[auth]\ntoken=first\n')
     await writeFile(join(rootDir, '.env.sentry'), 'SENTRY_AUTH_TOKEN="second"\n')
-    const source = { env: 'SENTRY_AUTH_TOKEN', files: [{ path: '.missing', key: 'token' }, { path: '.sentryclirc', section: 'auth', key: 'token' }, { path: '.env.sentry', key: 'SENTRY_AUTH_TOKEN' }] }
-    expect(await readCheckCredential(source, { rootDir, env: { SENTRY_AUTH_TOKEN: 'environment' } })).toBe('environment')
+    const source = {
+      env: 'SENTRY_AUTH_TOKEN',
+      files: [
+        { path: '.missing', key: 'token' },
+        { path: '.sentryclirc', section: 'auth', key: 'token' },
+        { path: '.env.sentry', key: 'SENTRY_AUTH_TOKEN' },
+      ],
+    }
+    expect(await readCheckCredential(source, {
+      rootDir,
+      env: { SENTRY_AUTH_TOKEN: 'environment' },
+    })).toBe('environment')
     expect(await readCheckCredential(source, { rootDir, env: {} })).toBe('first')
     await rm(join(rootDir, '.sentryclirc'))
     expect(await readCheckCredential(source, { rootDir, env: {} })).toBe('second')

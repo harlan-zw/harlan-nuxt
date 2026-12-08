@@ -126,7 +126,11 @@ export function resolveHtmlCacheGuarantee(
   if (!Number.isFinite(ceiling) || ceiling <= 0)
     return { _tag: 'none', reason: 'zero-ceiling' }
 
-  return { _tag: 'bounded', ceilingSeconds: ceiling, by: parsed.map(entry => entry.by).join(', ') }
+  return {
+    _tag: 'bounded',
+    ceilingSeconds: ceiling,
+    by: parsed.map(entry => entry.by).join(', '),
+  }
 }
 
 function directive(value: string, name: string): number | undefined {
@@ -163,7 +167,9 @@ function unqualify(value: string): string {
  * revalidation, which is not what "the app asked for shared caching" means.
  */
 export function sharedCacheSeconds(cacheControl: unknown): number | null {
-  const raw = Array.isArray(cacheControl) ? cacheControl.join(', ') : cacheControl
+  const raw = Array.isArray(cacheControl)
+    ? cacheControl.join(', ')
+    : cacheControl
   if (typeof raw !== 'string' || !raw)
     return null
   const value = unqualify(raw.toLowerCase())
@@ -343,7 +349,9 @@ export function clampSharedCacheSeconds(cacheControl: string, seconds: number): 
   const lower = (name: string, limit: number, source: string): string =>
     source.replace(
       new RegExp(`((?:^|[,\\s])${name}\\s*=\\s*)(\\d+)`, 'gi'),
-      (whole, lead: string, value: string) => (Number(value) > limit ? `${lead}${limit}` : whole),
+      (whole, lead: string, value: string) => (Number(value) > limit
+        ? `${lead}${limit}`
+        : whole),
     )
 
   let out = lower('s-maxage', seconds, cacheControl)
@@ -381,7 +389,9 @@ export function clampSharedCacheSeconds(cacheControl: string, seconds: number): 
  * deserves a warning rather than a comment.
  */
 export function staleDirectivesAreDisabled(cacheControl: unknown): boolean {
-  const raw = Array.isArray(cacheControl) ? cacheControl.join(', ') : cacheControl
+  const raw = Array.isArray(cacheControl)
+    ? cacheControl.join(', ')
+    : cacheControl
   if (typeof raw !== 'string')
     return false
   const value = unqualify(raw.toLowerCase())

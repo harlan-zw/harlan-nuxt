@@ -81,18 +81,47 @@ describe('summarizeBackpressure', () => {
 
   it('computes per-queue ready-lag and totals', () => {
     const summary = summarizeBackpressure([
-      { queue: 'a', total: 5, ready: 2, reserved: 1, delayed: 2, oldest_available_at: now - 120, oldest_reserved_at: now - 30 },
-      { queue: 'b', total: 1, ready: 0, reserved: 1, delayed: 0, oldest_available_at: null, oldest_reserved_at: now - 10 },
+      {
+        queue: 'a',
+        total: 5,
+        ready: 2,
+        reserved: 1,
+        delayed: 2,
+        oldest_available_at: now - 120,
+        oldest_reserved_at: now - 30,
+      },
+      {
+        queue: 'b',
+        total: 1,
+        ready: 0,
+        reserved: 1,
+        delayed: 0,
+        oldest_available_at: null,
+        oldest_reserved_at: now - 10,
+      },
     ], now)
     expect(summary.queues[0]!.lagSeconds).toBe(120)
     expect(summary.queues[1]!.lagSeconds).toBe(0)
-    expect(summary.totals).toEqual({ total: 6, ready: 2, reserved: 2, delayed: 2 })
+    expect(summary.totals).toEqual({
+      total: 6,
+      ready: 2,
+      reserved: 2,
+      delayed: 2,
+    })
     expect(summary.maxLagSeconds).toBe(120)
   })
 
   it('reports zero lag when nothing is ready', () => {
     const summary = summarizeBackpressure([
-      { queue: 'a', total: 3, ready: 0, reserved: 0, delayed: 3, oldest_available_at: now - 500, oldest_reserved_at: null },
+      {
+        queue: 'a',
+        total: 3,
+        ready: 0,
+        reserved: 0,
+        delayed: 3,
+        oldest_available_at: now - 500,
+        oldest_reserved_at: null,
+      },
     ], now)
     expect(summary.queues[0]!.lagSeconds).toBe(0)
     expect(summary.maxLagSeconds).toBe(0)
@@ -149,19 +178,29 @@ describe('cron parsing', () => {
 
 describe('d1 binding resolution', () => {
   it('picks the only binding when none is named', () => {
-    expect(selectD1Database([{ binding: 'DB', databaseName: 'app' }]).databaseName).toBe('app')
+    expect(selectD1Database([
+      { binding: 'DB', databaseName: 'app' },
+    ]).databaseName).toBe('app')
   })
 
   it('requires --db when multiple bindings exist', () => {
-    expect(() => selectD1Database([{ binding: 'A' }, { binding: 'B' }])).toThrow(D1ResolutionError)
+    expect(() => selectD1Database([
+      { binding: 'A' },
+      { binding: 'B' },
+    ])).toThrow(D1ResolutionError)
   })
 
   it('matches a named binding', () => {
-    expect(selectD1Database([{ binding: 'A' }, { binding: 'B' }], 'B').binding).toBe('B')
+    expect(selectD1Database([
+      { binding: 'A' },
+      { binding: 'B' },
+    ], 'B').binding).toBe('B')
   })
 
   it('errors on unknown binding and empty config', () => {
-    expect(() => selectD1Database([{ binding: 'A' }], 'Z')).toThrow(D1ResolutionError)
+    expect(() => selectD1Database([
+      { binding: 'A' },
+    ], 'Z')).toThrow(D1ResolutionError)
     expect(() => selectD1Database([])).toThrow(D1ResolutionError)
   })
 

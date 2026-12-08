@@ -45,12 +45,16 @@ describe('reading what a module can promise', () => {
   // Retaining builds is what turns a stale document from a ChunkLoadError into
   // a slow page. A ceiling without it is a promise nobody can keep.
   it('refuses a promise from a module that cannot serve old builds', () => {
-    expect(resolveHtmlCacheGuarantee([{ ...skew, assetRecovery: false }]))
+    expect(resolveHtmlCacheGuarantee([
+      { ...skew, assetRecovery: false },
+    ]))
       .toEqual({ _tag: 'none', reason: 'no-asset-recovery' })
   })
 
   it('ignores a version it does not understand rather than guessing', () => {
-    expect(resolveHtmlCacheGuarantee([{ ...skew, v: 2 }]))
+    expect(resolveHtmlCacheGuarantee([
+      { ...skew, v: 2 },
+    ]))
       .toEqual({ _tag: 'none', reason: 'unknown-version' })
   })
 
@@ -92,7 +96,12 @@ describe('deciding one response', () => {
   )
 
   it('overrides a non-document 404 error that sets a cookie', () => {
-    expect(decide({ isDocument: false, status: 404, setsCookie: true, mode: 'app' }))
+    expect(decide({
+      isDocument: false,
+      status: 404,
+      setsCookie: true,
+      mode: 'app',
+    }))
       .toMatchObject({ _tag: 'override', reason: 'the response set a cookie' })
   })
 
@@ -233,16 +242,49 @@ describe('a capability crossing a package boundary is parsed, not trusted', () =
   // can write to it. Coercing a string or a boolean into `Math.min` would let a
   // one-line config publish a thousand-year guarantee.
   it.each([
-    ['a string ceiling', { documentTtlCeilingSeconds: '1e12' }],
-    ['an array ceiling', { documentTtlCeilingSeconds: [7200] }],
-    ['a boolean ceiling', { documentTtlCeilingSeconds: true }],
-    ['a fractional ceiling', { documentTtlCeilingSeconds: 1.5 }],
-    ['a truthy string for assetRecovery', { assetRecovery: 'false' }],
-    ['an object author', { by: { a: 1 } }],
-    ['an empty author', { by: '' }],
-    ['an invented basis', { basis: 'vibes' }],
+    [
+      'a string ceiling',
+      { documentTtlCeilingSeconds: '1e12' },
+    ],
+    [
+      'an array ceiling',
+      {
+        documentTtlCeilingSeconds: [7200],
+      },
+    ],
+    [
+      'a boolean ceiling',
+      { documentTtlCeilingSeconds: true },
+    ],
+    [
+      'a fractional ceiling',
+      { documentTtlCeilingSeconds: 1.5 },
+    ],
+    [
+      'a truthy string for assetRecovery',
+      { assetRecovery: 'false' },
+    ],
+    [
+      'an object author',
+      {
+        by: { a: 1 },
+      },
+    ],
+    [
+      'an empty author',
+      { by: '' },
+    ],
+    [
+      'an invented basis',
+      { basis: 'vibes' },
+    ],
   ])('refuses %s', (_label, override) => {
-    expect(resolveHtmlCacheGuarantee([{ ...skew, ...override }]))
+    expect(resolveHtmlCacheGuarantee([
+      {
+        ...skew,
+        ...override,
+      },
+    ]))
       .toMatchObject({ _tag: 'none' })
   })
 
@@ -294,7 +336,13 @@ describe('vary', () => {
 
   // A shared cache does not key on these, so storing the response anyway
   // serves one person's copy to everyone.
-  it.each(['*', 'Cookie', 'Accept, Cookie', 'authorization', 'Accept-Encoding, AUTHORIZATION'])(
+  it.each([
+    '*',
+    'Cookie',
+    'Accept, Cookie',
+    'authorization',
+    'Accept-Encoding, AUTHORIZATION',
+  ])(
     'refuses a response varying on %s',
     (vary) => {
       expect(varyIsSatisfiable(vary)).toBe(false)

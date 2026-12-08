@@ -17,12 +17,16 @@ it('types binding responses across native Nuxt contexts while compiling Vue prop
   await writeFile(join(root, 'app/app.vue'), '<script setup lang="ts">defineProps<{ label: string }>()</script><template><p>{{ label }}</p></template>')
   await writeFile(join(root, 'server/api/assets.get.ts'), `import type {H3Event} from 'h3';import {createCloudflareBindings} from '@harlan-zw/nuxt-cloudflare/bindings';export default (event:H3Event)=>createCloudflareBindings().require('ASSETS',event).fetch('https://example.com')`)
   await writeFile(join(root, 'shared/response.ts'), `import type handler from '../server/api/assets.get';export type AssetResponse = Awaited<ReturnType<typeof handler>>`)
-  const nuxt = await loadNuxt({ cwd: root, dev: false, overrides: {
-    modules: [cloudflareModule],
-    compatibilityDate: '2026-10-01',
-    devtools: { enabled: false },
-    nitro: { preset: 'node-server' },
-  } })
+  const nuxt = await loadNuxt({
+    cwd: root,
+    dev: false,
+    overrides: {
+      modules: [cloudflareModule],
+      compatibilityDate: '2026-10-01',
+      devtools: { enabled: false },
+      nitro: { preset: 'node-server' },
+    },
+  })
   try {
     await buildNuxt(nuxt)
     for (const project of ['shared', 'server', 'app']) {

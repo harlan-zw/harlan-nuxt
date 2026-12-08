@@ -166,7 +166,9 @@ const providerOptions = {
     // Only honoured on the code exchange; ignored on a refresh.
     if (grantType !== 'authorization_code')
       return undefined
-    return { refreshTokenTTL: mcpRefreshTokenTtl(scope, { ttl: 2_592_000 }) }
+    return {
+      refreshTokenTTL: mcpRefreshTokenTtl(scope, { ttl: 2_592_000 })
+    }
   },
 }
 ```

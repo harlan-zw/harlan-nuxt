@@ -48,7 +48,9 @@ export function createWideEventFieldRegistry(): CollectedWideEventFields & { reg
   return {
     contributors,
     get fields() {
-      return [...contributors.keys()]
+      return [
+        ...contributors.keys(),
+      ]
     },
     registry: {
       add(moduleName, fields) {

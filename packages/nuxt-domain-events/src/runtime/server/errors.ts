@@ -39,8 +39,12 @@ export function eventRuntimeError(
 ): EventRuntimeError {
   const error = Object.assign(new Error(message), {
     _tag: tag,
-    ...(options.cause === undefined ? {} : { cause: options.cause }),
-    ...(options.details === undefined ? {} : { details: options.details }),
+    ...(options.cause === undefined
+      ? {}
+      : { cause: options.cause }),
+    ...(options.details === undefined
+      ? {}
+      : { details: options.details }),
   })
   Object.defineProperty(error, EVENT_RUNTIME_ERROR_BRAND, {
     value: true,

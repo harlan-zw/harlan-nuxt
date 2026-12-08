@@ -66,7 +66,13 @@ export function extractJobMeta(code: string, filename = 'job.ts'): JobStaticMeta
   meta.hasUniqueId = hasStaticObjectProperty(arg, 'uniqueId')
 
   const unreadable: JobStaticMetaKey[] = []
-  for (const key of ['name', 'queue', 'jobType', 'tries', 'unique'] as const) {
+  for (const key of [
+    'name',
+    'queue',
+    'jobType',
+    'tries',
+    'unique',
+  ] as const) {
     if (meta[key] === undefined && hasStaticObjectProperty(arg, key))
       unreadable.push(key)
   }

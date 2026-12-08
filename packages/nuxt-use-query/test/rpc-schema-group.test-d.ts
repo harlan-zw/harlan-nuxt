@@ -9,10 +9,16 @@ import { z } from 'zod'
 
 it('infers inputs and outputs from a schema group', () => {
   const schemas = defineNuxtRpcSchemaGroup(async () => ({
-    body: z.object({ name: z.string() }),
-    response: z.object({ id: z.string() }),
+    body: z.object({
+      name: z.string(),
+    }),
+    response: z.object({
+      id: z.string(),
+    }),
   }))
-  const rpc = createNuxtRpcClient({ fetch: (async () => ({})) as any })
+  const rpc = createNuxtRpcClient({
+    fetch: (async () => ({})) as any,
+  })
   const query = defineNuxtRpcQuery({
     key: 'site',
     path: '/api/site',

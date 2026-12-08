@@ -5,7 +5,12 @@ import { ask, chance } from '../src/ask'
 
 const mock = {
   security: { type: 'noul', noul: 0.9 },
-  kind: { type: 'choice', choice: 'bug', confidence: 0.8, probabilities: { bug: 0.8, other: 0.2 } },
+  kind: {
+    type: 'choice',
+    choice: 'bug',
+    confidence: 0.8,
+    probabilities: { bug: 0.8, other: 0.2 },
+  },
   noul: { type: 'noul', noul: 0.9 },
   choice: {
     type: 'choice',
@@ -13,7 +18,13 @@ const mock = {
     confidence: 0.8,
     probabilities: { bug: 0.8, other: 0.2 },
   },
-  score: { type: 'score', score: 1.5, confidence: 0.7, legend: {}, probabilities: { 0: 0.25, 1: 0.5, 2: 0.25 } },
+  score: {
+    type: 'score',
+    score: 1.5,
+    confidence: 0.7,
+    legend: {},
+    probabilities: { 0: 0.25, 1: 0.5, 2: 0.25 },
+  },
   severity: {
     type: 'score',
     score: 1.5,
@@ -25,7 +36,9 @@ const mock = {
 
 let seen: { body: { model: string, input: { state: unknown, questions: Record<string, unknown> } } }
 const fetch: typeof globalThis.fetch = async (_url, init) => {
-  seen = { body: JSON.parse(init!.body as string) }
+  seen = {
+    body: JSON.parse(init!.body as string),
+  }
   // The model answers only the questions it was asked, by name or else by type.
   const answers = Object.fromEntries(
     Object.entries(seen.body.input.questions).map(([name, q]) => [
@@ -33,7 +46,11 @@ const fetch: typeof globalThis.fetch = async (_url, init) => {
       mock[name as keyof typeof mock] ?? mock[(q as { type: keyof typeof mock }).type],
     ]),
   )
-  return Response.json({ model: 'jev-1.13.0', answers, usage: { input_tokens: 0, output_tokens: 0 } })
+  return Response.json({
+    model: 'jev-1.13.0',
+    answers,
+    usage: { input_tokens: 0, output_tokens: 0 },
+  })
 }
 const options: AskOptions = { accountId: 'a', apiToken: 'k', fetcher: fetch }
 
@@ -111,8 +128,16 @@ describe('ask', () => {
           true: 'Exploitable',
           false: 'Not exploitable',
         }),
-        kind: { type: 'choice', instructions: 'What kind?', criteria: { bug: null, other: null } },
-        severity: { type: 'score', instructions: 'Severity?', criteria: ['low', 'mid', 'high'] },
+        kind: {
+          type: 'choice',
+          instructions: 'What kind?',
+          criteria: { bug: null, other: null },
+        },
+        severity: {
+          type: 'score',
+          instructions: 'Severity?',
+          criteria: ['low', 'mid', 'high'],
+        },
       },
       options,
     ))
@@ -162,7 +187,9 @@ describe('ask', () => {
     const issue = { title: 'Checkout is down' }
     const policy = ['Outages are P1']
     await ask.if(options)`Is ${issue} a ${'P1'} under ${policy}?`
-    expect(seen.body.input.state).toEqual({ input: [issue, policy] })
+    expect(seen.body.input.state).toEqual({
+      input: [issue, policy],
+    })
     expect(seen.body.input.questions.input).toEqual({
       type: 'noul',
       instructions: 'Is `input[0]` a P1 under `input[1]`?',
@@ -190,7 +217,10 @@ describe('ask', () => {
       { bug: ask.if`Is ${issue} a bug?`, dupe: ask.if`Is ${issue} a duplicate of ${other}?` },
       options,
     ))
-    expect(seen.body.input.state).toEqual({ repo: 'a/b', input: [issue, other] })
+    expect(seen.body.input.state).toEqual({
+      repo: 'a/b',
+      input: [issue, other],
+    })
     expect(seen.body.input.questions).toEqual({
       bug: { type: 'noul', instructions: 'Is `input[0]` a bug?' },
       dupe: { type: 'noul', instructions: 'Is `input[0]` a duplicate of `input[1]`?' },
@@ -203,10 +233,18 @@ describe('ask', () => {
     expect(seen.body.input.questions.bug).toEqual({ type: 'noul', instructions: 'Is `input` a bug?' })
 
     await ask('Triage', { urgent: 'Is this urgent?', bug: ask.if`Is ${issue} a bug?` }, options)
-    expect(seen.body.input.state).toEqual({ input: ['Triage', issue] })
+    expect(seen.body.input.state).toEqual({
+      input: ['Triage', issue],
+    })
 
     const clash = await ask({ input: 1 }, { bug: ask.if`Is ${issue} a bug?` }, options)
-    expect(clash).toMatchObject({ _tag: 'Err', failure: { _tag: 'Invalid', message: expect.stringContaining('already has "input"') } })
+    expect(clash).toMatchObject({
+      _tag: 'Err',
+      failure: {
+        _tag: 'Invalid',
+        message: expect.stringContaining('already has "input"'),
+      },
+    })
   })
 
   it('tags send on their own when awaited', async () => {
@@ -229,7 +267,9 @@ describe('ask', () => {
     const issue = { title: 'Crash on login' }
     const kind = ask.choice`Kind of ${issue}, again ${issue}?`({ bug: null, other: null }, options)
     await ask('Triage', { kind, same: kind }, options)
-    expect(seen.body.input.state).toEqual({ input: ['Triage', issue] })
+    expect(seen.body.input.state).toEqual({
+      input: ['Triage', issue],
+    })
     expect(seen.body.input.questions.kind).toEqual({
       type: 'choice',
       instructions: 'Kind of `input[1]`, again `input[1]`?',
@@ -240,15 +280,38 @@ describe('ask', () => {
   })
 
   it('validates limits before sending', async () => {
-    const opts: AskOptions = { accountId: 'a', apiToken: 'k', fetcher: () => Promise.reject(new Error('no')) }
-    const few = await ask(null, { c: ask.choice`c`({ only: null }) }, opts)
-    expect(few).toMatchObject({ _tag: 'Err', failure: { _tag: 'Invalid', message: expect.stringContaining('2 to 255') } })
+    const opts: AskOptions = {
+      accountId: 'a',
+      apiToken: 'k',
+      fetcher: () => Promise.reject(new Error('no')),
+    }
+    const few = await ask(null, {
+      c: ask.choice`c`({ only: null }),
+    }, opts)
+    expect(few).toMatchObject({
+      _tag: 'Err',
+      failure: {
+        _tag: 'Invalid',
+        message: expect.stringContaining('2 to 255'),
+      },
+    })
     const many = await ask(
       null,
-      { s: { type: 'score', criteria: Array.from({ length: 11 }).fill(null) as never } },
+      {
+        s: {
+          type: 'score',
+          criteria: Array.from({ length: 11 }).fill(null) as never,
+        },
+      },
       opts,
     )
-    expect(many).toMatchObject({ _tag: 'Err', failure: { _tag: 'Invalid', message: expect.stringContaining('2 to 10') } })
+    expect(many).toMatchObject({
+      _tag: 'Err',
+      failure: {
+        _tag: 'Invalid',
+        message: expect.stringContaining('2 to 10'),
+      },
+    })
   })
 })
 
@@ -275,14 +338,23 @@ describe('ask failures', () => {
   it('resolves one tagged failure when the gateway errors', async () => {
     const failing: typeof globalThis.fetch = async () => new Response('boom', { status: 500 })
     const result = await ask(null, { q: 'Is this true?' }, { accountId: 'a', apiToken: 'k', fetcher: failing })
-    expect(result).toMatchObject({ _tag: 'Err', failure: { _tag: 'Http', status: 500 } })
+    expect(result).toMatchObject({
+      _tag: 'Err',
+      failure: { _tag: 'Http', status: 500 },
+    })
   })
 
   it('resolves one tagged failure when credentials are missing', async () => {
     vi.stubEnv('CLOUDFLARE_ACCOUNT_ID', '')
     vi.stubEnv('CLOUDFLARE_API_TOKEN', '')
     const result = await ask(null, { q: 'Is this true?' }, { fetcher: fetch })
-    expect(result).toMatchObject({ _tag: 'Err', failure: { _tag: 'Invalid', message: expect.stringContaining('CLOUDFLARE_API_TOKEN') } })
+    expect(result).toMatchObject({
+      _tag: 'Err',
+      failure: {
+        _tag: 'Invalid',
+        message: expect.stringContaining('CLOUDFLARE_API_TOKEN'),
+      },
+    })
   })
 
   it('fills credentials from the environment', async () => {

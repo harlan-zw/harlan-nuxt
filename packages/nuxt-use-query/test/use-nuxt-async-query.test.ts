@@ -18,8 +18,16 @@ vi.mock('#app', () => ({
     capturedHandler = handler
     return query
   },
-  useNuxtApp: () => ({ hooks: { callHook } }),
-  useRuntimeConfig: () => ({ public: { nuxtUseQuery: { telemetry: { enabled: true } } } }),
+  useNuxtApp: () => ({
+    hooks: { callHook },
+  }),
+  useRuntimeConfig: () => ({
+    public: {
+      nuxtUseQuery: {
+        telemetry: { enabled: true },
+      },
+    },
+  }),
 }))
 
 vi.mock('@vueuse/core', () => ({
@@ -34,7 +42,10 @@ vi.mock('../src/runtime/composables/useQueryCache', async () => {
   const real = await vi.importActual<typeof import('../src/runtime/composables/useQueryCache')>(
     '../src/runtime/composables/useQueryCache',
   )
-  return { ...real, useQueryCache: () => cache }
+  return {
+    ...real,
+    useQueryCache: () => cache,
+  }
 })
 
 const { useNuxtAsyncQuery } = await import('@harlan-zw/nuxt-use-query/async-query')

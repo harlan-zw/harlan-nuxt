@@ -27,16 +27,31 @@ function eventEntry(name = 'test:event', load = vi.fn(async (): Promise<AnyEvent
   transport: { _tag: 'transfer', version: 1 },
   codec: payloadCodec,
 }))): GeneratedEventEntry {
-  return { name, transport: { _tag: 'transfer', version: 1, maxBytes: 65_536 }, load }
+  return {
+    name,
+    transport: { _tag: 'transfer', version: 1, maxBytes: 65_536 },
+    load,
+  }
 }
 
 function listenerEntry(
   name: string,
   execution: GeneratedListenerEntry['execution'],
   handle: AnyListenerDefinition['handle'],
-  load = vi.fn(async (): Promise<AnyListenerDefinition> => ({ name, event: 'test:event', execution, handle } as AnyListenerDefinition)),
+  load = vi.fn(async (): Promise<AnyListenerDefinition> => ({
+    name,
+    event: 'test:event',
+    execution,
+    handle,
+  } as AnyListenerDefinition)),
 ): GeneratedListenerEntry {
-  return { name, event: 'test:event', execution, hasIdempotency: execution._tag === 'queued', load }
+  return {
+    name,
+    event: 'test:event',
+    execution,
+    hasIdempotency: execution._tag === 'queued',
+    load,
+  }
 }
 
 function published(publications: readonly QueuedListenerPublication[]) {
@@ -53,10 +68,14 @@ describe('event runtime', () => {
     const dispatchObserver = vi.fn()
     const registry = createGeneratedEventRegistry({
       manifestHash: 'hash',
-      events: [eventEntry()],
-      listeners: [listenerEntry('isolated', { _tag: 'sync', failure: 'isolate' }, () => {
-        throw new Error('visible failure')
-      })],
+      events: [
+        eventEntry(),
+      ],
+      listeners: [
+        listenerEntry('isolated', { _tag: 'sync', failure: 'isolate' }, () => {
+          throw new Error('visible failure')
+        }),
+      ],
     })
 
     const report = await createGeneratedEventRuntime(registry, { observe: runtimeObserver })
@@ -88,17 +107,33 @@ describe('event runtime', () => {
       name: 'later-queued',
       event: 'test:event',
       execution: { _tag: 'queued', queue: 'events', publication: 'immediate' },
-      idempotency: { key: () => 'key' },
+      idempotency: {
+        key: () => 'key',
+      },
       handle: () => { trace.push('queued') },
     } as AnyListenerDefinition))
     const registry = createGeneratedEventRegistry({
       manifestHash: 'hash',
-      events: [eventEntry()],
+      events: [
+        eventEntry(),
+      ],
       listeners: [
         first,
         abort,
-        { name: 'later-deferred', event: 'test:event', execution: { _tag: 'deferred', failure: 'isolate' }, hasIdempotency: false, load: deferredLoad },
-        { name: 'later-queued', event: 'test:event', execution: { _tag: 'queued', queue: 'events', publication: 'immediate' }, hasIdempotency: true, load: queuedLoad },
+        {
+          name: 'later-deferred',
+          event: 'test:event',
+          execution: { _tag: 'deferred', failure: 'isolate' },
+          hasIdempotency: false,
+          load: deferredLoad,
+        },
+        {
+          name: 'later-queued',
+          event: 'test:event',
+          execution: { _tag: 'queued', queue: 'events', publication: 'immediate' },
+          hasIdempotency: true,
+          load: queuedLoad,
+        },
       ],
     })
     const runtime = createGeneratedEventRuntime(registry)
@@ -107,7 +142,10 @@ describe('event runtime', () => {
 
     await expect(runtime.dispatchEvent('test:event', { value: 'x' }, {
       eventId: 'evt-1',
-      queue: { publishImmediate, dispatchCommitted: vi.fn(async (publications: readonly QueuedListenerPublication[]) => published(publications)) },
+      queue: {
+        publishImmediate,
+        dispatchCommitted: vi.fn(async (publications: readonly QueuedListenerPublication[]) => published(publications)),
+      },
       waitUntil,
       observe: () => {},
     })).rejects.toSatisfy(error => isEventRuntimeError(error) && error._tag === 'ListenerFailure')
@@ -123,8 +161,12 @@ describe('event runtime', () => {
     const collision = Object.assign(new Error('transient'), { _tag: 'ListenerPayloadMismatch' })
     const registry = createGeneratedEventRegistry({
       manifestHash: 'hash',
-      events: [eventEntry()],
-      listeners: [listenerEntry('collision', { _tag: 'sync', failure: 'propagate' }, () => { throw collision })],
+      events: [
+        eventEntry(),
+      ],
+      listeners: [
+        listenerEntry('collision', { _tag: 'sync', failure: 'propagate' }, () => { throw collision }),
+      ],
     })
 
     await expect(createGeneratedEventRuntime(registry).dispatchEvent('test:event', { value: 'x' }))
@@ -137,7 +179,9 @@ describe('event runtime', () => {
     const observations: unknown[] = []
     const registry = createGeneratedEventRegistry({
       manifestHash: 'hash',
-      events: [eventEntry()],
+      events: [
+        eventEntry(),
+      ],
       listeners: [
         listenerEntry('completed', { _tag: 'sync', failure: 'propagate' }, () => {}),
         listenerEntry('failed', { _tag: 'sync', failure: 'propagate' }, () => { throw new Error('stop') }),
@@ -159,23 +203,65 @@ describe('event runtime', () => {
   })
 
   it('loads only the selected event contract and matching sync listener', async () => {
-    const selectedEventLoad = vi.fn(async (): Promise<AnyEventDefinition> => ({ name: 'selected', transport: { _tag: 'local' }, input: { parse: input => input } }))
-    const otherEventLoad = vi.fn(async (): Promise<AnyEventDefinition> => ({ name: 'other', transport: { _tag: 'local' }, input: { parse: input => input } }))
-    const selectedListenerLoad = vi.fn(async (): Promise<AnyListenerDefinition> => ({ name: 'selected-listener', event: 'selected', handle: () => {} }))
-    const otherListenerLoad = vi.fn(async (): Promise<AnyListenerDefinition> => ({ name: 'other-listener', event: 'other', handle: () => {} }))
+    const selectedEventLoad = vi.fn(async (): Promise<AnyEventDefinition> => ({
+      name: 'selected',
+      transport: { _tag: 'local' },
+      input: {
+        parse: input => input,
+      },
+    }))
+    const otherEventLoad = vi.fn(async (): Promise<AnyEventDefinition> => ({
+      name: 'other',
+      transport: { _tag: 'local' },
+      input: {
+        parse: input => input,
+      },
+    }))
+    const selectedListenerLoad = vi.fn(async (): Promise<AnyListenerDefinition> => ({
+      name: 'selected-listener',
+      event: 'selected',
+      handle: () => {},
+    }))
+    const otherListenerLoad = vi.fn(async (): Promise<AnyListenerDefinition> => ({
+      name: 'other-listener',
+      event: 'other',
+      handle: () => {},
+    }))
     const registry = createGeneratedEventRegistry({
       manifestHash: 'hash',
       events: [
-        { name: 'selected', transport: { _tag: 'local' }, load: selectedEventLoad },
-        { name: 'other', transport: { _tag: 'local' }, load: otherEventLoad },
+        {
+          name: 'selected',
+          transport: { _tag: 'local' },
+          load: selectedEventLoad,
+        },
+        {
+          name: 'other',
+          transport: { _tag: 'local' },
+          load: otherEventLoad,
+        },
       ],
       listeners: [
-        { name: 'selected-listener', event: 'selected', execution: { _tag: 'sync', failure: 'propagate' }, hasIdempotency: false, load: selectedListenerLoad },
-        { name: 'other-listener', event: 'other', execution: { _tag: 'sync', failure: 'propagate' }, hasIdempotency: false, load: otherListenerLoad },
+        {
+          name: 'selected-listener',
+          event: 'selected',
+          execution: { _tag: 'sync', failure: 'propagate' },
+          hasIdempotency: false,
+          load: selectedListenerLoad,
+        },
+        {
+          name: 'other-listener',
+          event: 'other',
+          execution: { _tag: 'sync', failure: 'propagate' },
+          hasIdempotency: false,
+          load: otherListenerLoad,
+        },
       ],
     })
 
-    await createGeneratedEventRuntime(registry).dispatchEvent('selected', { requestOnly: () => true })
+    await createGeneratedEventRuntime(registry).dispatchEvent('selected', {
+      requestOnly: () => true,
+    })
 
     expect(selectedEventLoad).toHaveBeenCalledOnce()
     expect(selectedListenerLoad).toHaveBeenCalledOnce()
@@ -187,7 +273,9 @@ describe('event runtime', () => {
     const trace: string[] = []
     const registry = createGeneratedEventRegistry({
       manifestHash: 'hash',
-      events: [eventEntry()],
+      events: [
+        eventEntry(),
+      ],
       listeners: [
         {
           name: 'conditional',
@@ -230,25 +318,47 @@ describe('event runtime', () => {
     const result = await createGeneratedEventRuntime(registry).dispatchEvent('test:event', { value: 'x' })
 
     expect(result.syncCompleted).toEqual(['conditional', 'middleware'])
-    expect(trace).toEqual(['outer:before', 'inner:before', 'handle', 'inner:after', 'outer:after'])
+    expect(trace).toEqual([
+      'outer:before',
+      'inner:before',
+      'handle',
+      'inner:after',
+      'outer:after',
+    ])
   })
 
   it('publishes queued envelopes without importing listener implementations and requires a stable event id', async () => {
     const queuedLoad = vi.fn()
     const registry = createGeneratedEventRegistry({
       manifestHash: 'hash',
-      events: [eventEntry()],
-      listeners: [{
-        name: 'notify',
-        event: 'test:event',
-        execution: { _tag: 'queued', queue: 'notifications', publication: 'immediate', tries: 3, backoff: [10, 60] },
-        hasIdempotency: true,
-        load: queuedLoad,
-      }],
+      events: [
+        eventEntry(),
+      ],
+      listeners: [
+        {
+          name: 'notify',
+          event: 'test:event',
+          execution: {
+            _tag: 'queued',
+            queue: 'notifications',
+            publication: 'immediate',
+            tries: 3,
+            backoff: [10, 60],
+          },
+          hasIdempotency: true,
+          load: queuedLoad,
+        },
+      ],
     })
     const runtime = createGeneratedEventRuntime(registry)
     const publishImmediate = vi.fn(async (publications: readonly QueuedListenerPublication[]) => published(publications))
-    const context = { queue: { publishImmediate, dispatchCommitted: vi.fn(async (publications: readonly QueuedListenerPublication[]) => published(publications)) }, observe: () => {} }
+    const context = {
+      queue: {
+        publishImmediate,
+        dispatchCommitted: vi.fn(async (publications: readonly QueuedListenerPublication[]) => published(publications)),
+      },
+      observe: () => {},
+    }
 
     await expect(runtime.dispatchEvent('test:event', { value: 'x' }, context)).rejects.toSatisfy(error => isEventRuntimeError(error) && error._tag === 'InvalidQueuedDelivery')
     await runtime.dispatchEvent('test:event', { value: 'x' }, { ...context, eventId: 'domain-event-7' })
@@ -261,7 +371,11 @@ describe('event runtime', () => {
       queue: 'notifications',
       tries: 3,
       backoff: [10, 60],
-      envelope: { eventId: 'domain-event-7', listenerName: 'notify', payload: { value: 'x' } },
+      envelope: {
+        eventId: 'domain-event-7',
+        listenerName: 'notify',
+        payload: { value: 'x' },
+      },
     })
   })
 
@@ -269,14 +383,18 @@ describe('event runtime', () => {
     const trace: string[] = []
     const registry = createGeneratedEventRegistry({
       manifestHash: 'hash',
-      events: [eventEntry()],
-      listeners: [{
-        name: 'project',
-        event: 'test:event',
-        execution: { _tag: 'queued', queue: 'durable', publication: 'after-commit' },
-        hasIdempotency: true,
-        load: vi.fn(),
-      }],
+      events: [
+        eventEntry(),
+      ],
+      listeners: [
+        {
+          name: 'project',
+          event: 'test:event',
+          execution: { _tag: 'queued', queue: 'durable', publication: 'after-commit' },
+          hasIdempotency: true,
+          load: vi.fn(),
+        },
+      ],
     })
     const runtime = createGeneratedEventRuntime(registry)
     const queue = {
@@ -286,26 +404,41 @@ describe('event runtime', () => {
         return published(publications)
       }),
     }
-    const plan = await runtime.planEvent('test:event', { value: 'x' }, { eventId: 'evt-commit', observe: () => {} })
+    const plan = await runtime.planEvent('test:event', { value: 'x' }, {
+      eventId: 'evt-commit',
+      observe: () => {},
+    })
     const rolledBack = await runtime.commitEventPlan(plan, {
       commit: async () => {
         trace.push('rollback')
         return { _tag: 'rolled-back' as const, reason: 'domain write failed' }
       },
-    }, { queue, observe: () => {} })
+    }, {
+      queue,
+      observe: () => {},
+    })
     expect(rolledBack._tag).toBe('rolled-back')
     expect(queue.dispatchCommitted).not.toHaveBeenCalled()
 
-    const committedPlan = await runtime.planEvent('test:event', { value: 'x' }, { eventId: 'evt-commit-2', observe: () => {} })
+    const committedPlan = await runtime.planEvent('test:event', { value: 'x' }, {
+      eventId: 'evt-commit-2',
+      observe: () => {},
+    })
     await runtime.commitEventPlan(committedPlan, {
       commit: async ({ publications }) => {
         trace.push('commit')
         return {
           _tag: 'committed' as const,
-          receipt: { _tag: 'staged-event-listeners' as const, deliveryIds: publications.map(publication => publication.deliveryId) },
+          receipt: {
+            _tag: 'staged-event-listeners' as const,
+            deliveryIds: publications.map(publication => publication.deliveryId),
+          },
         }
       },
-    }, { queue, observe: () => {} })
+    }, {
+      queue,
+      observe: () => {},
+    })
     expect(trace).toEqual(['rollback', 'commit', 'transport'])
   })
 
@@ -313,10 +446,18 @@ describe('event runtime', () => {
     const syncHandle = vi.fn()
     const registry = createGeneratedEventRegistry({
       manifestHash: 'hash',
-      events: [eventEntry()],
+      events: [
+        eventEntry(),
+      ],
       listeners: [
         listenerEntry('sync', { _tag: 'sync', failure: 'propagate' }, syncHandle),
-        { name: 'project', event: 'test:event', execution: { _tag: 'queued', queue: 'durable', publication: 'after-commit' }, hasIdempotency: true, load: vi.fn() },
+        {
+          name: 'project',
+          event: 'test:event',
+          execution: { _tag: 'queued', queue: 'durable', publication: 'after-commit' },
+          hasIdempotency: true,
+          load: vi.fn(),
+        },
       ],
     })
 
@@ -330,14 +471,18 @@ describe('event runtime', () => {
   it('freezes after-commit plans, requires an exact staging receipt, and dispatches the original publications', async () => {
     const registry = createGeneratedEventRegistry({
       manifestHash: 'hash',
-      events: [eventEntry()],
-      listeners: [{
-        name: 'project',
-        event: 'test:event',
-        execution: { _tag: 'queued', queue: 'durable', publication: 'after-commit' },
-        hasIdempotency: true,
-        load: vi.fn(),
-      }],
+      events: [
+        eventEntry(),
+      ],
+      listeners: [
+        {
+          name: 'project',
+          event: 'test:event',
+          execution: { _tag: 'queued', queue: 'durable', publication: 'after-commit' },
+          hasIdempotency: true,
+          load: vi.fn(),
+        },
+      ],
     })
     const runtime = createGeneratedEventRuntime(registry)
     const dispatchCommitted = vi.fn(async (publications: readonly QueuedListenerPublication[]) => published(publications))
@@ -345,7 +490,10 @@ describe('event runtime', () => {
       publishImmediate: vi.fn(async (publications: readonly QueuedListenerPublication[]) => published(publications)),
       dispatchCommitted,
     }
-    const plan = await runtime.planEvent('test:event', { value: 'x' }, { eventId: 'receipt-mismatch', observe: () => {} })
+    const plan = await runtime.planEvent('test:event', { value: 'x' }, {
+      eventId: 'receipt-mismatch',
+      observe: () => {},
+    })
 
     expect(Object.isFrozen(plan)).toBe(true)
     expect(Object.isFrozen(plan.publications)).toBe(true)
@@ -356,18 +504,33 @@ describe('event runtime', () => {
     await expect(runtime.commitEventPlan(plan, {
       commit: async () => ({
         _tag: 'committed',
-        receipt: { _tag: 'staged-event-listeners', deliveryIds: ['wrong-id'] },
+        receipt: {
+          _tag: 'staged-event-listeners',
+          deliveryIds: ['wrong-id'],
+        },
       }),
-    }, { queue, observe: () => {} })).rejects.toSatisfy(error => isEventRuntimeError(error) && error._tag === 'EventPlanQueueMismatch')
+    }, {
+      queue,
+      observe: () => {},
+    })).rejects.toSatisfy(error => isEventRuntimeError(error) && error._tag === 'EventPlanQueueMismatch')
     expect(dispatchCommitted).not.toHaveBeenCalled()
 
-    const validPlan = await runtime.planEvent('test:event', { value: 'x' }, { eventId: 'receipt-valid', observe: () => {} })
+    const validPlan = await runtime.planEvent('test:event', { value: 'x' }, {
+      eventId: 'receipt-valid',
+      observe: () => {},
+    })
     await runtime.commitEventPlan(validPlan, {
       commit: async ({ publications }) => ({
         _tag: 'committed',
-        receipt: { _tag: 'staged-event-listeners', deliveryIds: publications.map(publication => publication.deliveryId) },
+        receipt: {
+          _tag: 'staged-event-listeners',
+          deliveryIds: publications.map(publication => publication.deliveryId),
+        },
       }),
-    }, { queue, observe: () => {} })
+    }, {
+      queue,
+      observe: () => {},
+    })
     expect(dispatchCommitted).toHaveBeenCalledWith(validPlan.publications, expect.anything())
   })
 
@@ -375,10 +538,24 @@ describe('event runtime', () => {
     const observations: Array<{ _tag: string, listenerName?: string }> = []
     const registry = createGeneratedEventRegistry({
       manifestHash: 'hash',
-      events: [eventEntry()],
+      events: [
+        eventEntry(),
+      ],
       listeners: [
-        { name: 'sent', event: 'test:event', execution: { _tag: 'queued', queue: 'notifications', publication: 'immediate' }, hasIdempotency: true, load: vi.fn() },
-        { name: 'pending', event: 'test:event', execution: { _tag: 'queued', queue: 'analytics', publication: 'immediate' }, hasIdempotency: true, load: vi.fn() },
+        {
+          name: 'sent',
+          event: 'test:event',
+          execution: { _tag: 'queued', queue: 'notifications', publication: 'immediate' },
+          hasIdempotency: true,
+          load: vi.fn(),
+        },
+        {
+          name: 'pending',
+          event: 'test:event',
+          execution: { _tag: 'queued', queue: 'analytics', publication: 'immediate' },
+          hasIdempotency: true,
+          load: vi.fn(),
+        },
       ],
     })
     const runtime = createGeneratedEventRuntime(registry)
@@ -388,7 +565,13 @@ describe('event runtime', () => {
       queue: {
         publishImmediate: async publications => [
           { _tag: 'published', deliveryId: publications[0]!.deliveryId, queue: publications[0]!.queue },
-          { _tag: 'failed', deliveryId: publications[1]!.deliveryId, queue: publications[1]!.queue, status: 'not-dispatched', error: new Error('binding unavailable') },
+          {
+            _tag: 'failed',
+            deliveryId: publications[1]!.deliveryId,
+            queue: publications[1]!.queue,
+            status: 'not-dispatched',
+            error: new Error('binding unavailable'),
+          },
         ],
         dispatchCommitted: async publications => published(publications),
       },
@@ -405,26 +588,52 @@ describe('event runtime', () => {
     const observations: unknown[] = []
     const registry = createGeneratedEventRegistry({
       manifestHash: 'hash',
-      events: [eventEntry()],
+      events: [
+        eventEntry(),
+      ],
       listeners: [
-        { name: 'sent', event: 'test:event', execution: { _tag: 'queued', queue: 'notifications', publication: 'after-commit' }, hasIdempotency: true, load: vi.fn() },
-        { name: 'pending', event: 'test:event', execution: { _tag: 'queued', queue: 'analytics', publication: 'after-commit' }, hasIdempotency: true, load: vi.fn() },
+        {
+          name: 'sent',
+          event: 'test:event',
+          execution: { _tag: 'queued', queue: 'notifications', publication: 'after-commit' },
+          hasIdempotency: true,
+          load: vi.fn(),
+        },
+        {
+          name: 'pending',
+          event: 'test:event',
+          execution: { _tag: 'queued', queue: 'analytics', publication: 'after-commit' },
+          hasIdempotency: true,
+          load: vi.fn(),
+        },
       ],
     })
     const runtime = createGeneratedEventRuntime(registry)
-    const plan = await runtime.planEvent('test:event', { value: 'x' }, { eventId: 'partial-after-commit', observe: () => {} })
+    const plan = await runtime.planEvent('test:event', { value: 'x' }, {
+      eventId: 'partial-after-commit',
+      observe: () => {},
+    })
 
     await expect(runtime.commitEventPlan(plan, {
       commit: async ({ publications }) => ({
         _tag: 'committed',
-        receipt: { _tag: 'staged-event-listeners', deliveryIds: publications.map(publication => publication.deliveryId) },
+        receipt: {
+          _tag: 'staged-event-listeners',
+          deliveryIds: publications.map(publication => publication.deliveryId),
+        },
       }),
     }, {
       queue: {
         publishImmediate: async publications => published(publications),
         dispatchCommitted: async publications => [
           { _tag: 'published', deliveryId: publications[0]!.deliveryId, queue: publications[0]!.queue },
-          { _tag: 'failed', deliveryId: publications[1]!.deliveryId, queue: publications[1]!.queue, status: 'not-dispatched', error: new Error('binding unavailable') },
+          {
+            _tag: 'failed',
+            deliveryId: publications[1]!.deliveryId,
+            queue: publications[1]!.queue,
+            status: 'not-dispatched',
+            error: new Error('binding unavailable'),
+          },
         ],
       },
       observe: (observation) => { observations.push(observation) },
@@ -443,8 +652,28 @@ describe('event runtime', () => {
       const handle = vi.fn()
       const registry = createGeneratedEventRegistry({
         manifestHash: 'hash',
-        events: [{ name, transport: { _tag: 'local' }, load: async () => ({ name, transport: { _tag: 'local' }, input: { parse: input => input } }) }],
-        listeners: [{ name: `listener:${name}`, event: name, execution: { _tag: 'sync', failure: 'propagate' }, hasIdempotency: false, load: async () => ({ name: `listener:${name}`, event: name, handle }) }],
+        events: [
+          {
+            name,
+            transport: { _tag: 'local' },
+            load: async () => ({
+              name,
+              transport: { _tag: 'local' },
+              input: {
+                parse: input => input,
+              },
+            }),
+          },
+        ],
+        listeners: [
+          {
+            name: `listener:${name}`,
+            event: name,
+            execution: { _tag: 'sync', failure: 'propagate' },
+            hasIdempotency: false,
+            load: async () => ({ name: `listener:${name}`, event: name, handle }),
+          },
+        ],
       })
 
       await createGeneratedEventRuntime(registry).dispatchEvent(name, {})
@@ -481,14 +710,32 @@ describe('event runtime', () => {
     const fallback = vi.fn()
     const successRegistry = createGeneratedEventRegistry({
       manifestHash: 'hash',
-      events: [{ name: 'local', transport: { _tag: 'local' }, load: async () => ({ name: 'local', transport: { _tag: 'local' }, input: { parse: input => input } }) }],
-      listeners: [{
-        name: 'success',
-        event: 'local',
-        execution: { _tag: 'sync', failure: 'propagate' },
-        hasIdempotency: false,
-        load: async () => ({ name: 'success', event: 'local', handle: () => {} }),
-      }],
+      events: [
+        {
+          name: 'local',
+          transport: { _tag: 'local' },
+          load: async () => ({
+            name: 'local',
+            transport: { _tag: 'local' },
+            input: {
+              parse: input => input,
+            },
+          }),
+        },
+      ],
+      listeners: [
+        {
+          name: 'success',
+          event: 'local',
+          execution: { _tag: 'sync', failure: 'propagate' },
+          hasIdempotency: false,
+          load: async () => ({
+            name: 'success',
+            event: 'local',
+            handle: () => {},
+          }),
+        },
+      ],
     })
     await expect(createGeneratedEventRuntime(successRegistry).dispatchEvent('local', {}, {
       observe: (observation) => {
@@ -497,20 +744,40 @@ describe('event runtime', () => {
           throw new Error('observer down')
       },
       observerFallback: fallback,
-    })).resolves.toMatchObject({ syncCompleted: ['success'] })
+    })).resolves.toMatchObject({
+      syncCompleted: ['success'],
+    })
     expect(observed).not.toContain('listener-failed')
     expect(fallback).toHaveBeenCalledOnce()
 
     const failureRegistry = createGeneratedEventRegistry({
       manifestHash: 'hash',
-      events: [{ name: 'local', transport: { _tag: 'local' }, load: async () => ({ name: 'local', transport: { _tag: 'local' }, input: { parse: input => input } }) }],
-      listeners: [{
-        name: 'failure',
-        event: 'local',
-        execution: { _tag: 'sync', failure: 'propagate' },
-        hasIdempotency: false,
-        load: async () => ({ name: 'failure', event: 'local', handle: () => { throw new Error('business') } }),
-      }],
+      events: [
+        {
+          name: 'local',
+          transport: { _tag: 'local' },
+          load: async () => ({
+            name: 'local',
+            transport: { _tag: 'local' },
+            input: {
+              parse: input => input,
+            },
+          }),
+        },
+      ],
+      listeners: [
+        {
+          name: 'failure',
+          event: 'local',
+          execution: { _tag: 'sync', failure: 'propagate' },
+          hasIdempotency: false,
+          load: async () => ({
+            name: 'failure',
+            event: 'local',
+            handle: () => { throw new Error('business') },
+          }),
+        },
+      ],
     })
     await expect(createGeneratedEventRuntime(failureRegistry).dispatchEvent('local', {}, {
       observe: () => { throw new Error('observer down') },
@@ -523,21 +790,43 @@ describe('event runtime', () => {
     const tasks: Promise<void>[] = []
     const registry = createGeneratedEventRegistry({
       manifestHash: 'hash',
-      events: [{ name: 'request:event', transport: { _tag: 'local' }, load: async () => ({ name: 'request:event', transport: { _tag: 'local' }, input: { parse: input => input } }) }],
+      events: [
+        {
+          name: 'request:event',
+          transport: { _tag: 'local' },
+          load: async () => ({
+            name: 'request:event',
+            transport: { _tag: 'local' },
+            input: {
+              parse: input => input,
+            },
+          }),
+        },
+      ],
       listeners: [
         {
           name: 'isolated-sync',
           event: 'request:event',
           execution: { _tag: 'sync', failure: 'isolate' },
           hasIdempotency: false,
-          load: async () => ({ name: 'isolated-sync', event: 'request:event', execution: { _tag: 'sync', failure: 'isolate' }, handle: () => { throw new Error('sync failed') } }),
+          load: async () => ({
+            name: 'isolated-sync',
+            event: 'request:event',
+            execution: { _tag: 'sync', failure: 'isolate' },
+            handle: () => { throw new Error('sync failed') },
+          }),
         },
         {
           name: 'isolated-deferred',
           event: 'request:event',
           execution: { _tag: 'deferred', failure: 'isolate' },
           hasIdempotency: false,
-          load: async () => ({ name: 'isolated-deferred', event: 'request:event', execution: { _tag: 'deferred', failure: 'isolate' }, handle: () => { throw new Error('deferred failed') } }),
+          load: async () => ({
+            name: 'isolated-deferred',
+            event: 'request:event',
+            execution: { _tag: 'deferred', failure: 'isolate' },
+            handle: () => { throw new Error('deferred failed') },
+          }),
         },
       ],
     })
@@ -555,25 +844,50 @@ describe('event runtime', () => {
   it('rejects stale loaded metadata and delegates queued terminal failure to the listener', async () => {
     const staleEvent = createGeneratedEventRegistry({
       manifestHash: 'hash',
-      events: [{
-        name: 'test:event',
-        transport: { _tag: 'transfer', version: 1, maxBytes: 65_536 },
-        load: async () => ({ name: 'test:event', transport: { _tag: 'transfer', version: 2 }, codec: payloadCodec }),
-      }],
+      events: [
+        {
+          name: 'test:event',
+          transport: { _tag: 'transfer', version: 1, maxBytes: 65_536 },
+          load: async () => ({
+            name: 'test:event',
+            transport: { _tag: 'transfer', version: 2 },
+            codec: payloadCodec,
+          }),
+        },
+      ],
       listeners: [],
     })
     await expect(createGeneratedEventRuntime(staleEvent).dispatchEvent('test:event', { value: 'x' })).rejects.toSatisfy(error => isEventRuntimeError(error) && error._tag === 'RegistryDrift')
 
     const staleListener = createGeneratedEventRegistry({
       manifestHash: 'hash',
-      events: [{ name: 'local', transport: { _tag: 'local' }, load: async () => ({ name: 'local', transport: { _tag: 'local' }, input: { parse: input => input } }) }],
-      listeners: [{
-        name: 'stale',
-        event: 'local',
-        execution: { _tag: 'sync', failure: 'propagate' },
-        hasIdempotency: false,
-        load: async () => ({ name: 'stale', event: 'local', execution: { _tag: 'sync', failure: 'isolate' }, handle: () => {} }),
-      }],
+      events: [
+        {
+          name: 'local',
+          transport: { _tag: 'local' },
+          load: async () => ({
+            name: 'local',
+            transport: { _tag: 'local' },
+            input: {
+              parse: input => input,
+            },
+          }),
+        },
+      ],
+      listeners: [
+        {
+          name: 'stale',
+          event: 'local',
+          execution: { _tag: 'sync', failure: 'propagate' },
+          hasIdempotency: false,
+          load: async () => ({
+            name: 'stale',
+            event: 'local',
+            execution: { _tag: 'sync', failure: 'isolate' },
+            handle: () => {},
+          }),
+        },
+      ],
     })
     await expect(createGeneratedEventRuntime(staleListener).dispatchEvent('local', {})).rejects.toSatisfy(error => isEventRuntimeError(error) && error._tag === 'RegistryDrift')
 
@@ -590,27 +904,35 @@ describe('event runtime', () => {
     }
     const terminalRegistry = createGeneratedEventRegistry({
       manifestHash: 'hash',
-      events: [eventEntry()],
-      listeners: [{
-        name: 'notify',
-        event: 'test:event',
-        execution: { _tag: 'queued', queue: 'notifications', publication: 'immediate' },
-        hasIdempotency: true,
-        hasFailed: true,
-        load: async () => ({
+      events: [
+        eventEntry(),
+      ],
+      listeners: [
+        {
           name: 'notify',
           event: 'test:event',
           execution: { _tag: 'queued', queue: 'notifications', publication: 'immediate' },
-          idempotency: { key: () => 'notify' },
-          handle: () => {},
-          failed,
-        }),
-      }],
+          hasIdempotency: true,
+          hasFailed: true,
+          load: async () => ({
+            name: 'notify',
+            event: 'test:event',
+            execution: { _tag: 'queued', queue: 'notifications', publication: 'immediate' },
+            idempotency: {
+              key: () => 'notify',
+            },
+            handle: () => {},
+            failed,
+          }),
+        },
+      ],
     })
     const terminalError = new Error('attempts exhausted')
     await createGeneratedEventRuntime(terminalRegistry).handleQueuedListenerTerminalFailure(envelope, terminalError, {
       services: undefined,
-      idempotency: { run: async (_input, effect) => ({ _tag: 'executed', value: await effect() }) },
+      idempotency: {
+        run: async (_input, effect) => ({ _tag: 'executed', value: await effect() }),
+      },
       observe: () => {},
     })
     expect(failed).toHaveBeenCalledWith({ value: 'hello' }, expect.objectContaining({ listenerName: 'notify' }), terminalError)
@@ -632,19 +954,33 @@ describe('event runtime', () => {
       name: 'notify',
       event: 'test:event',
       execution: { _tag: 'queued', queue: 'notifications', publication: 'immediate' },
-      idempotency: { key: payload => `notify:${payload.value}` },
+      idempotency: {
+        key: payload => `notify:${payload.value}`,
+      },
       handle,
     } as AnyListenerDefinition))
     const registry = createGeneratedEventRegistry({
       manifestHash: 'hash',
-      events: [eventEntry()],
-      listeners: [{ name: 'notify', event: 'test:event', execution: { _tag: 'queued', queue: 'notifications', publication: 'immediate' }, hasIdempotency: true, load: listenerLoad }],
+      events: [
+        eventEntry(),
+      ],
+      listeners: [
+        {
+          name: 'notify',
+          event: 'test:event',
+          execution: { _tag: 'queued', queue: 'notifications', publication: 'immediate' },
+          hasIdempotency: true,
+          load: listenerLoad,
+        },
+      ],
     })
     const runtime = createGeneratedEventRuntime(registry)
 
     await runtime.deliverQueuedListener(envelope, {
       services: undefined,
-      idempotency: { run: async () => ({ _tag: 'duplicate' }) },
+      idempotency: {
+        run: async () => ({ _tag: 'duplicate' }),
+      },
       observe: () => {},
     })
     expect(listenerLoad).toHaveBeenCalledOnce()
@@ -657,9 +993,25 @@ describe('event runtime', () => {
       attempts++
       if (attempts === 1)
         throw new Error('partial write')
-      return { name: 'recover', transport: { _tag: 'local' }, input: { parse: input => input } }
+      return {
+        name: 'recover',
+        transport: { _tag: 'local' },
+        input: {
+          parse: input => input,
+        },
+      }
     })
-    const registry = createGeneratedEventRegistry({ manifestHash: 'hash', events: [{ name: 'recover', transport: { _tag: 'local' }, load }], listeners: [] })
+    const registry = createGeneratedEventRegistry({
+      manifestHash: 'hash',
+      events: [
+        {
+          name: 'recover',
+          transport: { _tag: 'local' },
+          load,
+        },
+      ],
+      listeners: [],
+    })
     const runtime = createGeneratedEventRuntime(registry)
 
     await expect(runtime.dispatchEvent('recover', {})).rejects.toSatisfy(error => isEventRuntimeError(error) && error._tag === 'EventContractImportFailure')

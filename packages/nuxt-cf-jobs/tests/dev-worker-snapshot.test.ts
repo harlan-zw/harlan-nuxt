@@ -26,13 +26,20 @@ function createSqliteD1(): D1DatabaseLike & { _db: DatabaseSync } {
           return api
         },
         async run() {
-          return { success: true, meta: { changes: Number(stmt.run(...(bound as never[])).changes) } }
+          return {
+            success: true,
+            meta: {
+              changes: Number(stmt.run(...(bound as never[])).changes),
+            },
+          }
         },
         async first<Result = T>() {
           return (stmt.get(...(bound as never[])) ?? null) as Result | null
         },
         async all<Result = T>() {
-          return { results: stmt.all(...(bound as never[])) as Result[] }
+          return {
+            results: stmt.all(...(bound as never[])) as Result[],
+          }
         },
       }
       return api
@@ -43,7 +50,11 @@ function createSqliteD1(): D1DatabaseLike & { _db: DatabaseSync } {
 type Repo = ReturnType<typeof createD1DurableJobRepository>
 
 async function seed(repo: Repo, queue: string, jobType: string): Promise<string> {
-  const rec = await prepareDurableJob({ name: jobType, payload: { jobType }, route: { queue, jobType } })
+  const rec = await prepareDurableJob({
+    name: jobType,
+    payload: { jobType },
+    route: { queue, jobType },
+  })
   await repo.insertJob(rec)
   return rec.id
 }
@@ -78,8 +89,18 @@ describe('snapshotDurableQueues', () => {
     const alpha = snap.find(q => q.queue === 'alpha')!
     const beta = snap.find(q => q.queue === 'beta')!
 
-    expect(alpha).toMatchObject({ ready: 1, reserved: 0, completed: 1, failed: 1 })
-    expect(beta).toMatchObject({ ready: 0, reserved: 1, completed: 0, failed: 0 })
+    expect(alpha).toMatchObject({
+      ready: 1,
+      reserved: 0,
+      completed: 1,
+      failed: 1,
+    })
+    expect(beta).toMatchObject({
+      ready: 0,
+      reserved: 1,
+      completed: 0,
+      failed: 0,
+    })
     // Sorted by queue name.
     expect(snap.map(q => q.queue)).toEqual(['alpha', 'beta'])
   })
@@ -120,7 +141,13 @@ describe('recentTerminalJobs', () => {
 
     const ok = recent.find(r => r.id === okId)!
     const bad = recent.find(r => r.id === badId)!
-    expect(ok).toMatchObject({ type: 'ok-job', queue: 'q', outcome: 'completed', durationMs: 142, error: null })
+    expect(ok).toMatchObject({
+      type: 'ok-job',
+      queue: 'q',
+      outcome: 'completed',
+      durationMs: 142,
+      error: null,
+    })
     expect(bad).toMatchObject({ type: 'bad-job', outcome: 'failed' })
     expect(bad.error).toContain('kaboom')
   })

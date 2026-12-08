@@ -42,7 +42,10 @@ describe('shouldServeStatic404Fallback', () => {
 
   it('serves static 404 for internal HTML GET and HEAD 404 renders', () => {
     expect(shouldServeStatic404Fallback(base())).toEqual({ _tag: 'serve-static' })
-    expect(shouldServeStatic404Fallback({ ...base(), method: 'HEAD' })).toEqual({ _tag: 'serve-static' })
+    expect(shouldServeStatic404Fallback({
+      ...base(),
+      method: 'HEAD',
+    })).toEqual({ _tag: 'serve-static' })
     expect(shouldServeStatic404Fallback({
       ...base(),
       errorPathname: '/sub/__nuxt_error',
@@ -51,15 +54,30 @@ describe('shouldServeStatic404Fallback', () => {
   })
 
   it('skips non-error routes, direct visits, non-404 statuses, non-GET/HEAD methods, and JSON/API requests', () => {
-    expect(shouldServeStatic404Fallback({ ...base(), errorPathname: '/docs/missing' }))
+    expect(shouldServeStatic404Fallback({
+      ...base(),
+      errorPathname: '/docs/missing',
+    }))
       .toEqual({ _tag: 'pass', reason: 'not-error-route' })
-    expect(shouldServeStatic404Fallback({ ...base(), isInternalErrorRender: false }))
+    expect(shouldServeStatic404Fallback({
+      ...base(),
+      isInternalErrorRender: false,
+    }))
       .toEqual({ _tag: 'pass', reason: 'not-internal-render' })
-    expect(shouldServeStatic404Fallback({ ...base(), errorSearchParams: new URLSearchParams('status=500') }))
+    expect(shouldServeStatic404Fallback({
+      ...base(),
+      errorSearchParams: new URLSearchParams('status=500'),
+    }))
       .toEqual({ _tag: 'pass', reason: 'not-404' })
-    expect(shouldServeStatic404Fallback({ ...base(), method: 'POST' }))
+    expect(shouldServeStatic404Fallback({
+      ...base(),
+      method: 'POST',
+    }))
       .toEqual({ _tag: 'pass', reason: 'unsupported-method' })
-    expect(shouldServeStatic404Fallback({ ...base(), headers: new Headers({ accept: 'application/json' }) }))
+    expect(shouldServeStatic404Fallback({
+      ...base(),
+      headers: new Headers({ accept: 'application/json' }),
+    }))
       .toEqual({ _tag: 'pass', reason: 'json-or-api-request' })
     expect(shouldServeStatic404Fallback({
       ...base(),
@@ -80,7 +98,9 @@ describe('fetchStatic404Asset', () => {
   it('returns status 404 HTML response when ASSETS serves /404.html', async () => {
     const assets: AssetsFetcher = {
       fetch: vi.fn(async (input) => {
-        const req = input instanceof Request ? input : new Request(input)
+        const req = input instanceof Request
+          ? input
+          : new Request(input)
         expect(new URL(req.url).pathname).toBe('/404.html')
         return new Response('<html><body>Static 404</body></html>', {
           status: 200,
@@ -117,7 +137,10 @@ describe('fetchStatic404Asset', () => {
       .toEqual({ _tag: 'miss', reason: 'asset-not-found' })
 
     const nonHtmlAssets: AssetsFetcher = {
-      fetch: async () => new Response('{}', { status: 200, headers: { 'content-type': 'application/json' } }),
+      fetch: async () => new Response('{}', {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      }),
     }
     expect(await fetchStatic404Asset({ assets: nonHtmlAssets, requestUrl: 'https://example.test/x' }))
       .toEqual({ _tag: 'miss', reason: 'non-html-asset' })
@@ -134,7 +157,9 @@ describe('fetchStatic404Asset', () => {
     const redirectCancel = vi.fn(async () => {})
     const assets: AssetsFetcher = {
       fetch: vi.fn(async (input) => {
-        const req = input instanceof Request ? input : new Request(input)
+        const req = input instanceof Request
+          ? input
+          : new Request(input)
         const url = new URL(req.url)
         if (url.pathname === '/404.html') {
           const stream = new ReadableStream({
@@ -197,8 +222,12 @@ describe('fetchStatic404Asset', () => {
   it('returns miss on a second redirect (307 -> 307)', async () => {
     const assets: AssetsFetcher = {
       fetch: vi.fn(async (input) => {
-        const req = input instanceof Request ? input : new Request(input)
-        const nextLocation = new URL(req.url).pathname === '/404.html' ? '/404' : '/404/'
+        const req = input instanceof Request
+          ? input
+          : new Request(input)
+        const nextLocation = new URL(req.url).pathname === '/404.html'
+          ? '/404'
+          : '/404/'
         return new Response(null, {
           status: 307,
           headers: { location: nextLocation },
@@ -286,7 +315,10 @@ describe('wrapNativeFetchWithStatic404 (Nitro 3)', () => {
 
     const postWrapped = wrapNativeFetchWithStatic404(originalFetch, {
       assetPath: '/404.html',
-      enclosingRequest: () => new Request('https://example.test/form', { method: 'POST', headers: { accept: 'text/html' } }) as WorkerRequest,
+      enclosingRequest: () => new Request('https://example.test/form', {
+        method: 'POST',
+        headers: { accept: 'text/html' },
+      }) as WorkerRequest,
       resolveAssets: () => missingAssets,
     })
     await postWrapped(new Request('https://example.test/__nuxt_error?status=404&url=%2Fform') as WorkerRequest)
@@ -295,7 +327,10 @@ describe('wrapNativeFetchWithStatic404 (Nitro 3)', () => {
 
     const missingWrapped = wrapNativeFetchWithStatic404(originalFetch, {
       assetPath: '/404.html',
-      enclosingRequest: () => new Request('https://example.test/missing', { method: 'GET', headers: { accept: 'text/html' } }) as WorkerRequest,
+      enclosingRequest: () => new Request('https://example.test/missing', {
+        method: 'GET',
+        headers: { accept: 'text/html' },
+      }) as WorkerRequest,
       resolveAssets: () => missingAssets,
     })
     const res = await missingWrapped(new Request('https://example.test/__nuxt_error?status=404&url=%2Fmissing') as WorkerRequest)
@@ -332,7 +367,9 @@ describe('wrapLocalFetchWithStatic404 (Nitro 2)', () => {
 
     const res = await wrapped('/__nuxt_error?statusCode=404&url=%2Fmissing', {
       headers: { host: 'example.test', accept: 'text/html' },
-      context: { nuxt: { '~rendering-error': true } },
+      context: {
+        nuxt: { '~rendering-error': true },
+      },
     } as never)
 
     expect(originalLocalFetch).not.toHaveBeenCalled()
@@ -356,7 +393,9 @@ describe('wrapLocalFetchWithStatic404 (Nitro 2)', () => {
 
     const res = await wrapped('/__nuxt_error?statusCode=404&url=%2Fmissing', {
       headers: { host: 'example.test', accept: 'text/html' },
-      context: { nuxt: { '~rendering-error': true } },
+      context: {
+        nuxt: { '~rendering-error': true },
+      },
     } as never)
 
     expect(onFetchError).toHaveBeenCalledWith(failure)
@@ -378,9 +417,15 @@ describe('wrapLocalFetchWithStatic404 (Nitro 2)', () => {
       resolveAssets: () => assets,
     })
 
-    await expect(wrapped('/', { headers: { 'x-forwarded-host': 'a.test, b.test' } } as never)).resolves.toBeInstanceOf(Response)
-    await expect(wrapped('/', { headers: { 'x-forwarded-proto': 'https, http', 'host': 'example.test' } } as never)).resolves.toBeInstanceOf(Response)
-    await expect(wrapped('/', { headers: { 'x-forwarded-host': 'bad host' } } as never)).resolves.toBeInstanceOf(Response)
+    await expect(wrapped('/', {
+      headers: { 'x-forwarded-host': 'a.test, b.test' },
+    } as never)).resolves.toBeInstanceOf(Response)
+    await expect(wrapped('/', {
+      headers: { 'x-forwarded-proto': 'https, http', 'host': 'example.test' },
+    } as never)).resolves.toBeInstanceOf(Response)
+    await expect(wrapped('/', {
+      headers: { 'x-forwarded-host': 'bad host' },
+    } as never)).resolves.toBeInstanceOf(Response)
     await expect(wrapped('//bad host/foo')).resolves.toBeInstanceOf(Response)
     await expect(wrapped('//bad host/__nuxt_error?statusCode=404')).resolves.toBeInstanceOf(Response)
 
@@ -393,7 +438,9 @@ describe('wrapLocalFetchWithStatic404 (Nitro 2)', () => {
     const fetchedUrls: string[] = []
     const assets: AssetsFetcher = {
       fetch: vi.fn(async (input) => {
-        const req = input instanceof Request ? input : new Request(input)
+        const req = input instanceof Request
+          ? input
+          : new Request(input)
         fetchedUrls.push(req.url)
         return new Response('<h1>Static 404</h1>', {
           status: 200,
@@ -413,7 +460,9 @@ describe('wrapLocalFetchWithStatic404 (Nitro 2)', () => {
         'x-forwarded-proto': 'https, http',
         'accept': 'text/html',
       },
-      context: { nuxt: { '~rendering-error': true } },
+      context: {
+        nuxt: { '~rendering-error': true },
+      },
     } as never)
 
     expect(resMulti.status).toBe(404)
@@ -424,7 +473,9 @@ describe('wrapLocalFetchWithStatic404 (Nitro 2)', () => {
         'x-forwarded-host': 'bad host',
         'accept': 'text/html',
       },
-      context: { nuxt: { '~rendering-error': true } },
+      context: {
+        nuxt: { '~rendering-error': true },
+      },
     } as never)
 
     expect(resMalformed.status).toBe(404)
@@ -566,7 +617,9 @@ describe('findStatic404FallbackWarnings', () => {
       static404Fallback: true,
       compatibilityVersion: 4,
       prerenderErrorPages: false,
-      routeRules: { '/404.html': { prerender: true } },
+      routeRules: {
+        '/404.html': { prerender: true },
+      },
     })).toEqual([
       {
         _tag: 'prerender-error-pages-disabled',

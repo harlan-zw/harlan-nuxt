@@ -48,16 +48,27 @@ function createSqliteD1(): D1DatabaseLike & { _db: DatabaseSync } {
           if (stmt.columns().length) {
             const results = stmt.all(...(bound as never[])) as T[]
             const changes = db.prepare('SELECT changes() AS count').get() as { count: number }
-            return { success: true, results, meta: { changes: changes.count } }
+            return {
+              success: true,
+              results,
+              meta: { changes: changes.count },
+            }
           }
           const result = stmt.run(...(bound as never[]))
-          return { success: true, meta: { changes: Number(result.changes) } }
+          return {
+            success: true,
+            meta: {
+              changes: Number(result.changes),
+            },
+          }
         },
         async first<Result = T>() {
           return (stmt.get(...(bound as never[])) ?? null) as Result | null
         },
         async all<Result = T>() {
-          return { results: stmt.all(...(bound as never[])) as Result[] }
+          return {
+            results: stmt.all(...(bound as never[])) as Result[],
+          }
         },
       }
       return api
@@ -81,16 +92,25 @@ async function staleRecoveryFixture(maxAttempts = 3) {
   const db = createSqliteD1()
   const repository = createD1DurableJobRepository(db)
   await repository.migrate()
-  const job = { ...await record('stale'), createdAt: 100_000, availableAt: 100_000, maxAttempts }
+  const job = {
+    ...await record('stale'),
+    createdAt: 100_000,
+    availableAt: 100_000,
+    maxAttempts,
+  }
   await stagePreparedDurableJobs(repository, [job])
-  await publishDurableJobBatch(repository, { sendBatch: async () => true }, [job], { now: 100_000 })
+  await publishDurableJobBatch(repository, {
+    sendBatch: async () => true,
+  }, [job], { now: 100_000 })
   await repository.claimJob(job.id)
   const sent: string[] = []
   let accepted = true
-  const publisher = { sendBatch: async (_queue: string, messages: Array<{ jobId: string }>) => {
-    sent.push(...messages.map(message => message.jobId))
-    return accepted
-  } }
+  const publisher = {
+    sendBatch: async (_queue: string, messages: Array<{ jobId: string }>) => {
+      sent.push(...messages.map(message => message.jobId))
+      return accepted
+    },
+  }
   const tick = async (now: number, options: Parameters<typeof recoverDurableJobs>[2] = {}) => {
     clock.mockReturnValue(now * 1_000)
     return await recoverDurableJobs(repository, publisher, { ...options, now })
@@ -119,9 +139,15 @@ describe('stale reservation redelivery', () => {
     try {
       const repository = createD1DurableJobRepository(db)
       await repository.migrate()
-      const job = { ...await record('healthy-published'), createdAt: 100_000, availableAt: 100_000 }
+      const job = {
+        ...await record('healthy-published'),
+        createdAt: 100_000,
+        availableAt: 100_000,
+      }
       await stagePreparedDurableJobs(repository, [job])
-      await publishDurableJobBatch(repository, { sendBatch: async () => true }, [job], { now: 100_000 })
+      await publishDurableJobBatch(repository, {
+        sendBatch: async () => true,
+      }, [job], { now: 100_000 })
       const custom = {
         findDispatchableJobs: async (query?: DurableJobRecoveryQuery) => await repository.findDispatchableJobs({
           now: query?.now,
@@ -133,10 +159,12 @@ describe('stale reservation redelivery', () => {
         }),
       }
       const sent: string[] = []
-      await recoverDurableJobs(custom, { sendBatch: async (_queue, messages) => {
-        sent.push(...messages.map(message => message.jobId))
-        return true
-      } }, { now: 101_120 })
+      await recoverDurableJobs(custom, {
+        sendBatch: async (_queue, messages) => {
+          sent.push(...messages.map(message => message.jobId))
+          return true
+        },
+      }, { now: 101_120 })
 
       expect(sent).toEqual([])
     }
@@ -189,7 +217,9 @@ describe('stale reservation redelivery', () => {
   it('terminalizes exhausted attempts instead of publishing another delivery', async () => {
     const fixture = await staleRecoveryFixture(1)
     try {
-      expect(fixture.released.terminalizedJobs).toMatchObject([{ id: fixture.job.id }])
+      expect(fixture.released.terminalizedJobs).toMatchObject([
+        { id: fixture.job.id },
+      ])
       await fixture.tick(101_120)
       expect(fixture.sent).toEqual([])
     }
@@ -260,10 +290,18 @@ describe('stale reservation redelivery', () => {
     const fixture = await staleRecoveryFixture()
     try {
       const old = await record('old-published')
-      const recent = { ...await record('recent-published'), createdAt: 100_000, availableAt: 100_000 }
+      const recent = {
+        ...await record('recent-published'),
+        createdAt: 100_000,
+        availableAt: 100_000,
+      }
       await stagePreparedDurableJobs(fixture.repository, [old, recent])
-      await publishDurableJobBatch(fixture.repository, { sendBatch: async () => true }, [old], { now: 100 })
-      await publishDurableJobBatch(fixture.repository, { sendBatch: async () => true }, [recent], { now: 100_000 })
+      await publishDurableJobBatch(fixture.repository, {
+        sendBatch: async () => true,
+      }, [old], { now: 100 })
+      await publishDurableJobBatch(fixture.repository, {
+        sendBatch: async () => true,
+      }, [recent], { now: 100_000 })
       await fixture.tick(101_120, { limit: 1 })
       expect(fixture.sent).toEqual([fixture.job.id])
       fixture.sent.length = 0
@@ -303,7 +341,9 @@ describe('transactional durable staging', () => {
 
     await expect(repository.claimJob(legacy.id)).resolves.toMatchObject({ id: legacy.id })
     await expect(repository.claimJob(staged.id)).resolves.toBeNull()
-    await publishDurableJobBatch(repository, { sendBatch: async () => true }, [staged], { now: 100 })
+    await publishDurableJobBatch(repository, {
+      sendBatch: async () => true,
+    }, [staged], { now: 100 })
     await expect(repository.claimJob(staged.id)).resolves.toMatchObject({ id: staged.id })
   })
 
@@ -311,7 +351,10 @@ describe('transactional durable staging', () => {
     const db = createSqliteD1()
     const repository = createD1DurableJobRepository(db)
     await repository.migrate()
-    const records = await Promise.all([record('a'), record('b')])
+    const records = await Promise.all([
+      record('a'),
+      record('b'),
+    ])
 
     const prepared = repository.prepareStageJobs(records)
     expect(prepared.ok).toBe(true)
@@ -335,7 +378,9 @@ describe('transactional durable staging', () => {
     const result = await stagePreparedDurableJobs(repository, [b, a])
 
     expect(result.status).toBe('failed')
-    expect(db._db.prepare('SELECT id FROM jobs ORDER BY id').all()).toEqual([{ id: 'same' }])
+    expect(db._db.prepare('SELECT id FROM jobs ORDER BY id').all()).toEqual([
+      { id: 'same' },
+    ])
   })
 })
 
@@ -348,13 +393,17 @@ describe('durable publication state', () => {
       await repository.migrate()
       const job = await record('recent-stale-release')
       await stagePreparedDurableJobs(repository, [job])
-      await publishDurableJobBatch(repository, { sendBatch: async () => true }, [job], { now: 1_000 })
+      await publishDurableJobBatch(repository, {
+        sendBatch: async () => true,
+      }, [job], { now: 1_000 })
       await repository.claimJob(job.id)
       const sent: string[] = []
-      const publisher = { sendBatch: async (_queue: string, messages: Array<{ jobId: string }>) => {
-        sent.push(...messages.map(message => message.jobId))
-        return true
-      } }
+      const publisher = {
+        sendBatch: async (_queue: string, messages: Array<{ jobId: string }>) => {
+          sent.push(...messages.map(message => message.jobId))
+          return true
+        },
+      }
 
       clock.mockReturnValue(2_000_000)
       await recoverDurableJobs(repository, publisher, { now: 2_000 })
@@ -378,7 +427,9 @@ describe('durable publication state', () => {
       stageJob: vi.fn(async () => true),
     }
 
-    const result = await enqueueDurableJob(repository, { send: async () => true }, job)
+    const result = await enqueueDurableJob(repository, {
+      send: async () => true,
+    }, job)
 
     expect(result).toEqual({ status: 'enqueued' })
     expect(repository.insertJob).toHaveBeenCalledWith(job)
@@ -448,16 +499,39 @@ describe('durable publication state', () => {
     const db = createSqliteD1()
     const repository = createD1DurableJobRepository(db)
     await repository.migrate()
-    const records = await Promise.all([record('a'), record('b')])
+    const records = await Promise.all([
+      record('a'),
+      record('b'),
+    ])
     expect((await stagePreparedDurableJobs(repository, records)).status).toBe('staged')
-    const publisher = { sendBatch: vi.fn(async () => true) }
+    const publisher = {
+      sendBatch: vi.fn(async () => true),
+    }
 
     const result = await publishDurableJobBatch(repository, publisher, records, { now: 200 })
 
-    expect(result).toEqual([{ queue: 'events', status: 'published', jobIds: ['a', 'b'] }])
+    expect(result).toEqual([
+      {
+        queue: 'events',
+        status: 'published',
+        jobIds: ['a', 'b'],
+      },
+    ])
     expect(db._db.prepare('SELECT id, published_at, last_dispatched_at, dispatch_attempts, last_dispatch_error FROM jobs ORDER BY id').all()).toEqual([
-      { id: 'a', published_at: 200, last_dispatched_at: 200, dispatch_attempts: 1, last_dispatch_error: null },
-      { id: 'b', published_at: 200, last_dispatched_at: 200, dispatch_attempts: 1, last_dispatch_error: null },
+      {
+        id: 'a',
+        published_at: 200,
+        last_dispatched_at: 200,
+        dispatch_attempts: 1,
+        last_dispatch_error: null,
+      },
+      {
+        id: 'b',
+        published_at: 200,
+        last_dispatched_at: 200,
+        dispatch_attempts: 1,
+        last_dispatch_error: null,
+      },
     ])
   })
 
@@ -467,14 +541,20 @@ describe('durable publication state', () => {
     await repository.migrate()
     const job = await record('lost')
     expect((await stagePreparedDurableJobs(repository, [job])).status).toBe('staged')
-    const publisher = { sendBatch: vi.fn(async () => {
-      throw new Error('queue unavailable')
-    }) }
+    const publisher = {
+      sendBatch: vi.fn(async () => {
+        throw new Error('queue unavailable')
+      }),
+    }
 
     const result = await publishDurableJobBatch(repository, publisher, [job], { now: 201 })
     const recoverable = await repository.findDispatchableJobs({ now: 201 })
 
-    expect(result[0]).toMatchObject({ queue: 'events', status: 'failed', jobIds: ['lost'] })
+    expect(result[0]).toMatchObject({
+      queue: 'events',
+      status: 'failed',
+      jobIds: ['lost'],
+    })
     expect(recoverable.map(row => row.id)).toEqual(['lost'])
     expect(db._db.prepare('SELECT published_at, dispatch_attempts, last_dispatch_error FROM jobs WHERE id = ?').get('lost')).toEqual({
       published_at: null,
@@ -490,9 +570,16 @@ describe('durable publication state', () => {
     const job = await record('swept')
     expect((await stagePreparedDurableJobs(repository, [job])).status).toBe('staged')
 
-    const result = await sweepDispatchableDurableJobs(repository, { sendBatch: async () => true }, { now: 100 })
+    const result = await sweepDispatchableDurableJobs(repository, {
+      sendBatch: async () => true,
+    }, { now: 100 })
 
-    expect(result).toEqual({ swept: 1, dispatched: [{ queue: 'events', status: 'sent' }] })
+    expect(result).toEqual({
+      swept: 1,
+      dispatched: [
+        { queue: 'events', status: 'sent' },
+      ],
+    })
     expect(db._db.prepare('SELECT published_at FROM jobs WHERE id = ?').get(job.id)).toEqual({ published_at: 100 })
     await expect(repository.claimJob(job.id)).resolves.toMatchObject({ id: job.id })
   })
@@ -503,10 +590,14 @@ describe('durable publication state', () => {
     await repository.migrate()
     const job = await record('worker-terminated')
     expect((await stagePreparedDurableJobs(repository, [job])).status).toBe('staged')
-    await publishDurableJobBatch(repository, { sendBatch: async () => true }, [job], { now: 100 })
+    await publishDurableJobBatch(repository, {
+      sendBatch: async () => true,
+    }, [job], { now: 100 })
     await expect(repository.claimJob(job.id)).resolves.toMatchObject({ id: job.id })
     db._db.prepare('UPDATE jobs SET reserved_at = 100 WHERE id = ?').run(job.id)
-    const publisher = { sendBatch: vi.fn(async () => true) }
+    const publisher = {
+      sendBatch: vi.fn(async () => true),
+    }
 
     const grace = await recoverDurableJobs(repository, publisher, {
       now: 1_000,
@@ -534,11 +625,15 @@ describe('durable publication state', () => {
     await repository.migrate()
     const job = await record('transport-exhausted')
     expect((await stagePreparedDurableJobs(repository, [job])).status).toBe('staged')
-    await publishDurableJobBatch(repository, { sendBatch: async () => true }, [job], { now: 100 })
+    await publishDurableJobBatch(repository, {
+      sendBatch: async () => true,
+    }, [job], { now: 100 })
     await expect(repository.claimJob(job.id)).resolves.toMatchObject({ id: job.id })
     db._db.prepare('UPDATE jobs SET reserved_at = 100 WHERE id = ?').run(job.id)
     await repository.noteDlqArrival(job.id, { messageAttempts: 5, at: 200 })
-    const publisher = { sendBatch: vi.fn(async () => true) }
+    const publisher = {
+      sendBatch: vi.fn(async () => true),
+    }
 
     const recovered = await recoverDurableJobs(repository, publisher, {
       now: 1_000,
@@ -548,7 +643,9 @@ describe('durable publication state', () => {
     })
 
     expect(recovered).toMatchObject({ released: 1, dispatched: 1 })
-    expect(publisher.sendBatch).toHaveBeenCalledWith('events', [{ jobId: job.id, queue: 'events' }], { delaySeconds: undefined })
+    expect(publisher.sendBatch).toHaveBeenCalledWith('events', [
+      { jobId: job.id, queue: 'events' },
+    ], { delaySeconds: undefined })
     expect(db._db.prepare('SELECT published_at FROM jobs WHERE id = ?').get(job.id)).toEqual({ published_at: 1_000 })
   })
 
@@ -558,10 +655,14 @@ describe('durable publication state', () => {
     await repository.migrate()
     const job = await record('durable-exhausted')
     expect((await stagePreparedDurableJobs(repository, [job])).status).toBe('staged')
-    await publishDurableJobBatch(repository, { sendBatch: async () => true }, [job], { now: 100 })
+    await publishDurableJobBatch(repository, {
+      sendBatch: async () => true,
+    }, [job], { now: 100 })
     db._db.prepare('UPDATE jobs SET reserved_at = 100, attempts = max_attempts WHERE id = ?').run(job.id)
     await repository.noteDlqArrival(job.id, { messageAttempts: 5, at: 200 })
-    const publisher = { sendBatch: vi.fn(async () => true) }
+    const publisher = {
+      sendBatch: vi.fn(async () => true),
+    }
 
     const recovered = await recoverDurableJobs(repository, publisher, {
       now: 1_000,
@@ -580,7 +681,9 @@ describe('durable publication state', () => {
     await repository.migrate()
     const job = await record('sent')
     expect((await stagePreparedDurableJobs(repository, [job])).status).toBe('staged')
-    await publishDurableJobBatch(repository, { sendBatch: async () => true }, [job], { now: 202 })
+    await publishDurableJobBatch(repository, {
+      sendBatch: async () => true,
+    }, [job], { now: 202 })
 
     await expect(repository.findDispatchableJobs({ now: 9_999 })).resolves.toEqual([])
   })
@@ -631,7 +734,9 @@ describe('per-record retry policy', () => {
     const result = await runtime.consumeMessage(message)
 
     expect(result.run.status).toBe('errored')
-    expect(message.retries).toEqual([{ delaySeconds: 7 }])
+    expect(message.retries).toEqual([
+      { delaySeconds: 7 },
+    ])
     expect(db._db.prepare('SELECT backoff, attempts FROM jobs WHERE id = ?').get(prepared.id)).toEqual({
       backoff: '[7,30,90]',
       attempts: 1,

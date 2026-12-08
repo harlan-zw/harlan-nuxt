@@ -143,23 +143,29 @@ export default defineNuxtConfig({
     '@harlan-zw/nuxt-sentry',
   ],
   nuxtCloudflare: {
-    checks: [{ id: 'd1.read', binding: 'DB' }],
+    checks: [
+      { id: 'd1.read', binding: 'DB' }
+    ],
   },
   cfJobs: {
     queues: { indexing: 'INDEXING_QUEUE' },
-    checks: [{
-      id: 'queue.indexing',
-      queue: 'indexing',
-      d1Binding: 'DB',
-      warnAfterSeconds: 1800,
-      failAfterSeconds: 7200,
-      staleAfterSeconds: 900,
-    }],
+    checks: [
+      {
+        id: 'queue.indexing',
+        queue: 'indexing',
+        d1Binding: 'DB',
+        warnAfterSeconds: 1800,
+        failAfterSeconds: 7200,
+        staleAfterSeconds: 900,
+      }
+    ],
   },
   nuxtSentry: {
     dsn: 'https://public@example.com/1',
     project: 'site',
-    checks: [{ id: 'sentry.site', org: 'example', project: 'site' }],
+    checks: [
+      { id: 'sentry.site', org: 'example', project: 'site' }
+    ],
   },
 })
 ```
@@ -300,7 +306,9 @@ export default defineNuxtConfig({
         baseline: 'daily',
       },
     },
-    build: { required: ['content.ready'] },
+    build: {
+      required: ['content.ready']
+    },
   },
 })
 ```
@@ -370,10 +378,12 @@ export default defineNuxtConfig({
   checkin: {
     external: {
       required: ['site.activity'],
-      prompts: [{
-        id: 'feedback',
-        prompt: 'Review new user feedback in site.activity. Group problems and suggest one action per problem.',
-      }],
+      prompts: [
+        {
+          id: 'feedback',
+          prompt: 'Review new user feedback in site.activity. Group problems and suggest one action per problem.',
+        }
+      ],
     },
   },
 })

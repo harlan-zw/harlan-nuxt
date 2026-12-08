@@ -129,7 +129,9 @@ export function useCloudflareRuntimeConfig(event?: H3Event): NitroRuntimeConfig 
   if (event)
     return nitroRuntimeConfigReader(event)
   const env = resolveCloudflareBindings<Record<string, unknown>>()
-  return nitroRuntimeConfigReader(env ? runtimeConfigSource(env) : undefined)
+  return nitroRuntimeConfigReader(env
+    ? runtimeConfigSource(env)
+    : undefined)
 }
 
 /**
@@ -144,7 +146,9 @@ export function createCloudflareBindings<Environment extends object = Cloudflare
     source?: unknown,
   ): Environment[Name] | undefined {
     const env = resolveCloudflareBindings<Environment>(source)
-    return env && Object.hasOwn(env, name) ? env[name] : undefined
+    return env && Object.hasOwn(env, name)
+      ? env[name]
+      : undefined
   }
 
   function requireBinding<Name extends BindingName<Environment>>(

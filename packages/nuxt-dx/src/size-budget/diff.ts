@@ -58,33 +58,55 @@ function kindOf(base: SnapshotEntry | undefined, head: SnapshotEntry | undefined
     return 'removed'
   if (deltaBytes > 0)
     return 'grown'
-  return deltaBytes < 0 ? 'shrunk' : 'unchanged'
+  return deltaBytes < 0
+    ? 'shrunk'
+    : 'unchanged'
 }
 
 function total(entries: readonly SnapshotEntry[], scope: BudgetScope): number {
-  return entries.reduce((sum, entry) => sum + (entry.scope === scope ? entry.totalBytes : 0), 0)
+  return entries.reduce((sum, entry) => sum + (entry.scope === scope
+    ? entry.totalBytes
+    : 0), 0)
 }
 
 function scopeTotals(base: SizeBudgetSnapshot, head: SizeBudgetSnapshot): ScopeTotal[] {
-  const present = BUDGET_SCOPES.filter(scope => [...base.entries, ...head.entries].some(entry => entry.scope === scope))
+  const present = BUDGET_SCOPES.filter(scope => [
+    ...base.entries,
+    ...head.entries,
+  ].some(entry => entry.scope === scope))
   return present.map((scope) => {
     const baseBytes = total(base.entries, scope)
     const headBytes = total(head.entries, scope)
-    return { scope, baseBytes, headBytes, deltaBytes: headBytes - baseBytes }
+    return {
+      scope,
+      baseBytes,
+      headBytes,
+      deltaBytes: headBytes - baseBytes,
+    }
   })
 }
 
 function bundleTotal(entries: readonly SnapshotEntry[], bundle: BudgetBundle): number {
-  return entries.reduce((sum, entry) => sum + (SCOPE[entry.scope].bundle === bundle ? entry.totalBytes : 0), 0)
+  return entries.reduce((sum, entry) => sum + (SCOPE[entry.scope].bundle === bundle
+    ? entry.totalBytes
+    : 0), 0)
 }
 
 function bundleTotals(base: SizeBudgetSnapshot, head: SizeBudgetSnapshot): BundleTotal[] {
-  const entries = [...base.entries, ...head.entries]
+  const entries = [
+    ...base.entries,
+    ...head.entries,
+  ]
   const present = (['client', 'server'] as const).filter(bundle => entries.some(entry => SCOPE[entry.scope].bundle === bundle))
   return present.map((bundle) => {
     const baseBytes = bundleTotal(base.entries, bundle)
     const headBytes = bundleTotal(head.entries, bundle)
-    return { bundle, baseBytes, headBytes, deltaBytes: headBytes - baseBytes }
+    return {
+      bundle,
+      baseBytes,
+      headBytes,
+      deltaBytes: headBytes - baseBytes,
+    }
   })
 }
 
@@ -94,11 +116,20 @@ function bundleTotals(base: SizeBudgetSnapshot, head: SizeBudgetSnapshot): Bundl
  * size growing, so within a scope the per-target deltas add up to that scope's change.
  */
 export function diffSnapshots(base: SizeBudgetSnapshot, head: SizeBudgetSnapshot, thresholdBytes: number): SnapshotDiff {
-  const baseByKey = new Map(base.entries.map(entry => [entryKey(entry), entry]))
-  const headByKey = new Map(head.entries.map(entry => [entryKey(entry), entry]))
+  const baseByKey = new Map(base.entries.map(entry => [
+    entryKey(entry),
+    entry,
+  ]))
+  const headByKey = new Map(head.entries.map(entry => [
+    entryKey(entry),
+    entry,
+  ]))
 
   const changes: EntryChange[] = []
-  for (const key of new Set([...baseByKey.keys(), ...headByKey.keys()])) {
+  for (const key of new Set([
+    ...baseByKey.keys(),
+    ...headByKey.keys(),
+  ])) {
     const before = baseByKey.get(key)
     const after = headByKey.get(key)
     const identity = after ?? before!
