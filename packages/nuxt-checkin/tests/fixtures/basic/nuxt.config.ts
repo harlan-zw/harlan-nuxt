@@ -63,8 +63,12 @@ export default defineNuxtConfig({
     cloudflare: {
       wrangler: {
         queues: {
-          producers: [{ binding: 'INDEXING', queue: 'indexing' }],
-          consumers: [{ queue: 'indexing' }],
+          producers: [
+            { binding: 'INDEXING', queue: 'indexing' },
+          ],
+          consumers: [
+            { queue: 'indexing' },
+          ],
         },
       },
     },
