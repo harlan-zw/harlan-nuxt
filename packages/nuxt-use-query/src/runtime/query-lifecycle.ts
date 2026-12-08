@@ -62,22 +62,25 @@ export function applyQueryLifecycle<TQuery extends LifecycleQuery>(
   // preserving shallow `triggerRef` notifications from `query.data` and `rawData`.
   const rawData = query.data
   let rawWasSentinel = isQuerySsrDeferredPayload(rawData.value)
-  let hadVisibleValue = !rawWasSentinel && rawData.value !== undefined
+  let current = rawWasSentinel
+    ? undefined
+    : rawData.value
   const data = customRef((track, trigger) => {
     watch(rawData, (next) => {
       const isSentinel = isQuerySsrDeferredPayload(next)
-      const suppress = (isSentinel && !hadVisibleValue) || (rawWasSentinel && next === undefined)
+      const nextVisible = isSentinel
+        ? undefined
+        : next
+      const suppress = (isSentinel && current === undefined) || (rawWasSentinel && next === undefined)
       rawWasSentinel = isSentinel
-      hadVisibleValue = !isSentinel && next !== undefined
+      current = nextVisible
       if (!suppress)
         trigger()
     }, { flush: 'sync' })
     return {
       get() {
         track()
-        return isQuerySsrDeferredPayload(rawData.value)
-          ? undefined
-          : rawData.value
+        return current
       },
       set(value) {
         rawData.value = value

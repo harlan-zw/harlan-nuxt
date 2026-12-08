@@ -615,4 +615,52 @@ describe('useNuxtQuery SSR deferred sentinel isolation', () => {
     const transformed = lastUseFetchOpts.transform(deferred)
     expect(isQuerySsrDeferredPayload(transformed)).toBe(true)
   })
+
+  it('does not trigger shallow data watchers during SSR-deferred sentinel set and clear', async () => {
+    const { effectScope, shallowRef, watch } = await import('vue')
+    const { createQuerySsrDeferredPayload } = await import('../src/runtime/query-server-option')
+    const rawData = shallowRef<unknown>(undefined)
+    fetchState.data = rawData
+    fetchState.status.value = 'pending'
+
+    const scope = effectScope()
+    try {
+      const seen: unknown[] = []
+      const query = scope.run(() => {
+        const q = useNuxtQuery<{ id: string }>('/api/shallow-deferred', { key: 'shallow-deferred' })
+        watch(q.data, (value) => {
+          seen.push(value)
+        }, { flush: 'sync' })
+        return q
+      })!
+
+      rawData.value = createQuerySsrDeferredPayload()
+      rawData.value = undefined
+      expect(seen).toEqual([])
+
+      const resolved = { id: 'u_1' }
+      rawData.value = resolved
+      expect(query.data.value).toEqual(resolved)
+      expect(seen).toEqual([resolved])
+    }
+    finally {
+      scope.stop()
+    }
+  })
+
+  it('preserves inherited getters when applying pick inside transform', () => {
+    useNuxtQuery<{ title: string, secret: string }>('/api/doc-getter', {
+      key: 'doc-getter',
+      pick: ['title'],
+    })
+
+    const payload = Object.create({
+      get title() {
+        return 'Inherited title'
+      },
+    })
+    payload.secret = 'drop'
+
+    expect(lastUseFetchOpts.transform(payload)).toEqual({ title: 'Inherited title' })
+  })
 })

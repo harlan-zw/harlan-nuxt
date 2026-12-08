@@ -177,8 +177,9 @@ export function applyQueryPick<T>(value: T, pick: readonly string[] | undefined)
     return value
   const picked: Record<string, unknown> = {}
   for (const key of pick) {
-    if (Object.hasOwn(value, key))
-      picked[key] = (value as Record<string, unknown>)[key]
+    if (key === '__proto__' || key === 'constructor' || key === 'prototype')
+      continue
+    picked[key] = (value as Record<string, unknown>)[key]
   }
   return picked as T
 }

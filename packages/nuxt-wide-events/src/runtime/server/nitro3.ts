@@ -35,7 +35,8 @@ function runtimeApp(): RuntimeApp {
 
 function requestEvent(event: Parameters<NitroRuntimeHooks['request']>[0]) {
   const url = new URL(event.req.url)
-  const context = new Proxy(event.req.context ??= {}, {
+  const rawContext = (event as { context?: Record<string, unknown> }).context ?? (event.req.context ??= {})
+  const context = new Proxy(rawContext, {
     get(target, key) {
       if (key === CONTEXT_TARGET)
         return target

@@ -116,4 +116,63 @@ describe('nitro 3 hook adapter', () => {
       'user.id': 'u_2',
     })
   })
+
+  it('keeps overlapping dispatches isolated when a shared Request replaces req.context', async () => {
+    registeredHooks.clear()
+    const { useNitroApp } = await import('../src/runtime/server/nitro3')
+    const app = useNitroApp()
+    const emitted: Array<ReturnType<typeof emitWideEvent>> = []
+
+    app.hooks.hook('request', (event: any) => {
+      startWideEvent(event, event.req.headers.get('x-req-id') ?? undefined, 10)
+    })
+    app.hooks.hook('response', (response: any, event: any) => {
+      const record = emitWideEvent(event, response.status, 'app', event.context.matchedRoute?.path, 20, 'now')
+      if (record)
+        emitted.push(record)
+    })
+
+    const parentContext: Record<string, unknown> = {
+      matchedRoute: { route: '/api/parent' },
+    }
+    const sharedReq = {
+      url: 'https://example.com/api/parent',
+      method: 'GET',
+      headers: new Headers({ 'x-req-id': 'req_parent' }),
+      context: parentContext,
+    }
+    const parentEvent = { req: sharedReq, context: parentContext }
+    for (const handler of registeredHooks.get('request') ?? [])
+      await handler(parentEvent)
+    addWideEventFields({ method: 'GET', context: parentContext }, { 'user.id': 'u_parent' } as never)
+
+    // Overlapping child dispatch mutates sharedReq.context to a spread copy.
+    const childContext: Record<string, unknown> = {
+      ...parentContext,
+      matchedRoute: { route: '/api/child' },
+    }
+    sharedReq.context = childContext
+    sharedReq.headers = new Headers({ 'x-req-id': 'req_child' })
+    const childEvent = { req: sharedReq, context: childContext }
+    for (const handler of registeredHooks.get('request') ?? [])
+      await handler(childEvent)
+    addWideEventFields({ method: 'GET', context: childContext }, { 'user.id': 'u_child' } as never)
+
+    for (const handler of registeredHooks.get('response') ?? [])
+      await handler({ status: 200 }, childEvent)
+    for (const handler of registeredHooks.get('response') ?? [])
+      await handler({ status: 200 }, parentEvent)
+
+    expect(emitted).toHaveLength(2)
+    expect(emitted[0]).toMatchObject({
+      'path': '/api/child',
+      'requestId': 'req_child',
+      'user.id': 'u_child',
+    })
+    expect(emitted[1]).toMatchObject({
+      'path': '/api/parent',
+      'requestId': 'req_parent',
+      'user.id': 'u_parent',
+    })
+  })
 })
