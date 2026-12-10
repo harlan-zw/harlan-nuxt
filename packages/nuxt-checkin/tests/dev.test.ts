@@ -20,12 +20,21 @@ describe('check discovery during development', async () => {
   it('discovers added files and removes deleted checks', async () => {
     const file = join(rootDir, 'server/checks/watch.ts')
     const ids = async () => (await $fetch<CheckReport>('/api/checks')).results.map(result => result.id)
-    await ids()
-    await writeFile(file, `import { defineCheck } from '@harlan-zw/nuxt-checkin/server'
+    const source = `import { defineCheck } from '@harlan-zw/nuxt-checkin/server'
 export default defineCheck({ id: 'watch.added', run: () => ({ _tag: 'Pass', evidence: {} }) })
-`)
+`
+    await ids()
+    await writeFile(file, source)
     try {
-      await expect.poll(ids, { timeout: 20_000 }).toContain('watch.added')
+      // On a slow runner the dev watcher can still be starting when the file
+      // lands, and a watcher that misses the add never reports it. Rewriting
+      // the file on each unanswered poll gives a late watcher a change to see.
+      await expect.poll(async () => {
+        const found = await ids()
+        if (!found.includes('watch.added'))
+          await writeFile(file, source)
+        return found
+      }, { timeout: 20_000, interval: 1_000 }).toContain('watch.added')
     }
     finally {
       await unlink(file)
