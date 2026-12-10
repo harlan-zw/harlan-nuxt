@@ -161,11 +161,11 @@ export default defineNuxtModule<ModuleOptions>({
     addImports([
       {
         name: 'defineLab',
-        from: resolver.resolve('./runtime/app/composables/lab'),
+        from: resolver.resolve('./runtime/app/composables/define'),
       },
       {
         name: 'defineLabVariant',
-        from: resolver.resolve('./runtime/app/composables/lab'),
+        from: resolver.resolve('./runtime/app/composables/define'),
       },
       {
         name: 'useLabRegistry',
