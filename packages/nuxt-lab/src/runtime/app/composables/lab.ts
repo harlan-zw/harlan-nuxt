@@ -1,16 +1,10 @@
 import type { Component, Ref } from 'vue'
-import type { LabConfig, LabControlsSchema, LabMode, LabVariantMeta, LabWarning } from '../../shared/types'
+import type { LabControlsSchema, LabMode, LabVariantMeta, LabWarning } from '../../shared/types'
 import { computed, defineAsyncComponent, ref, watch } from 'vue'
 import { useNuxtApp, useRoute, useState } from '#imports'
 import { labDir, experiments as rawExperiments, routePrefix } from '#nuxt-lab/registry'
 
-export function defineLab(config: LabConfig): LabConfig {
-  return config
-}
-
-export function defineLabVariant(meta: LabVariantMeta): LabVariantMeta {
-  return meta
-}
+export { defineLab, defineLabVariant } from './define'
 
 export interface LabVariantItem {
   id: string
