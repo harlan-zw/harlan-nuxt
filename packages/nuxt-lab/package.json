@@ -1,7 +1,7 @@
 {
   "name": "@harlan-zw/nuxt-lab",
   "type": "module",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Dev-only Nuxt UI lab workbench for comparing page, component, and brand variants inside the real app.",
   "author": {
     "name": "Harlan Wilton",
