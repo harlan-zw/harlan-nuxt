@@ -72,6 +72,10 @@ jobs:
         if: startsWith(github.ref_name, 'nuxt-dx-v')
         run: npm publish packages/nuxt-dx/.pack/*.tgz --access public --provenance
 
+      - name: Publish nuxt-lab
+        if: startsWith(github.ref_name, 'nuxt-lab-v')
+        run: npm publish packages/nuxt-lab/.pack/*.tgz --access public --provenance
+
       - name: Publish nuxt-github-sponsors
         if: startsWith(github.ref_name, 'nuxt-github-sponsors-v')
         run: npm publish packages/nuxt-github-sponsors/.pack/*.tgz --access public --provenance
