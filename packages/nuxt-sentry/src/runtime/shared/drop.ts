@@ -23,6 +23,7 @@ interface ErrorLike {
   data?: unknown
   response?: unknown
   cause?: unknown
+  __sentry_captured__?: unknown
 }
 
 /**
@@ -43,6 +44,11 @@ export function errorChain(error: unknown): ErrorLike[] {
     current = link.cause
   }
   return chain
+}
+
+/** True when Sentry already marked the error or any link in its `cause` chain as captured. */
+export function isAlreadyCapturedError(error: unknown): boolean {
+  return errorChain(error).some(link => link.__sentry_captured__ === true)
 }
 
 function numberOrUndefined(value: unknown): number | undefined {

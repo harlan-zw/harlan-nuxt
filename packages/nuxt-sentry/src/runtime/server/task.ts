@@ -1,5 +1,6 @@
 import type { ReportingTask, TaskLike } from '../shared/task'
 import { captureException, setContext, withScope } from '@sentry/cloudflare'
+import { isAlreadyCapturedError } from '../shared/drop'
 import { withTaskReporting } from '../shared/task'
 
 /**
@@ -23,6 +24,8 @@ import { withTaskReporting } from '../shared/task'
  */
 export function withSentryTask<Result>(task: TaskLike<Result>): ReportingTask<Result> {
   return withTaskReporting(task, ({ error, tags, context }) => {
+    if (isAlreadyCapturedError(error))
+      return
     withScope((scope) => {
       scope.setTags(tags)
       setContext('nitro_task', context.nitro_task)

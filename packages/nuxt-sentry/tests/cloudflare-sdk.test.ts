@@ -56,4 +56,80 @@ describe('nitro 3 Cloudflare instrumentation', () => {
       mechanism: { handled: false, type: 'auto.function.nuxt.nitro' },
     }))
   })
+
+  it('skips an error already marked as captured by Sentry', () => {
+    const app = {
+      fetch: async () => new Response(),
+    }
+    sentryCloudflareNitroPlugin({})(app as never)
+    const direct = new Error('DB unavailable')
+    Object.defineProperty(direct, '__sentry_captured__', { value: true, enumerable: false })
+
+    mocks.error?.(direct)
+
+    expect(mocks.captureException).not.toHaveBeenCalled()
+  })
+
+  it('skips a wrapped H3 error whose cause was already captured', () => {
+    const app = {
+      fetch: async () => new Response(),
+    }
+    sentryCloudflareNitroPlugin({})(app as never)
+    const original = Object.assign(new Error('Upstream failed'), { __sentry_captured__: true })
+    const wrapped = Object.assign(new Error('Internal Server Error', { cause: original }), { statusCode: 500 })
+
+    mocks.error?.(wrapped)
+
+    expect(mocks.captureException).not.toHaveBeenCalled()
+  })
+
+  it('skips a deeply wrapped error whose nested cause was already captured', () => {
+    const app = {
+      fetch: async () => new Response(),
+    }
+    sentryCloudflareNitroPlugin({})(app as never)
+    const root = Object.assign(new Error('Root failure'), { __sentry_captured__: true })
+    const middle = new Error('Service failed', { cause: root })
+    const outer = Object.assign(new Error('Request failed', { cause: middle }), { status: 500 })
+
+    mocks.error?.(outer)
+
+    expect(mocks.captureException).not.toHaveBeenCalled()
+  })
+
+  it('terminates on cyclic cause chains', () => {
+    const app = {
+      fetch: async () => new Response(),
+    }
+    sentryCloudflareNitroPlugin({})(app as never)
+
+    const uncapturedLoop = new Error('Cyclic uncaptured') as Error & { cause?: unknown }
+    uncapturedLoop.cause = uncapturedLoop
+    mocks.error?.(uncapturedLoop)
+
+    const capturedNode = Object.assign(new Error('Captured cycle member'), { __sentry_captured__: true }) as Error & { cause?: unknown }
+    const outerCycle = new Error('Outer cycle', { cause: capturedNode }) as Error & { cause?: unknown }
+    capturedNode.cause = outerCycle
+    mocks.error?.(outerCycle)
+
+    expect(mocks.captureException).toHaveBeenCalledTimes(1)
+    expect(mocks.captureException).toHaveBeenCalledWith(uncapturedLoop, expect.objectContaining({
+      mechanism: { handled: false, type: 'auto.function.nuxt.nitro' },
+    }))
+  })
+
+  it('captures an error whose __sentry_captured__ flag is false', () => {
+    const app = {
+      fetch: async () => new Response(),
+    }
+    sentryCloudflareNitroPlugin({})(app as never)
+    const error = Object.assign(new Error('Not yet captured'), { __sentry_captured__: false })
+
+    mocks.error?.(error)
+
+    expect(mocks.captureException).toHaveBeenCalledTimes(1)
+    expect(mocks.captureException).toHaveBeenCalledWith(error, expect.objectContaining({
+      mechanism: { handled: false, type: 'auto.function.nuxt.nitro' },
+    }))
+  })
 })
