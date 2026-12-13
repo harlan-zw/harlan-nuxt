@@ -26,19 +26,11 @@ export default defineCheck({ id: 'watch.added', run: () => ({ _tag: 'Pass', evid
     await ids()
     await writeFile(file, source)
     try {
-      // On a slow runner the dev watcher can still be starting when the file
-      // lands, and a watcher that misses the add never reports it. Rewriting
-      // the file on each unanswered poll gives a late watcher a change to see.
-      await expect.poll(async () => {
-        const found = await ids()
-        if (!found.includes('watch.added'))
-          await writeFile(file, source)
-        return found
-      }, { timeout: 20_000, interval: 1_000 }).toContain('watch.added')
+      await expect.poll(ids, { timeout: 20_000, interval: 250 }).toContain('watch.added')
     }
     finally {
       await unlink(file)
     }
-    await expect.poll(ids, { timeout: 20_000 }).not.toContain('watch.added')
+    await expect.poll(ids, { timeout: 20_000, interval: 250 }).not.toContain('watch.added')
   }, 45_000)
 })

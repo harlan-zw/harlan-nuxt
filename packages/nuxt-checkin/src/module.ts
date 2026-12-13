@@ -122,9 +122,20 @@ export default defineNuxtModule<ModuleOptions>({
           throw new Error(`Build checks need attention: ${JSON.stringify(report)}`)
       }
     })
+    let activeServerTemplate: string | undefined
     addServerTemplate({
       filename: '#checkin/checks',
-      getContents: () => generate(),
+      getContents: async () => {
+        try {
+          const contents = await generate()
+          activeServerTemplate = contents
+          return contents
+        }
+        catch (error) {
+          activeServerTemplate = undefined
+          throw error
+        }
+      },
     })
     addTypeTemplate({
       filename: 'checkin/types.d.ts',
@@ -139,8 +150,21 @@ export default defineNuxtModule<ModuleOptions>({
       onNitroInit('nitro:init', (nitro) => {
         nuxt.hook('builder:watch', async (_event, path) => {
           const absolute = resolve(nuxt.options.srcDir, path)
-          if (directories.some(dir => absolute === dir || absolute.startsWith(`${dir}/`)))
+          if (!directories.some(dir => absolute === dir || absolute.startsWith(`${dir}/`)))
+            return
+          let next: string
+          try {
+            next = await generate()
+          }
+          catch {
+            activeServerTemplate = undefined
             await nitro.hooks.callHook('rollup:reload')
+            return
+          }
+          if (next === activeServerTemplate)
+            return
+          activeServerTemplate = next
+          await nitro.hooks.callHook('rollup:reload')
         })
       })
     }
