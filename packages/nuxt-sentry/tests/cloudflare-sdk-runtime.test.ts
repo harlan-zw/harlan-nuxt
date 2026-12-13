@@ -1,12 +1,24 @@
-import { getIsolationScope, setTag } from '@sentry/cloudflare'
-import { describe, expect, it, vi } from 'vitest'
+import { captureException, getIsolationScope, setTag } from '@sentry/cloudflare'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { sentryCloudflareNitroPlugin } from '../src/runtime/server/cloudflare-sdk'
+import { withSentryTask } from '../src/runtime/server/task'
+
+const hooks = vi.hoisted(() => ({
+  error: undefined as undefined | ((error: unknown) => void),
+}))
 
 vi.mock('nitro/app', () => ({
   useNitroHooks: () => ({
-    hook: vi.fn(),
+    hook: (name: string, handler: (error: unknown) => void) => {
+      if (name === 'error')
+        hooks.error = handler
+    },
   }),
 }))
+
+beforeEach(() => {
+  hooks.error = undefined
+})
 
 function deferred() {
   let release!: () => void
@@ -81,5 +93,82 @@ describe('cloudflare SDK request boundary', () => {
     expect(await response.text()).toBe(request.url)
     expect(handler).toHaveBeenCalledWith(request)
     await Promise.all(pending)
+  })
+
+  it('does not double-capture a wrapped error after captureException ran in the request', async () => {
+    const beforeSend = vi.fn(() => null)
+    const app = {
+      fetch: async (_request: Request) => {
+        const original = new Error('Upstream D1 failure')
+        captureException(original)
+        const wrapped = Object.assign(new Error('Request failed', { cause: original }), { status: 500 })
+        hooks.error?.(wrapped)
+        return new Response('err', { status: 500 })
+      },
+    }
+    const pending: Promise<unknown>[] = []
+    const request = Object.assign(new Request('https://example.test/api/fail'), {
+      runtime: {
+        cloudflare: {
+          context: {
+            waitUntil: (promise: Promise<unknown>) => pending.push(promise),
+          },
+        },
+      },
+    })
+
+    sentryCloudflareNitroPlugin({
+      dsn: 'https://public@example.test/1',
+      tracesSampleRate: 0,
+      cacheClient: false,
+      beforeSend,
+    })(app as never)
+
+    await app.fetch(request)
+    await Promise.all(pending)
+
+    expect(beforeSend).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not double-capture a wrapped cause in withSentryTask', async () => {
+    const beforeSend = vi.fn(() => null)
+    const wrapped = Object.assign(new Error('Task failed'), {
+      cause: new Error('Inner task failure'),
+    })
+    const task = withSentryTask({
+      meta: { name: 'sync:index' },
+      async run() {
+        captureException(wrapped.cause)
+        throw wrapped
+      },
+    })
+    const app = {
+      fetch: async (_request: Request) => {
+        await expect(task.run()).rejects.toBe(wrapped)
+        return new Response('ok')
+      },
+    }
+    const pending: Promise<unknown>[] = []
+    const request = Object.assign(new Request('https://example.test/cron'), {
+      runtime: {
+        cloudflare: {
+          context: {
+            waitUntil: (promise: Promise<unknown>) => pending.push(promise),
+          },
+        },
+      },
+    })
+
+    sentryCloudflareNitroPlugin({
+      dsn: 'https://public@example.test/1',
+      tracesSampleRate: 0,
+      cacheClient: false,
+      beforeSend,
+    })(app as never)
+
+    await app.fetch(request)
+    await Promise.all(pending)
+
+    expect(beforeSend).toHaveBeenCalledTimes(1)
   })
 })
