@@ -42,6 +42,7 @@
     "build": "unbuild",
     "dev:prepare": "unbuild",
     "prepack": "pnpm run build",
+    "prepublishOnly": "echo 'Publish with pnpm release. npm publish from a package directory ships catalog: specifiers.' && exit 1",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "test": "vitest run",

@@ -22,7 +22,7 @@
     "typecheck": "pnpm -r --if-present run typecheck",
     "test": "node --test scripts/*.test.mjs scripts/*.test.ts && pnpm -r --if-present run test",
     "test:attw": "pnpm -r --if-present run test:attw",
-    "test:pack": "pnpm -r --if-present run test:pack",
+    "test:pack": "pnpm -r --if-present run test:pack && node scripts/packed-manifest.ts",
     "test:nuxt-lanes": "node scripts/test-nuxt-lanes.ts"
   },
   "devDependencies": {

@@ -126,6 +126,7 @@
     "dev:prepare": "pnpm run build && nuxt prepare playground && nuxt prepare test/fixture",
     "prepare:fixtures": "nuxt prepare playground && nuxt prepare test/fixture",
     "prepack": "pnpm run build",
+    "prepublishOnly": "echo 'Publish with pnpm release. npm publish from a package directory ships catalog: specifiers.' && exit 1",
     "test": "pnpm run prepare:fixtures && vitest run",
     "test:unit": "vitest run --project=unit",
     "test:e2e": "pnpm run prepare:fixtures && vitest run --project=e2e",

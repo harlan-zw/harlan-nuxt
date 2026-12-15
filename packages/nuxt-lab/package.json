@@ -1,7 +1,7 @@
 {
   "name": "@harlan-zw/nuxt-lab",
   "type": "module",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "Dev-only Nuxt UI lab workbench for comparing page, component, and brand variants inside the real app.",
   "author": {
     "name": "Harlan Wilton",
@@ -42,6 +42,7 @@
     "build": "nuxt-module-build prepare && tsdown",
     "dev:prepare": "pnpm run build",
     "prepack": "pnpm run build",
+    "prepublishOnly": "echo 'Publish with pnpm release. npm publish from a package directory ships catalog: specifiers.' && exit 1",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "test": "vitest run",
