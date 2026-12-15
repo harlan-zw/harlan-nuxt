@@ -34,16 +34,20 @@ export default defineNuxtModule<ModuleOptions>({
       : getLayerDirectories(nuxt).map(layer => resolve(layer.server, 'checks'))
     const externalDirectories = getLayerDirectories(nuxt).map(layer => resolve(layer.root, 'checks/external'))
     const buildDirectories = getLayerDirectories(nuxt).map(layer => resolve(layer.root, 'checks/build'))
-    const discover = async (selectedDirectories: readonly string[]) => [
-      ...new Set((await Promise.all(selectedDirectories.filter(existsSync).map(dir => resolveFiles(dir, '**/*.{ts,js,mts,mjs}', {
-        ignore: [
-          '**/_*.*',
-          '**/*.d.{ts,mts}',
-          '**/*.test.*',
-          '**/*.spec.*',
-        ],
-      })))).flat()),
-    ].sort()
+    const discover = async (selectedDirectories: readonly string[]) => {
+      // Let Nitro exit its temporary virtual-template context before entering this instance's context.
+      await Promise.resolve()
+      return nuxt.runWithContext(async () => [
+        ...new Set((await Promise.all(selectedDirectories.filter(existsSync).map(dir => resolveFiles(dir, '**/*.{ts,js,mts,mjs}', {
+          ignore: [
+            '**/_*.*',
+            '**/*.d.{ts,mts}',
+            '**/*.test.*',
+            '**/*.spec.*',
+          ],
+        })))).flat()),
+      ].sort())
+    }
     nuxt.hook('prepare:types', async ({ nodeReferences }) => {
       // References include source checks in both Node and legacy projects, even for installed Nuxt layers.
       for (const file of await discover([
