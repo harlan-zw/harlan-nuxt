@@ -71,6 +71,7 @@
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "prepack": "pnpm run build",
+    "prepublishOnly": "echo 'Publish with pnpm release. npm publish from a package directory ships catalog: specifiers.' && exit 1",
     "test": "vitest run",
     "test:attw": "attw --pack",
     "test:pack": "rm -rf .pack && pnpm pack --pack-destination .pack && tar -tf .pack/*.tgz && node --input-type=module -e \"await import('./dist/runtime/core/navigation.js')\"",
