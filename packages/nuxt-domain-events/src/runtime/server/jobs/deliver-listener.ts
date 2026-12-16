@@ -1,3 +1,5 @@
+import type { JobDefinition } from '@harlan-zw/nuxt-cf-jobs/server'
+import type { EventListenerEnvelope } from '../types'
 import { defineJob } from '@harlan-zw/nuxt-cf-jobs/server'
 import { createQueuedEventListenerContext } from '#domain-events/context'
 import * as generatedEventRuntime from '#domain-events/server'
@@ -11,8 +13,12 @@ const eventRuntime = generatedEventRuntime as typeof generatedEventRuntime & {
   ) => Promise<void>
 }
 
+// Annotated: the declaration build otherwise widens the inferred type to `any`,
+// which breaks every job name lookup in a host's cf-jobs registry.
+type DeliverListenerJob = JobDefinition<'events/deliver-listener', EventListenerEnvelope, 'maintenance', unknown, unknown, unknown>
+
 /** One lazy cf-jobs definition delivers every queued listener by registry name. */
-export default defineJob({
+const deliverListenerJob: DeliverListenerJob = defineJob({
   name: 'events/deliver-listener',
   // Static registry locality only. The public outbox route override intentionally
   // persists and sends each listener record on its declared logical queue.
@@ -35,6 +41,8 @@ export default defineJob({
     await eventRuntime.handleQueuedListenerTerminalFailure(envelope, error, context)
   },
 })
+
+export default deliverListenerJob
 
 function describeError(error: unknown): string {
   return error instanceof Error
