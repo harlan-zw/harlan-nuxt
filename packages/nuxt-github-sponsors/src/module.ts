@@ -76,7 +76,7 @@ export default defineNuxtModule<ModuleOptions>({
     assertEmptyToken(privateConfig)
     nuxt.hook('nitro:init', (nitro) => {
       const guardBuild = (instance: typeof nitro) => {
-        instance.hooks.hook('rollup:before', (server) => {
+        instance.hooks.hook('build:before', (server) => {
           // Nitro 2 and 3 stringify this object after async build plugins finish.
           // Validate the snapshot at serialization, rather than at build start.
           const protect = (runtimeConfig: typeof server.options.runtimeConfig) => {

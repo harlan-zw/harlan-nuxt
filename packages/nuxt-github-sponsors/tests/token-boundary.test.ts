@@ -133,6 +133,17 @@ describe('build-time token boundary', () => {
     expect(String(error)).not.toContain(PLACEHOLDER)
   }, 30_000)
 
+  it('rejects a token serialized by a builder with no Rollup hooks', async () => {
+    const nuxt = await loadSite({
+      env: {},
+      options: { mode: 'runtime' },
+    })
+    const nitro = nuxt.runWithContext(() => useNitro())
+    await nitro.hooks.callHook('build:before', nitro)
+    Object.assign(nitro.options.runtimeConfig.githubSponsors, { token: PLACEHOLDER })
+    expect(() => JSON.stringify(nitro.options.runtimeConfig)).toThrow(/runtimeConfig\.githubSponsors\.token must be empty/)
+  })
+
   it('checks runtime config after later Nitro build hooks run', async () => {
     const nuxt = await loadSite({
       env: {},

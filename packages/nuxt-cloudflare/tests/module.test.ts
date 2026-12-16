@@ -51,6 +51,30 @@ function nuxtWithCapturedHooks(dev: boolean, serverSourceMaps = false): {
 }
 
 describe('configureNitroCloudflare', () => {
+  it('expires writes made through a native Nitro KV cache mount', async () => {
+    const put = vi.fn()
+    vi.stubGlobal('NATIVE_CACHE', {
+      put,
+      get: vi.fn(),
+      delete: vi.fn(),
+    })
+    try {
+      const nitro = {
+        kv: {
+          cache: { driver: 'cloudflare-kv-binding', binding: 'NATIVE_CACHE', base: 'docs' },
+        },
+      }
+      configureNitroCloudflare(nitro, {}, { nitroVersion: 3 })
+      const { driver, ...options } = nitro.kv.cache
+      const { default: mount } = await import(driver)
+      await mount(options).setItem('page', 'cached')
+      expect(put).toHaveBeenCalledWith('docs:page', 'cached', expect.objectContaining({ expirationTtl: 2_592_000 }))
+    }
+    finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('upgrades only the Nitro cache mount from raw Cloudflare KV', () => {
     const nitro: NitroCloudflareShape = {
       storage: {

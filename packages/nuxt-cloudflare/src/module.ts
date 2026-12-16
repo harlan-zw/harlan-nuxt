@@ -9,7 +9,7 @@ import type { Static404FallbackOptions } from './runtime/server/utils/static-404
 import type { WorkersCachePolicy, WranglerConfigInput } from './wrangler'
 import process from 'node:process'
 import { pathToFileURL } from 'node:url'
-import { addTemplate, addTypeTemplate, createResolver, defineNuxtModule, getNitroVersion, hasNuxtModule, resolveServerVariant, useLogger } from '@nuxt/kit'
+import { addTemplate, addTypeTemplate, createResolver, defineNuxtModule, directoryToURL, getNitroVersion, hasNuxtModule, resolveServerVariant, tryResolveModule, useLogger } from '@nuxt/kit'
 import { resolve } from 'pathe'
 import {
   diagnoseWranglerSourceConfigs,
@@ -99,6 +99,7 @@ export interface NitroCloudflareShape {
     wrangler?: import('./wrangler').WranglerConfigInput
   }
   handlers?: NitroCloudflareHandler[]
+  kv?: Record<string, NitroStorageMount>
   preset?: string
   plugins?: string[]
   sourceMap?: boolean
@@ -208,6 +209,7 @@ export function findPopulatedRuntimeSecretPaths(
 export interface NitroCloudflareContext {
   dev?: boolean
   nitroVersion?: number
+  supportsKV?: boolean
   /** The project directory Wrangler and Nitro read the authored config from. */
   rootDir?: string
   /** Whether Nuxt emits server source maps. */
@@ -286,13 +288,16 @@ export function configureNitroCloudflare(
   if (options.kvCache === false)
     return
 
-  const cache = nitro.storage?.cache
+  const mountKey = context.supportsKV || nitro.kv
+    ? 'kv'
+    : 'storage'
+  const cache = nitro[mountKey]?.cache ?? nitro.storage?.cache
   const configuredCache = options.kvCache
   if (!configuredCache && cache?.driver !== 'cloudflare-kv-binding')
     return
 
-  nitro.storage ??= {}
-  nitro.storage.cache = {
+  nitro[mountKey] ??= {}
+  nitro[mountKey].cache = {
     ...(cache ?? {}),
     ...(configuredCache
       ? { binding: configuredCache.binding }
@@ -401,7 +406,7 @@ async function auditGeneratedWranglerConfig(
     throw new Error(`[nuxt-cloudflare]\n${formatWranglerDiagnostics(outcome.blockingDiagnostics)}`)
 }
 
-export function setupCloudflareModule(options: ModuleOptions, nuxt: Nuxt): void {
+export function setupCloudflareModule(options: ModuleOptions, nuxt: Nuxt, supportsKV = false): void {
   if (!options.enabled)
     return
   if (nuxt.options.dev && options.dev) {
@@ -494,6 +499,7 @@ export function setupCloudflareModule(options: ModuleOptions, nuxt: Nuxt): void 
     {
       dev: nuxt.options.dev,
       nitroVersion: getNitroVersion(nuxt),
+      supportsKV,
       rootDir: nuxt.options.rootDir,
       serverSourceMaps: Boolean(nuxt.options.sourcemap.server),
     },
@@ -703,9 +709,10 @@ export function setupCloudflareModule(options: ModuleOptions, nuxt: Nuxt): void 
         return
 
       nitro.hooks.hook('prerender:init', (prerenderer) => {
-        const { storage, devStorage } = prerenderer.options
-        // Nitro 3 merges devStorage over storage for Node prerendering.
-        const mounts = devStorage?.cache ? devStorage : storage
+        const { storage, devStorage, kv } = prerenderer.options as NitroCloudflareShape & { devStorage?: NitroCloudflareShape['storage'] }
+        const mounts = devStorage?.cache
+          ? devStorage
+          : kv ?? storage
         if (mounts?.cache?.driver === cacheDriverPath)
           mounts.cache = { driver: 'memory' }
       })
@@ -738,7 +745,7 @@ export default defineNuxtModule<ModuleOptions>({
     versionMetadataBinding: 'CF_VERSION_METADATA',
     workersCache: { _tag: 'enabled', crossVersion: false },
   },
-  setup(options, nuxt) {
+  async setup(options, nuxt) {
     const resolver = createResolver(import.meta.url)
     const serverRuntime = resolveServerVariant({
       nitro2: resolver.resolve('./runtime/server/nitro2'),
@@ -746,6 +753,8 @@ export default defineNuxtModule<ModuleOptions>({
     })!
     nuxt.options.alias['#nuxt-cloudflare/nitro'] = serverRuntime
     ;(nuxt.options.nitro.alias ??= {})['#nuxt-cloudflare/nitro'] = serverRuntime
-    setupCloudflareModule(options, nuxt)
+    // Early Nitro 3 betas still use storage and do not export nitro/kv.
+    const supportsKV = getNitroVersion(nuxt) === 3 && Boolean(await tryResolveModule('nitro/kv', nuxt.options.modulesDir.map(directoryToURL)))
+    setupCloudflareModule(options, nuxt, supportsKV)
   },
 })
