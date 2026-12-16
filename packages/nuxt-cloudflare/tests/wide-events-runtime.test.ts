@@ -7,8 +7,10 @@ vi.mock('nitropack/runtime', () => ({
 
 const addFields = vi.hoisted(() => vi.fn())
 
-vi.mock('@harlan-zw/nuxt-wide-events/server', async importOriginal => ({
-  ...await importOriginal<typeof import('../../nuxt-wide-events/src/runtime/server/index')>(),
+// Share one module instance with the direct imports above. Request ids sit
+// under a module-local symbol, so a second copy would not see the open event.
+vi.mock('@harlan-zw/nuxt-wide-events/server', async () => ({
+  ...await vi.importActual<typeof import('../../nuxt-wide-events/src/runtime/server/index')>('../../nuxt-wide-events/src/runtime/server/index'),
   addWideEventFields: addFields,
 }))
 
