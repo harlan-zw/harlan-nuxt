@@ -84,7 +84,7 @@ export default defineNuxtModule<ModuleOptions>({
     // calling hasNuxtModuleCompatibility() sees no version and fails closed.
     version: pkg.version,
     configKey: 'content',
-    compatibility: { nuxt: '^4.6.0 || ^5.0.0' },
+    compatibility: { nuxt: '^4.6.0 || ^5.0.0-0' },
   },
   moduleDependencies: {
     '@nuxt/ui': {

@@ -116,7 +116,7 @@ const NuxtSentry = defineNuxtModule<ModuleOptions>({
     // size budget override has to be copied into each app.
     name: MODULE_NAME,
     configKey: 'nuxtSentry',
-    compatibility: { nuxt: '^4.6.0 || ^5.0.0' },
+    compatibility: { nuxt: '^4.6.0 || ^5.0.0-0' },
   },
   defaults: {
     enabled: true,

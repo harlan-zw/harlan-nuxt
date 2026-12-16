@@ -20,7 +20,7 @@ export default defineNuxtModule<ModuleOptions>({
   meta: {
     name: '@harlan-zw/nuxt-checkin',
     configKey: 'checkin',
-    compatibility: { nuxt: '^4.6.0 || ^5.0.0' },
+    compatibility: { nuxt: '^4.6.0 || ^5.0.0-0' },
   },
   setup(options, nuxt) {
     const resolver = createResolver(import.meta.url)
