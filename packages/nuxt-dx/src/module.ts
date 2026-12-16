@@ -349,7 +349,9 @@ function setupSizeBudget(options: SizeBudgetOptions, nuxt: Nuxt, reportPath: str
 
   if (nitroScopes.length) {
     nuxt.hook('nitro:init', (nitro) => {
-      nitro.hooks.hook('rollup:before', (_nitro, config) => {
+      // Nitro merges rollupConfig into both Rollup and Rolldown, including Vite builds.
+      // Read handlers only when the bundle is complete so late registrations count.
+      const targets = (ids: readonly string[]) => {
         const owners = installedModuleOwners(nuxt)
         const middleware = [
           ...nitro.scannedHandlers,
@@ -367,13 +369,15 @@ function setupSizeBudget(options: SizeBudgetOptions, nuxt: Nuxt, reportPath: str
                 ...new Set(middleware),
               ], owners)),
         ]
-        config.plugins ||= []
-        ;(config.plugins as unknown[]).push(sizeBudgetRollupPlugin({
-          name: 'server',
-          targets: ids => runtimeTargets(entries, ids),
-          onMeasured: onMeasured(nitroScopes),
-        }))
-      })
+        return runtimeTargets(entries, ids)
+      }
+      const config = nitro.options.rollupConfig ??= { output: {} }
+      config.plugins ||= []
+      ;(config.plugins as unknown[]).push(sizeBudgetRollupPlugin({
+        name: 'server',
+        targets,
+        onMeasured: onMeasured(nitroScopes),
+      }))
     })
   }
 }
