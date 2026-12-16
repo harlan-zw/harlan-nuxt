@@ -3,7 +3,7 @@ import type { RequestEvent } from 'nuxt/server'
 // eslint-disable-next-line ts/ban-ts-comment
 // @ts-ignore optional peer — the module only registers this plugin when
 // `@harlan-zw/nuxt-wide-events` is installed, so the specifier resolves then.
-import { addWideEventFields } from '@harlan-zw/nuxt-wide-events/server'
+import { addWideEventFields, getActiveWideEventRequestId } from '@harlan-zw/nuxt-wide-events/server'
 import { defineNitroPlugin } from '#nuxt-cloudflare/nitro'
 import { readD1Stats } from '../../../d1-stats'
 
@@ -54,6 +54,10 @@ function stringOrUndefined(value: unknown): string | undefined {
 }
 
 export function recordCloudflareWideEventFields(event: Pick<RequestEvent, 'context'> & { req?: unknown }): void {
+  // Internal sub-requests (such as Nuxt 5's error render) have no open Wide Event.
+  if (getActiveWideEventRequestId(event) === undefined)
+    return
+
   // Only ever these three from `request.cf`. It also carries city, region,
   // postal code and ASN — location data about a person, which has no place in a
   // record written for every request.
