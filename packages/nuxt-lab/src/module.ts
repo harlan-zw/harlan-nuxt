@@ -73,7 +73,7 @@ export default defineNuxtModule<ModuleOptions>({
     name: '@harlan-zw/nuxt-lab',
     configKey: 'nuxtLab',
     compatibility: {
-      nuxt: '>=4.6.0',
+      nuxt: '^4.6.0 || ^5.0.0-0',
     },
   },
   defaults: {

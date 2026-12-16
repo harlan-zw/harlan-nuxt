@@ -78,7 +78,7 @@ export default defineNuxtModule<ModuleOptions>().with({
   meta: {
     name: '@harlan-zw/nuxt-cf-jobs',
     configKey: 'cfJobs',
-    compatibility: { nuxt: '^4.6.0 || ^5.0.0' },
+    compatibility: { nuxt: '^4.6.0 || ^5.0.0-0' },
   },
   defaults: {
     queues: {},
