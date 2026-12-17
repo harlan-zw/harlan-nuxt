@@ -1,14 +1,18 @@
 import type { QueryRequest } from './shared/protocol'
 import type { CollectionItem, CollectionName, ContentNavigationItem, ContentSearchSection } from './types'
-import { useRuntimeConfig } from '#imports'
+import { $fetch, useRuntimeConfig } from '#imports'
 import { createQueryBuilder } from './core/query'
 
 type Fetch = <T>(path: string, options:
   | { method: 'POST', body: QueryRequest }
   | { method: 'GET', query: Record<string, string> }) => Promise<T>
 
+// Nuxt 5 stops seeding `globalThis.$fetch` in client bundles, so the client
+// boundary must use the auto-imported `$fetch` that Nuxt provides directly.
+const contentFetch = $fetch as unknown as Fetch
+
 function request<T>(body: QueryRequest): Promise<T> {
-  return (globalThis as typeof globalThis & { $fetch: Fetch }).$fetch<T>('/__comark_content/query', {
+  return contentFetch<T>('/__comark_content/query', {
     method: 'POST',
     body,
   })
@@ -24,7 +28,7 @@ function contentGetPath(resource: string, collection: string) {
 export const queryCollection = <TName extends CollectionName | string>(collection: TName) => createQueryBuilder<CollectionItem<TName>>(plan => request({ _tag: 'Query', collection, plan }))
 
 export function queryCollectionNavigation<TName extends CollectionName | string>(collection: TName, fields: string[] = []) {
-  return (globalThis as typeof globalThis & { $fetch: Fetch }).$fetch<ContentNavigationItem[]>(
+  return contentFetch<ContentNavigationItem[]>(
     contentGetPath('navigation', collection),
     {
       method: 'GET',
@@ -36,7 +40,7 @@ export function queryCollectionNavigation<TName extends CollectionName | string>
 }
 
 export function queryCollectionItemSurroundings<TName extends CollectionName | string>(collection: TName, path: string, options: { fields?: string[] } = {}) {
-  return (globalThis as typeof globalThis & { $fetch: Fetch }).$fetch<[ContentNavigationItem | null, ContentNavigationItem | null]>(
+  return contentFetch<[ContentNavigationItem | null, ContentNavigationItem | null]>(
     contentGetPath('surroundings', collection),
     {
       method: 'GET',
@@ -49,7 +53,7 @@ export function queryCollectionItemSurroundings<TName extends CollectionName | s
 }
 
 export function queryCollectionSearchSections<TName extends CollectionName | string>(collection: TName) {
-  return (globalThis as typeof globalThis & { $fetch: Fetch }).$fetch<ContentSearchSection[]>(
+  return contentFetch<ContentSearchSection[]>(
     contentGetPath('search', collection),
     { method: 'GET', query: {} },
   )

@@ -24,3 +24,18 @@ export function useStorage(base: string) {
 export const defineEventHandler = <T>(handler: T) => handler
 
 export const readBody = async (event: { _body?: unknown }) => event._body
+
+type TestFetch = (path: string, options: unknown) => Promise<unknown>
+
+let testFetch: TestFetch = () => {
+  throw new Error('No test $fetch was registered. Call setTestFetch first.')
+}
+
+/** Point the `#imports` `$fetch` at a per-test mock. */
+export function setTestFetch(fetch: TestFetch) {
+  testFetch = fetch
+}
+
+export function $fetch<T>(path: string, options: unknown): Promise<T> {
+  return testFetch(path, options) as Promise<T>
+}
