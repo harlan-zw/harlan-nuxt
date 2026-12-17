@@ -1,8 +1,9 @@
 import type { PageCollectionItemBase } from '../src/runtime/types'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { queryCollectionItemSurroundings, queryCollectionNavigation, queryCollectionSearchSections } from '../src/runtime/client'
+import { queryCollection, queryCollectionItemSurroundings, queryCollectionNavigation, queryCollectionSearchSections } from '../src/runtime/client'
 import { createNavigation, createNavigationSource, createSearchSections, createSurroundings } from '../src/runtime/core/navigation'
 import { createCacheableContentResponse, parseNavigationRequest, parseSearchRequest, parseSurroundingsRequest } from '../src/runtime/shared/protocol'
+import { setTestFetch } from './nuxt-imports'
 
 const body: PageCollectionItemBase['body'] = {
   frontmatter: {},
@@ -107,7 +108,7 @@ describe('derived collection data', () => {
 
   it('loads navigation through its cacheable GET boundary', async () => {
     const fetch = vi.fn().mockResolvedValue([])
-    vi.stubGlobal('$fetch', fetch)
+    setTestFetch(fetch)
 
     await queryCollectionNavigation('pages', ['new'])
 
@@ -119,7 +120,7 @@ describe('derived collection data', () => {
 
   it('loads search sections through their cacheable GET boundary', async () => {
     const fetch = vi.fn().mockResolvedValue([])
-    vi.stubGlobal('$fetch', fetch)
+    setTestFetch(fetch)
 
     await queryCollectionSearchSections('pages')
 
@@ -131,7 +132,7 @@ describe('derived collection data', () => {
 
   it('loads surroundings through their cacheable GET boundary', async () => {
     const fetch = vi.fn().mockResolvedValue([null, null])
-    vi.stubGlobal('$fetch', fetch)
+    setTestFetch(fetch)
 
     await queryCollectionItemSurroundings('pages', '/guide/install', {
       fields: ['title', 'description'],
@@ -140,6 +141,30 @@ describe('derived collection data', () => {
     expect(fetch).toHaveBeenCalledWith('/__comark_content/test-build/surroundings/pages', {
       method: 'GET',
       query: { path: '/guide/install', fields: 'title,description' },
+    })
+  })
+
+  it('runs collection queries through the POST boundary without a global $fetch', async () => {
+    const fetch = vi.fn().mockResolvedValue([
+      { path: '/guide', title: 'Guide' },
+    ])
+    setTestFetch(fetch)
+
+    const page = await queryCollection('pages').path('/guide').first()
+
+    expect(page).toEqual({ path: '/guide', title: 'Guide' })
+    expect(fetch).toHaveBeenCalledWith('/__comark_content/query', {
+      method: 'POST',
+      body: {
+        _tag: 'Query',
+        collection: 'pages',
+        plan: {
+          operations: expect.arrayContaining([
+            { _tag: 'Path', value: '/guide' },
+            { _tag: 'Limit', value: 1 },
+          ]),
+        },
+      },
     })
   })
 
