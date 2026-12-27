@@ -1,9 +1,8 @@
+import { defaultClientMapGlobs } from './client-sourcemaps.ts'
+
 /**
- * The `sentry` build option block handed to `@sentry/nuxt/module`.
- *
- * That module owns the build plugin, the source map upload and the client entry
- * injection. This module only decides what it is configured with, so the nine
- * sites stop holding nine copies of the same block.
+ * The `sentry` build option block shared with `@sentry/nuxt/module` and this
+ * module's client source map upload.
  */
 
 export interface SourceMapEnv {
@@ -29,6 +28,8 @@ export interface SentryBuildInput {
   sourceMaps: boolean
   authToken?: string
   hasAuthToken: boolean
+  buildDir?: string
+  rootDir?: string
 }
 
 /**
@@ -92,7 +93,7 @@ export function resolveSentryBuildOptions(input: SentryBuildInput): SentryBuildO
       // An unnamed release cannot bind an uploaded map to the reports it
       // explains, so the upload is waste that also invents the release.
       disable: !uploadsSourceMaps(input),
-      filesToDeleteAfterUpload: ['**/*.map'],
+      filesToDeleteAfterUpload: defaultClientMapGlobs(input.buildDir, input.rootDir),
     },
     // Session Replay is not used anywhere in the estate, and its code is the
     // largest single part of the browser bundle.
