@@ -177,7 +177,7 @@ The browser resolves the environment from its hostname. The server has no hostna
 ## What it does not do
 
 - **It does not wrap or re-export the Sentry SDK.** Keep importing `@sentry/nuxt` and `@sentry/cloudflare` for `captureException`, `withScope` and `addBreadcrumb`.
-- **It does not replace `@sentry/nuxt/module`.** That module still owns the build plugin, the source map upload and the client entry injection. This module configures it.
+- **It does not replace `@sentry/nuxt/module`.** When a site has `sentry.client.config.*` or `sentry.server.config.*`, `@sentry/nuxt/module` owns its build plugin and server instrumentation. When no Sentry config file exists, this module registers the Sentry Vite plugin for client source map upload and removes `.map` files from client and Nitro public output.
 - **It does not own the queue Sentry client.** `runWithQueueSentry` lives in `@harlan-zw/nuxt-cf-jobs/sentry`. Build its `beforeSend` from `@harlan-zw/nuxt-sentry/server`.
 - **It does not write a Wrangler file.** `@harlan-zw/nuxt-cloudflare` owns that, and `upload_source_maps` with it.
 - **It does not report a request error twice.** It never listens on the Nitro `error` hook.

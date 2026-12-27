@@ -208,7 +208,7 @@ describe('resolveSentryBuildOptions', () => {
       telemetry: false,
       sourcemaps: {
         disable: false,
-        filesToDeleteAfterUpload: ['**/*.map'],
+        filesToDeleteAfterUpload: ['.*/**/dist/client/**/*.map', '.*/**/public/**/*.map'],
       },
     })
   })

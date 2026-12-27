@@ -1,5 +1,6 @@
 import type {} from '@harlan-zw/nuxt-checkin'
 import type { ModuleDependencies, Nuxt } from '@nuxt/schema'
+import type { SentryBuildConfig } from './build/client-sourcemaps.ts'
 import type { BuildEnv } from './build/target'
 import type { TaskRegistration } from './build/tasks'
 import type { SentryRuntimeConfig } from './runtime/shared/types'
@@ -9,8 +10,9 @@ import { resolve } from 'node:path'
 import process from 'node:process'
 import { fileURLToPath } from 'node:url'
 import { addNitroPlugin, addPlugin, addTemplate, addTypeTemplate, createResolver, defineNuxtModule, hasNuxtModule, resolveModuleWithOptions, resolveServerVariant, useLogger } from '@nuxt/kit'
+import { setupClientSourceMaps } from './build/client-sourcemaps.ts'
 import { resolveReportPolicy } from './build/policy.ts'
-import { checkSentryBuild, hasSentryAuthToken, resolveSentryBuildOptions, resolveSentryReleaseOptions, uploadsSourceMaps } from './build/sentry-build.ts'
+import { checkSentryBuild, hasSentryAuthToken, resolveSentryBuildOptions, resolveSentryReleaseOptions } from './build/sentry-build.ts'
 import { isReleaseName, resolveRelease, resolveReportTarget } from './build/target.ts'
 import { planTaskReporting } from './build/tasks.ts'
 import { resolveWideEventDrain } from './build/wide-events.ts'
@@ -42,7 +44,7 @@ interface SentryReleaseOptions {
 }
 
 type NuxtSentryOptions = Nuxt['options'] & {
-  sentry?: false | (Record<string, unknown> & { release?: SentryReleaseOptions })
+  sentry?: false | (SentryBuildConfig & Record<string, unknown>)
   nuxtSentry?: ModuleOptions | false
 }
 
@@ -173,8 +175,21 @@ const NuxtSentry = defineNuxtModule<ModuleOptions>({
     if (release && inlineSdk && inlineRelease?.name !== undefined && !isReleaseName(inlineRelease.name))
       Reflect.set(inlineSdk, 'release', { ...inlineRelease, name: release })
 
-    if (release && !usesPayload && !needsName)
-      return {}
+    const sourceMaps = options.sourceMaps ?? true
+    const authTokenPresent = hasSentryAuthToken({
+      sentryAuthToken: process.env.SENTRY_AUTH_TOKEN,
+      hasDotenvFile: existsSync(resolve(nuxt.options.rootDir, '.env.sentry-build-plugin')),
+    })
+    const buildOptions = resolveSentryBuildOptions({
+      org: options.org ?? 'harlan-zw',
+      project: options.project,
+      release,
+      sourceMaps,
+      authToken: process.env.SENTRY_AUTH_TOKEN,
+      hasAuthToken: authTokenPresent,
+      buildDir: nuxt.options.buildDir,
+      rootDir: nuxt.options.rootDir,
+    })
 
     // The SDK can read its options before this module runs.
     // Suppress injection only when the managed reporter uses the payload.
@@ -182,6 +197,16 @@ const NuxtSentry = defineNuxtModule<ModuleOptions>({
       [SDK_MODULE_NAME]: {
         optional: true,
         defaults: {
+          org: buildOptions.org,
+          ...(buildOptions.project
+            ? { project: buildOptions.project }
+            : {}),
+          ...(buildOptions.authToken
+            ? { authToken: buildOptions.authToken }
+            : {}),
+          sourcemaps: buildOptions.sourcemaps,
+          bundleSizeOptimizations: buildOptions.bundleSizeOptimizations,
+          telemetry: buildOptions.telemetry,
           release: {
             ...(!release && { create: false }),
             ...(usesPayload && { inject: false }),
@@ -272,19 +297,27 @@ const NuxtSentry = defineNuxtModule<ModuleOptions>({
       logger.warn(issue.message)
     }
 
-    // `@sentry/nuxt/module` still owns the build plugin, the source map upload
-    // and the client entry injection. This module only decides its settings.
     if (nuxtOptions.sentry !== false) {
+      const buildOptions = resolveSentryBuildOptions({
+        org: options.org ?? 'harlan-zw',
+        project: options.project,
+        release,
+        sourceMaps,
+        authToken: process.env.SENTRY_AUTH_TOKEN,
+        hasAuthToken: authTokenPresent,
+        buildDir: nuxt.options.buildDir,
+        rootDir: nuxt.options.rootDir,
+      })
+      const configuredSourceMaps = configuredSentry?.sourcemaps
       nuxtOptions.sentry = {
-        ...resolveSentryBuildOptions({
-          org: options.org ?? 'harlan-zw',
-          project: options.project,
-          release,
-          sourceMaps,
-          authToken: process.env.SENTRY_AUTH_TOKEN,
-          hasAuthToken: authTokenPresent,
-        }),
+        ...buildOptions,
         ...configuredSentry,
+        sourcemaps: {
+          ...buildOptions.sourcemaps,
+          ...(typeof configuredSourceMaps === 'object' && configuredSourceMaps
+            ? configuredSourceMaps
+            : {}),
+        },
         release: {
           ...resolveSentryReleaseOptions(release, target._tag === 'enabled'),
           ...releaseOptions,
@@ -292,13 +325,10 @@ const NuxtSentry = defineNuxtModule<ModuleOptions>({
       }
     }
 
-    if (uploadsSourceMaps({ sourceMaps, hasAuthToken: authTokenPresent, release })) {
-      // `hidden` emits the map and keeps the comment out of the served bundle.
-      // `sourcemap.server` is left alone: `@harlan-zw/nuxt-cloudflare` derives
-      // `upload_source_maps` from it, and turning it on here would change a
-      // Wrangler file this module does not own.
-      nuxt.options.sourcemap.client = 'hidden'
-    }
+    setupClientSourceMaps(nuxt, {
+      sentry: nuxtOptions.sentry,
+      sourceMaps,
+    })
 
     if (target._tag === 'disabled') {
       logger.info(`No Error Report is sent from this build. ${describeReason(target.reason)}`)
