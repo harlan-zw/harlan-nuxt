@@ -1,4 +1,4 @@
-import type { ListenerExecution } from '../runtime/server/types'
+import type { ListenerEffect, ListenerExecution } from '../runtime/server/types'
 import {
   assertLiteralObjectMetadata,
   booleanValue,
@@ -18,6 +18,8 @@ const LISTENER_KEYS = new Set([
   'name',
   'event',
   'execution',
+  'effect',
+  'recovery',
   'input',
   'owner',
   'middleware',
@@ -27,6 +29,12 @@ const LISTENER_KEYS = new Set([
   'handle',
   'enabled',
 ])
+const LISTENER_EFFECTS: readonly ListenerEffect[] = [
+  'durable',
+  'best-effort',
+  'collector',
+  'telemetry',
+]
 const SYNC_KEYS = new Set(['_tag', 'failure'])
 const DEFERRED_KEYS = new Set(['_tag', 'failure'])
 const QUEUED_KEYS = new Set([
@@ -42,6 +50,7 @@ export interface ListenerStaticMeta {
   event: string
   enabled: boolean
   execution: ListenerExecution
+  effect?: ListenerEffect
   owner?: string
   hasInput: boolean
   hasIdempotency: boolean
@@ -85,6 +94,7 @@ export function extractListenerMeta(source: string, filename: string): ListenerS
   const execution = executionNode === undefined
     ? { _tag: 'sync' as const, failure: 'propagate' as const }
     : parseExecution(executionNode, filename)
+  const effect = parseEffect(definition, execution, filename)
   const hasIdempotency = hasObjectKey(definition, 'idempotency')
   const hasInput = hasObjectKey(definition, 'input')
   const hasFailed = hasObjectKey(definition, 'failed')
@@ -107,11 +117,45 @@ export function extractListenerMeta(source: string, filename: string): ListenerS
     event,
     enabled,
     execution,
+    ...(effect === undefined
+      ? {}
+      : { effect }),
     owner,
     hasInput,
     hasIdempotency,
     hasFailed,
   }
+}
+
+function parseEffect(
+  definition: Parameters<typeof getObjectValue>[0],
+  execution: ListenerExecution,
+  filename: string,
+): ListenerEffect | undefined {
+  const hasRecovery = hasObjectKey(definition, 'recovery')
+  const effectNode = getObjectValue(definition, 'effect')
+  if (effectNode === undefined) {
+    if (hasRecovery)
+      throw new Error(`${filename} only best-effort listeners may declare recovery`)
+    return undefined
+  }
+  const value = stringValue(effectNode)
+  const effect = LISTENER_EFFECTS.find(candidate => candidate === value)
+  if (!effect)
+    throw new Error(`${filename} listener effect must be ${LISTENER_EFFECTS.map(candidate => `"${candidate}"`).join(', ')}`)
+
+  const isolated = execution._tag !== 'queued' && execution.failure === 'isolate'
+  if (effect === 'durable' && isolated)
+    throw new Error(`${filename} durable listener cannot isolate its failure; use sync "propagate" or queued execution`)
+  if (effect === 'best-effort' && !isolated)
+    throw new Error(`${filename} best-effort listener must isolate its failure; use sync or deferred "isolate" execution`)
+  if (effect === 'collector' && execution._tag !== 'sync')
+    throw new Error(`${filename} collector listener must use sync execution, because its producer reads the result`)
+  if (effect === 'best-effort' && !stringValue(getObjectValue(definition, 'recovery')))
+    throw new Error(`${filename} best-effort listener must declare recovery as a non-empty string literal`)
+  if (effect !== 'best-effort' && hasRecovery)
+    throw new Error(`${filename} only best-effort listeners may declare recovery`)
+  return effect
 }
 
 function parseExecution(input: unknown, filename: string): ListenerExecution {

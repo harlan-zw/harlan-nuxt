@@ -22,6 +22,7 @@ Nuxt Domain Events lets a producer fire a server-side domain event without impor
 
 - 🗂️ **Generated lazy registries**: A producer never imports its listeners, so a new listener in any layer leaves the producer untouched.
 - 🎚️ **Explicit execution modes**: A listener never runs later or in a queue by surprise, because every mode except serial synchronous is an opt-in.
+- 🧯 **Effects that limit execution**: A listener that you mark `durable` cannot isolate its failure, so a lost refund or delete never looks like success.
 - 📦 **Two contract kinds**: Request-scoped state never leaks into a queue, because only `transfer` contracts reach queued listeners.
 - 🏷️ **Errors as tagged values**: You branch on a known tag, such as payload mismatch or registry drift, instead of parsing error messages.
 - 💾 **After-commit publication**: A rolled-back transaction leaves no queue rows, so no listener acts on data that never committed.
@@ -52,6 +53,54 @@ export default defineNuxtConfig({
 Listeners work like Laravel listeners. If you omit `execution`, listeners run one at a time, synchronously, and a failure propagates. That failure aborts the producer. It also stops deferred work and queue publication. To change this, opt into `sync` isolation, `deferred`, or `queued`.
 
 A queued listener cannot declare `shouldHandle`. A synchronous or deferred listener can use it as an in-process condition. A queued listener can declare a `failed(payload, context, error)` callback. The module calls it after the delivery reaches its final outcome.
+
+## Listener effects
+
+`effect` names what is lost when a listener fails. It limits which `execution` the listener may use, so a listener that moves money cannot fail in silence:
+
+| `effect` | Use it when the listener | Allowed `execution` |
+| --- | --- | --- |
+| `durable` | moves money, revokes access, deletes data, or writes a record that nothing else writes | `sync` with `propagate`, or `queued` |
+| `best-effort` | may be lost | `sync` or `deferred`, with `isolate` |
+| `collector` | adds to an object that the producer reads | `sync` |
+| `telemetry` | reports on the work and changes no product state | any |
+
+```ts
+export default defineListener({
+  name: 'billing:refund-revoke-access',
+  event: 'billing:refunded',
+  effect: 'durable',
+  execution: { _tag: 'sync', failure: 'propagate' },
+  handle: revokeAccess,
+})
+```
+
+A `best-effort` listener also declares `recovery`. Name the task that repairs a lost run, or say why the loss is acceptable:
+
+```ts
+export default defineListener({
+  name: 'mirror:membership-removed',
+  event: 'membership:removed',
+  effect: 'best-effort',
+  recovery: 'The hourly mirror:reconcile-teams task removes the member.',
+  execution: { _tag: 'sync', failure: 'isolate' },
+  handle: removeMember,
+})
+```
+
+A wrong pair fails to compile, and it also fails the build. `effect` is optional. After you classify every listener, set `domainEvents.requireListenerEffect` to `true` in the assembled app. The build then fails and names each listener that has no `effect`.
+
+## Dispatch report
+
+`dispatchEvent` resolves when an isolated listener fails, so a resolved dispatch does not mean that every listener worked. The report has two variants. Check `_tag` before you report success:
+
+```ts
+const report = await dispatchEvent('account:deleting', payload)
+if (report._tag === 'dispatched-with-failures')
+  warnings.push(...report.isolatedFailures)
+```
+
+`isolatedFailures` holds listener names. A deferred listener has not run yet when the report returns, so its failure reaches only the observer.
 
 ## Deferred dispatch
 

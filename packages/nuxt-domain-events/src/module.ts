@@ -32,6 +32,7 @@ export default defineNuxtModule<ModuleOptions>({
       '**/*.spec.ts',
     ],
     scanLayers: true,
+    requireListenerEffect: false,
   },
   async setup(options, nuxt) {
     const resolver = createResolver(import.meta.url)

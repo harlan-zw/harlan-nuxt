@@ -159,6 +159,7 @@ export async function buildEventRegistryPlan(
     options.allowExternalEvents === true,
     options.allowExternalQueues === true,
     Boolean(options.queuedDeliveryContext),
+    options.requireListenerEffect === true,
   )
 
   const hashInput = {
@@ -358,6 +359,7 @@ function assertValidPlan(
   allowExternalEvents: boolean,
   allowExternalQueues: boolean,
   hasQueuedDeliveryContext: boolean,
+  requireListenerEffect: boolean,
 ): void {
   assertUnique(events.map(entry => ({ name: entry.meta.name, file: entry.file })), 'event')
   assertUnique(listeners.map(entry => ({ name: entry.meta.name, file: entry.file })), 'listener')
@@ -369,6 +371,11 @@ function assertValidPlan(
     throw new Error(`Missing required event registration(s): ${missingEvents.join(', ')}`)
   if (missingListeners.length > 0)
     throw new Error(`Missing required listener registration(s): ${missingListeners.join(', ')}`)
+  const unclassifiedListeners = requireListenerEffect
+    ? listeners.filter(entry => entry.meta.effect === undefined)
+    : []
+  if (unclassifiedListeners.length > 0)
+    throw new Error(`domainEvents.requireListenerEffect is on, but listener(s) declare no effect: ${unclassifiedListeners.map(entry => `${entry.meta.name} (${entry.file})`).join(', ')}`)
   const unknownAllowedEmptyEvents = allowEmptyEvents.filter(name => !eventsByName.has(name))
   if (unknownAllowedEmptyEvents.length > 0)
     throw new Error(`Unknown allowEmptyEvents registration(s): ${unknownAllowedEmptyEvents.join(', ')}`)

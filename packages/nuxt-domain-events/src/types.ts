@@ -20,6 +20,11 @@ export interface ModuleOptions {
   requiredEvents?: string[]
   /** Critical listener names which must remain enabled and discovered. */
   requiredListeners?: string[]
+  /**
+   * Fail the build for each listener that does not declare `effect`. Set it in the
+   * assembled app after every listener in every layer is classified. Default `false`.
+   */
+  requireListenerEffect?: boolean
   /** Public extension contracts intentionally permitted to have no listeners in the assembled app. */
   allowEmptyEvents?: string[]
   /**
