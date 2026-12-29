@@ -26,7 +26,8 @@ Nuxt Cloudflare applies defaults from production patterns already running in Nux
 - 🗄️ **Workers Caching**: One deploy never serves another deploy's cache, and rendered pages stay out of the shared cache by default.
 - 📦 **Partial bundling**: Large Workers start faster; the Nuxt SEO Pro Worker dropped from 118ms to 81ms startup CPU.
 - 🔑 **Exact binding types**: A wrong binding name or stale binding type fails before it reaches production.
-- 🧰 **D1 primitives**: Session resets, lock contention, and the 100-bind limit stop breaking your queries.
+- 🧰 **D1 primitives**: Session resets, lock contention, sticky primary routing, stall watchdogs, scheduled-task leases, and the 100-bind limit stop breaking your queries.
+- 🛰️ **Tail Worker & Container guards**: Zero-dependency factories for OOM/job attribution (`./tail`) and per-tenant Container daily budgets (`./containers`).
 
 ## Installation
 
@@ -189,6 +190,24 @@ export default defineNuxtConfig({
 
 The module warns during `nitro:config` when `static404Fallback` conflicts with either setting.
 
+### D1 reliability plugins
+
+Three opt-in Nitro plugins are disabled by default:
+
+```ts
+export default defineNuxtConfig({
+  nuxtCloudflare: {
+    d1StallWatchdog: true,
+    d1HopTelemetry: { maxExpectedWaves: 8 },
+    infraTransient503: { retryAfterSeconds: 5 },
+  },
+})
+```
+
+- `d1StallWatchdog`: arms two per-request timers (`earlyMs`: 20s, `preCapMs`: 85s) against consumers registered on the `d1:stall-probe` Nitro hook. Emits `d1.session_stalled` before Cloudflare's ~100s edge cap and calls registered `pins` when the request is blocked on an unsettled D1 wave.
+- `d1HopTelemetry`: reads per-request `D1HopStats` from readers registered on `d1:hop-stats` at response time. Logs `d1.query_slow` for slow queries and `d1.request_hops` when sequential waves exceed `maxExpectedWaves` or any session reset occurred.
+- `infraTransient503`: reclassifies unhandled transient D1 infrastructure 500 errors (`d1-overloaded`, `d1-reset`, `d1-connection`, `d1-unavailable`, `d1-storage-fault`) as retryable `503` responses with `Retry-After` and fires the `cloudflare:infra-transient` Nitro hook. Use `INFRA_TRANSIENT_SENTRY_PATTERNS` from `@harlan-zw/nuxt-cloudflare/d1` for matching Sentry Drop Rules.
+
 ## Cost controls
 
 Cloudflare pricing changes. Before you set a budget, check the linked pricing pages.
@@ -307,6 +326,78 @@ for (const ids of chunkD1Items(siteIds, siteIdPlan)) {
 ```
 
 D1 allows 100 bound parameters per statement, including each statement inside `db.batch()`. `defineD1ParameterPlan` rejects fractions, non-finite values, negative reservations, forged runtime plans, and budgets that cannot fit one item. `parametersPerItem` supports multi-row inserts; `reservedParameters` accounts for fixed binds and deliberate headroom. `assertD1BoundParameters` checks the final ORM output in regression tests. You still write chunk execution, ordering, transaction boundaries, and result merging at the call site.
+
+### D1 sticky primary routing and scheduled-task leases
+
+```ts
+import {
+  acquireScheduledTaskLease,
+  adoptD1RequestSession,
+  getPrimaryD1Session,
+  getStickyD1RequestRoute,
+  pinD1RequestToPrimary,
+  releaseScheduledTaskLease,
+} from '@harlan-zw/nuxt-cloudflare/d1'
+
+// Share one sticky route per request (and across adopted SSR sub-requests).
+adoptD1RequestSession(childEvent.context, parentEvent.context, 'DB')
+const route = getStickyD1RequestRoute(event.context, 'DB', env.DB, { readGuard: true })
+// Pin every holder of the request's session to the primary when needed.
+pinD1RequestToPrimary(event.context, 'DB')
+const primary = getPrimaryD1Session(event.context, 'DB', env.DB)
+
+// Prevent overlapping cron runs with an atomic SQLite/D1 CAS lease.
+const lease = await acquireScheduledTaskLease(env.DB, {
+  task: 'daily-sync',
+  nowMs: Date.now()
+})
+if (lease._tag === 'Acquired') {
+  try {
+    // run scheduled work
+  }
+  finally {
+    await releaseScheduledTaskLease(env.DB, { task: 'daily-sync', token: lease.token })
+  }
+}
+```
+
+`createD1RequestRoute` and `getStickyD1RequestRoute` work directly with any `D1Database` without an ORM. They track per-request sequential waves (`readStats()`), live in-flight state (`readProbe()`), monotonic bookmarks (`bookmark()`), child-request adoption (`adoptD1RequestSession`), and optional read-stall racing (`readGuard: true`). `scheduledTaskLeasesSchemaSql()` returns the matching SQLite table DDL.
+
+### Tail Worker factory
+
+`@harlan-zw/nuxt-cloudflare/tail` is a zero-dependency factory for Cloudflare Tail Workers that attribute OOM (`exceededMemory`), CPU limit, exception, and cancelled invocations to Workers Analytics Engine:
+
+```ts
+import { createTailWorker } from '@harlan-zw/nuxt-cloudflare/tail'
+
+export default createTailWorker({
+  workerName: 'my-app-tail',
+  recordOkJobs: { 'app:crawl-slice': 'ok-crawl-slice' },
+})
+```
+
+It extracts `cfjob:` queue job markers and `cfslice:` identifiers from logs, normalizes dynamic URL path segments to `:id`, redacts secrets, bearer tokens, emails, and query strings from untrusted error/log text, and exposes a `scheduled` canary handler that verifies the `WORKER_INVOCATIONS` binding.
+
+### Cloudflare Container budget guard
+
+`@harlan-zw/nuxt-cloudflare/containers` is a zero-dependency per-tenant daily budget and concurrent slot guard for Cloudflare Containers Durable Objects:
+
+```ts
+import { classifyContainerStartFailure, createContainerBudgetGuard } from '@harlan-zw/nuxt-cloudflare/containers'
+
+const guard = createContainerBudgetGuard({
+  storage: this.ctx.storage,
+  dailyAwakeMs: 2 * 60 * 60_000,
+  dailyFailedMs: 15 * 60_000,
+  maxSlots: 2,
+})
+
+const slot = await guard.acquireSlot(existingSlotId)
+if (slot._tag === 'Rejected')
+  return Response.json(slot, { status: 429 })
+```
+
+It tracks non-overlapping awake and failure UTC daily windows (keeping platform faults out of the tenant's productive budget), prunes stale concurrent slots, and classifies non-billable Cloudflare capacity/rate refusals via `classifyContainerStartFailure`.
 
 ### Bindings
 

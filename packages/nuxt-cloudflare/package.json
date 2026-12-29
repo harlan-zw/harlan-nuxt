@@ -63,6 +63,16 @@
       "types": "./dist/checks.d.mts",
       "import": "./dist/checks.mjs",
       "default": "./dist/checks.mjs"
+    },
+    "./tail": {
+      "types": "./dist/tail.d.mts",
+      "import": "./dist/tail.mjs",
+      "default": "./dist/tail.mjs"
+    },
+    "./containers": {
+      "types": "./dist/containers.d.mts",
+      "import": "./dist/containers.mjs",
+      "default": "./dist/containers.mjs"
     }
   },
   "main": "./dist/module.mjs",
@@ -89,6 +99,12 @@
       ],
       "checks": [
         "dist/checks.d.mts"
+      ],
+      "tail": [
+        "dist/tail.d.mts"
+      ],
+      "containers": [
+        "dist/containers.d.mts"
       ]
     }
   },
