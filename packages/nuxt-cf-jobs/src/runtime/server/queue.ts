@@ -8,10 +8,10 @@ import { dispatchRegisteredJob } from './dispatch'
 import { formatJobError } from './errors'
 import { CF_QUEUE_MAX_DELAY_SECONDS, stableStringify } from './internal'
 import { createObjectMessageDedup } from './message-dedup'
-import { clampDelay, resolveJobMaxAttempts, resolveJobRetryDelay } from './policy'
+import { clampDelay, resolveJobMaxAttempts } from './policy'
 import { buildJobMessage } from './registry'
 import { resolveQueueSourceEnv } from './runtime-env'
-import { loadFullDefinition, runJobFailed } from './terminal'
+import { loadFullDefinition, resolveOwnRetryDelay, runJobFailed } from './terminal'
 
 export { CF_QUEUE_MAX_DELAY_SECONDS } from './internal'
 
@@ -1039,14 +1039,26 @@ async function processRegisteredQueueMessage<Env extends Record<string, unknown>
       }
     }
 
-    const raw = opts.retryDelaySeconds?.({
+    let raw = opts.retryDelaySeconds?.({
       ...input,
       taskName,
       definition,
       job,
       error,
     })
-    ?? resolveJobRetryDelay(policy, input.message.attempts)
+    if (raw === undefined) {
+      const { delaySeconds, defect } = resolveOwnRetryDelay(policy, input.message.attempts)
+      raw = delaySeconds
+      if (defect) {
+        await reportRegisteredQueueError(opts, {
+          ...input,
+          taskName,
+          definition,
+          job,
+          error: defect.cause,
+        })
+      }
+    }
     input.message.retry({
       delaySeconds: clampDelay(raw),
     })

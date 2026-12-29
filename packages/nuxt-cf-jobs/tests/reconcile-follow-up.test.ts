@@ -1,4 +1,4 @@
-import type { D1DatabaseLike, QueueJobMessage } from '#cf-jobs/server'
+import type { D1DatabaseLike, DurableJobContinuations, QueueJobMessage } from '#cf-jobs/server'
 import type { createSqliteD1 } from './stubs/sqlite-d1'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createD1DurableBatchStore, createD1DurableJobRepository, createDurableJobsRuntime, createJobBatch, defineJob, defineJobRegistry, prepareDurableJob } from '#cf-jobs/server'
@@ -45,7 +45,7 @@ const failed = vi.fn(async () => {})
 const finish = vi.fn(async () => {})
 let d1: ReturnType<typeof createSqliteD1>
 
-async function reapOneJob() {
+async function reapOneJob(continuations?: DurableJobContinuations) {
   const registry = defineJobRegistry([
     defineJob({
       name: 'work',
@@ -62,6 +62,7 @@ async function reapOneJob() {
     name: 'work',
     payload: { siteId: 's1' },
     registry,
+    continuations,
   })
   const publisher = {
     send: async () => true,
@@ -78,12 +79,14 @@ async function reapOneJob() {
   vi.setSystemTime(Date.now() + 901_000)
   await reconcile.run({ payload: {}, context: {} })
 
+  const stages: string[] = []
   const runtime = createDurableJobsRuntime({
     db: d1 as D1DatabaseLike,
     env: {},
     registry: registry as never,
     resolveQueueBinding: () => undefined,
     createJobContext: () => ({}) as never,
+    dispatchContinuations: ({ stage }) => { stages.push(stage) },
   })
   /** One later sweep, then the consumer takes whatever it sent for this job. */
   const sweepAndConsume = async () => {
@@ -102,7 +105,12 @@ async function reapOneJob() {
   }
   const batch = () => d1.db.prepare('SELECT pending_jobs, failed_jobs FROM job_batches').get()
   const finishRows = () => d1.db.prepare(`SELECT id FROM jobs WHERE job_type = 'finish'`).all().length
-  return { sweepAndConsume, batch, finishRows }
+  return {
+    sweepAndConsume,
+    batch,
+    finishRows,
+    stages,
+  }
 }
 
 describe('follow-up for a job the sweep ends', () => {
@@ -130,6 +138,22 @@ describe('follow-up for a job the sweep ends', () => {
     expect(await sweepAndConsume()).toBe(0)
     expect(failed).toHaveBeenCalledOnce()
     expect(finishRows()).toBe(1)
+  })
+
+  it('leaves the whole follow-up to a consumer when the job has `catch` or `finally` work', async () => {
+    state.hasContext = true
+    const { sweepAndConsume, batch, stages } = await reapOneJob({
+      catch: [
+        { name: 'finish', payload: {} },
+      ],
+    })
+
+    expect(batch()).toEqual({ pending_jobs: 0, failed_jobs: 1 })
+    expect(await sweepAndConsume()).toBe(1)
+    expect(stages).toEqual(['catch', 'finally'])
+    expect(failed).toHaveBeenCalledOnce()
+    expect(await sweepAndConsume()).toBe(0)
+    expect(failed).toHaveBeenCalledOnce()
   })
 
   it('settles the batch at once and leaves `failed` to a consumer when the app gives it no context', async () => {

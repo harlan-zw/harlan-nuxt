@@ -273,7 +273,8 @@ repeat. If `failed` throws, the job still ends, and the error goes to `onLog` an
 so the consumer reports that too.
 
 `createDurableRuntime()` accepts `isPermanentFailure`, `retryDelaySeconds` and
-`createJobScope` to change the policy for every job. They apply to lightweight
+`createJobScope` to change the policy for every job. If `createJobScope` throws, only
+that job's attempt fails. They apply to lightweight
 messages as well. A lightweight message has no row, so its hooks receive the same
 fields read from the message, with `retry_reasons: null`.
 
@@ -521,7 +522,8 @@ the row to `failed_jobs` and settles its batch. `terminalFailureContext` points 
 an app module that exports `createReconcileJobContext`. With it, the sweep runs
 `failed` at once. Without it, the sweep sends the job to its queue after the
 follow-up lease (at least 900s), and your consumer runs `failed` with its own
-context.
+context. A job with `catch` or `finally` continuations always takes that second
+path, because only your consumer can dispatch them.
 
 ### Retry a failed job
 

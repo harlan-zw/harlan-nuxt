@@ -24,7 +24,7 @@ function defineScan(opts: {
   handle: (payload: ScanPayload, ctx: JobContext<unknown, unknown, unknown>) => Promise<void>
   failed?: (payload: ScanPayload, ctx: JobContext<unknown, unknown, unknown>, error: unknown) => Promise<void>
   tries?: number
-  backoff?: number[]
+  backoff?: number[] | ((attempt: number) => number)
 }) {
   return defineJob({ name: 'perf/scan', queue: 'scans', ...opts })
 }
@@ -276,7 +276,161 @@ describe('a plain queue message uses the retry hooks of the durable path', () =>
   })
 })
 
+describe('a plain queue message keeps its defects to itself', () => {
+  const registryFor = (handle: () => Promise<void>, failed = vi.fn(async () => {})) => lazyRegistry(defineScan({ tries: 2, handle, failed }))
+
+  it('takes the plain route in both consumers when its payload has a `jobId`', async () => {
+    const failed = vi.fn(async () => {})
+    const handle = vi.fn(async () => {})
+    const registry = registryFor(handle, failed)
+    const claimJob = vi.fn(async () => null)
+    const noteDlqArrival = vi.fn(async () => ({ _tag: 'obsolete' }))
+    const deliver = async (queue: string) => {
+      const message = {
+        ...delivery(1),
+        body: { _task: 'perf/scan', scanId: 's1', jobId: 'order-7' },
+      }
+      await consumeQueueBatch({
+        batch: {
+          queue,
+          messages: [message],
+        },
+        repository: { claimJob, noteDlqArrival } as never,
+        store: {} as never,
+        registry,
+        createJobContext,
+      })
+      expect(message.ack).toHaveBeenCalledOnce()
+    }
+
+    await deliver('scans')
+    expect(handle).toHaveBeenCalledOnce()
+    await deliver('scans-dlq')
+
+    expect(failed).toHaveBeenCalledOnce()
+    expect(failed).toHaveBeenCalledWith({ scanId: 's1', jobId: 'order-7' }, expect.anything(), expect.anything())
+    expect(claimJob).not.toHaveBeenCalled()
+    expect(noteDlqArrival).not.toHaveBeenCalled()
+  })
+
+  it('does not read `backoff` for a run that succeeds, and survives one that throws', async () => {
+    const defect = new Error('no delay for this attempt')
+    const backoff = vi.fn((): number => {
+      throw defect
+    })
+    const outcomes = [
+      () => Promise.resolve(),
+      () => Promise.reject(new Error('boom')),
+    ]
+    const handle = vi.fn(() => outcomes.shift()!())
+    const registry = lazyRegistry(defineScan({ tries: 5, backoff, handle }))
+    const logs: CfJobsLogEvent[] = []
+    const run = async (attempts: number) => {
+      const message = delivery(attempts)
+      await runLightweightMessage({
+        message,
+        registry,
+        createJobContext,
+        onLog: event => logs.push(event),
+      })
+      return message
+    }
+
+    expect((await run(1)).ack).toHaveBeenCalledOnce()
+    expect(backoff).not.toHaveBeenCalled()
+
+    expect((await run(2)).retry).toHaveBeenCalledWith({ delaySeconds: 20 })
+    expect(logs).toContainEqual(expect.objectContaining({ stage: 'unexpected', cause: defect }))
+  })
+
+  it.each([
+    {
+      hook: 'createJobScope',
+      options: {
+        createJobScope: () => { throw new Error('scope defect') },
+      },
+    },
+    {
+      hook: 'isPermanentFailure',
+      options: {
+        isPermanentFailure: () => { throw new Error('policy defect') },
+      },
+    },
+    {
+      hook: 'retryDelaySeconds',
+      options: {
+        retryDelaySeconds: () => { throw new Error('delay defect') },
+      },
+    },
+  ])('retries its message and runs the next one when $hook throws', async ({ options }) => {
+    const handle = vi.fn(() => Promise.reject(new Error('boom')))
+    const registry = registryFor(handle)
+    const messages = [
+      delivery(1),
+      {
+        ...delivery(1),
+        id: 'm2',
+      },
+    ]
+
+    await consumeQueueBatch({
+      batch: { queue: 'scans', messages },
+      repository: {} as never,
+      store: {} as never,
+      registry,
+      createJobContext,
+      onObserverError: () => {},
+      ...options,
+    })
+
+    for (const message of messages) {
+      expect(message.retry).toHaveBeenCalledOnce()
+      expect(message.ack).not.toHaveBeenCalled()
+    }
+  })
+
+  it('ends at `tries` with `failed` when createJobScope always throws', async () => {
+    const failed = vi.fn(async () => {})
+    const registry = registryFor(async () => {}, failed)
+
+    const outcome = await deliverUntilAcked(message => runLightweightMessage({
+      message,
+      registry,
+      createJobContext,
+      createJobScope: () => { throw new Error('scope defect') },
+    }))
+
+    expect(outcome.deliveries).toBe(2)
+    expect(failed).toHaveBeenCalledWith({ scanId: 's1' }, expect.anything(), expect.objectContaining({ message: 'scope defect' }))
+  })
+})
+
 describe('registerQueueConsumer honours the job definition', () => {
+  it('retries on the default delay when `backoff` throws', async () => {
+    const defect = new Error('no delay for this attempt')
+    const reported: unknown[] = []
+    const message = delivery(2)
+    await processRegisteredQueueBatch({
+      batch: {
+        queue: 'scans',
+        messages: [message],
+      },
+      env: {},
+    }, {
+      registry: lazyRegistry(defineScan({
+        tries: 5,
+        backoff: () => { throw defect },
+        handle: async () => { throw new Error('boom') },
+      })),
+      queues: { scans: 'QUEUE_SCANS' },
+      onDispatchError: ({ error }) => { reported.push(error) },
+      createContext: createJobContext,
+    })
+
+    expect(message.retry).toHaveBeenCalledWith({ delaySeconds: 20 })
+    expect(reported).toContain(defect)
+  })
+
   it('uses the declared backoff and ends at `tries` without a DLQ producer', async () => {
     const failed = vi.fn(async () => {})
     const registry = lazyRegistry(defineScan({

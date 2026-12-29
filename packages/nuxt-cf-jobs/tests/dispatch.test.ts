@@ -1636,6 +1636,39 @@ describe('nuxt-cf-jobs dispatch kernel', () => {
     expect(message.acked).toBe(true)
   })
 
+  it('leaves the end of the job to a caller that opts out of failing the row', async () => {
+    const stored = {
+      id: 'job_opt_out',
+      queue: 'default',
+      payload: buildJobPayload('demo/unknown', {}),
+      attempts: 1,
+      batchId: null,
+    }
+    const lifecycle = {
+      claimJob: vi.fn(async () => stored),
+      completeJob: vi.fn(async () => {}),
+      failJob: vi.fn(async () => {}),
+    }
+    const onTerminalFailure = vi.fn(async () => {})
+    const continuations: string[] = []
+
+    const result = await runDurableJobMessage({
+      message: createQueueMessage({ jobId: stored.id, queue: 'default' as const }),
+      lifecycle,
+      registry: defineJobRegistry([]),
+      toDispatchableJob: job => job,
+      createJobContext: () => ({}) as never,
+      failDispatchFailure: false,
+      onTerminalFailure,
+      dispatchContinuations: ({ stage }) => { continuations.push(stage) },
+    })
+
+    expect(result.status).toBe('dispatch-failed')
+    expect(lifecycle.failJob).not.toHaveBeenCalled()
+    expect(onTerminalFailure).not.toHaveBeenCalled()
+    expect(continuations).toEqual(['catch', 'finally'])
+  })
+
   it('provides durable recovery seams for dispatchable and stale reserved jobs', async () => {
     const dispatchable = [
       { id: 'job_1', queue: 'default' },
