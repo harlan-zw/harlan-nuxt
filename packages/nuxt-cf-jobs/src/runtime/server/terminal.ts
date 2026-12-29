@@ -21,6 +21,7 @@ import type { DispatchableJob, JobContext, JobControlResult, JobDefinition } fro
 import { settleBatchMember } from './batch'
 import { jobErrors, jobErrorToException } from './errors'
 import { finishSettlementWrite } from './lifecycle-write'
+import { resolveJobRetryDelay } from './policy'
 import { parseJobInput } from './registry'
 
 export type JobFailureStatus = Exclude<DurableJobSettlementStatus, 'completed'>
@@ -99,6 +100,8 @@ export interface JobFollowUp {
     error: unknown
     /** For the settlement observer, when it differs from `error`. */
     observed?: { error: unknown }
+    /** The caller kept the row, so the job has not ended and `failed` must not run. */
+    rowKept?: boolean
   }) => Promise<JobFollowUpFailures>
 }
 
@@ -145,12 +148,14 @@ export function createJobFollowUp<StoredJob>(
       await observe('completed', false)
       return await dispatchContinuations('then', 'finally')
     },
-    async afterFailure({ status, error, observed }) {
+    async afterFailure({ status, error, observed, rowKept }) {
       await observe(status, true, observed
         ? observed.error
         : error)
       const terminalFailure = await Promise.resolve()
-        .then(() => opts.onTerminalFailure?.({ error, storedJob }))
+        .then(() => rowKept
+          ? undefined
+          : opts.onTerminalFailure?.({ error, storedJob }))
         .then((): JobFollowUpFailures => ({}))
         .catch(async (cause: unknown): Promise<JobFollowUpFailures> => {
           await reportObserverError(opts.onObserverError, { stage: 'terminal-failure', cause, storedJob })
@@ -161,6 +166,55 @@ export function createJobFollowUp<StoredJob>(
         ...await dispatchContinuations('catch', 'finally'),
       }
     },
+  }
+}
+
+/** `createJobScope` is app code. Its throw belongs to this job, never to the rest of the batch. */
+export function openJobScope<StoredJob>(
+  createJobScope: RunDurableJobMessageOptions<StoredJob, DispatchableJob>['createJobScope'],
+  storedJob: StoredJob,
+): { scope?: DurableJobScope<StoredJob>, defect?: { cause: unknown } } {
+  try {
+    return {
+      scope: createJobScope?.(storedJob),
+    }
+  }
+  catch (cause) {
+    return {
+      defect: { cause },
+    }
+  }
+}
+
+/** Follow up a job that already ended. A scope defect is reported and cannot stop `failed`. */
+export async function openEndedJobFollowUp<StoredJob>(
+  opts: FollowUpOptions<StoredJob> & Pick<RunDurableJobMessageOptions<StoredJob, DispatchableJob>, 'createJobScope'>,
+  storedJob: StoredJob,
+): Promise<JobFollowUp> {
+  const { scope, defect } = openJobScope(opts.createJobScope, storedJob)
+  if (defect)
+    await reportObserverError(opts.onObserverError, { stage: 'settlement', cause: defect.cause, storedJob })
+  return createJobFollowUp(opts, storedJob, scope)
+}
+
+/**
+ * The delay a job's own `backoff` gives an attempt. A `backoff` function is app
+ * code, so when it throws, use the default delay and hand back the defect.
+ */
+export function resolveOwnRetryDelay(
+  definition: Pick<JobDefinition<string, unknown, string, unknown, unknown, unknown>, 'backoff'> | undefined,
+  attempt: number,
+): { delaySeconds: number, defect?: { cause: unknown } } {
+  try {
+    return {
+      delaySeconds: resolveJobRetryDelay(definition, attempt),
+    }
+  }
+  catch (cause) {
+    return {
+      delaySeconds: resolveJobRetryDelay(undefined, attempt),
+      defect: { cause },
+    }
   }
 }
 

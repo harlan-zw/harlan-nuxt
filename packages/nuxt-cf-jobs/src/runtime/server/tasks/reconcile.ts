@@ -9,7 +9,7 @@ import { useRuntimeConfig } from '#nuxt-cf-jobs/nitro'
 import { createD1DurableBatchStore, recoverOrphanedBatches } from '../batch'
 import { createD1DurableJobRepository } from '../d1'
 import { findD1Binding } from '../dev-worker'
-import { createQueuePublisher, enqueueDurableJob, prepareDurableJob } from '../outbox'
+import { createQueuePublisher, enqueueDurableJob, hasFailureContinuations, prepareDurableJob } from '../outbox'
 import { runTerminalizedJobFailure } from '../reconcile-terminal'
 import { recoverDurableJobs } from '../recovery'
 import { defineScheduledTask } from '../scheduled'
@@ -177,7 +177,9 @@ export default defineScheduledTask({
         staleError: 'stale-reservation',
         onTerminalized: async (jobs) => {
           for (const job of jobs) {
-            const failedRan = await runTerminalizedJobFailure({
+            // One owner per follow-up. Only the app's consumer can dispatch
+            // continuations, so a job that has some leaves `failed` to it too.
+            const failedRan = !hasFailureContinuations(job.payload) && await runTerminalizedJobFailure({
               env,
               registry: jobRegistry,
               terminalized: job,

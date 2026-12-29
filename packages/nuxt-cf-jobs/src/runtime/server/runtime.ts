@@ -27,8 +27,8 @@ import { describeCause, describeCauseWithStack, formatJobError, jobErrorToExcept
 import { createMessageDedup } from './message-dedup'
 import { metricsSinkToRepoHooks } from './metrics'
 import { createQueuePublisher, enqueueDurableJob, prepareDurableJob, pruneDurableJobs, runDurableJobMessage } from './outbox'
-import { resolveJobMaxAttempts, resolveJobRetryDelay } from './policy'
-import { createJobFollowUp, DEAD_LETTER_EXCEPTION, isTerminalThrow, loadFullDefinition, runJobFailed, settleDurableJobBatch, terminateDurableJob } from './terminal'
+import { resolveJobMaxAttempts } from './policy'
+import { createJobFollowUp, DEAD_LETTER_EXCEPTION, isTerminalThrow, loadFullDefinition, openEndedJobFollowUp, openJobScope, resolveOwnRetryDelay, runJobFailed, settleDurableJobBatch, terminateDurableJob } from './terminal'
 
 // ============================================
 // Consumer loop: claim → run → settle → progress
@@ -291,8 +291,8 @@ function toLightweightJob(body: Record<string, unknown>, taskName: string, queue
 
 /**
  * The row this message would have had. The consumer hooks take a `jobs` row, so
- * a plain message gives them the same facts: payload, attempts, and the delay
- * for each try. It has no stored history, so `retry_reasons` is `null`.
+ * a plain message gives them the same facts. It has no stored history, so
+ * `retry_reasons` is `null`. `backoff` is filled in once a run has thrown.
  */
 function toLightweightRecord<Queue extends string, Env, Db, Logger>(
   job: DispatchableJob,
@@ -314,12 +314,7 @@ function toLightweightRecord<Queue extends string, Env, Db, Logger>(
     payload: JSON.stringify(job.payload),
     attempts: job.attempts,
     max_attempts: tries ?? Number.POSITIVE_INFINITY,
-    backoff: JSON.stringify(Array.from(
-      {
-        length: Math.max(tries ?? 0, job.attempts, 1),
-      },
-      (_, index) => resolveJobRetryDelay(definition as Pick<JobDefinition<string, unknown, string, unknown, unknown, unknown>, 'backoff'>, index + 1),
-    )),
+    backoff: null,
     reserved_at: nowSeconds,
     available_at: nowSeconds,
     created_at: nowSeconds,
@@ -335,16 +330,15 @@ function toLightweightRecord<Queue extends string, Env, Db, Logger>(
 }
 
 type LightweightFollowUpOptions<Env, Db, Logger, Queue extends string>
-  = Pick<RunLightweightMessageOptions<Env, Db, Logger, Queue>, 'registry' | 'createJobContext' | 'onTerminalFailure' | 'onObserverError'>
+  = Pick<RunLightweightMessageOptions<Env, Db, Logger, Queue>, 'registry' | 'createJobContext' | 'createJobScope' | 'onTerminalFailure' | 'onObserverError'>
 
-/** The durable path's follow-up, for a message whose `failed` input is its own body. */
-function createLightweightFollowUp<Env, Db, Logger, Queue extends string>(
+/** The durable path's follow-up options, for a message whose `failed` input is its own body. */
+function lightweightFollowUpOptions<Env, Db, Logger, Queue extends string>(
   opts: LightweightFollowUpOptions<Env, Db, Logger, Queue>,
   job: DispatchableJob,
-  record: D1DurableJobRecord<Queue>,
-  scope: DurableJobScope<D1DurableJobRecord<Queue>> | undefined,
-) {
-  return createJobFollowUp({
+): Pick<LightweightFollowUpOptions<Env, Db, Logger, Queue>, 'createJobScope' | 'onTerminalFailure' | 'onObserverError'> {
+  return {
+    createJobScope: opts.createJobScope,
     onObserverError: opts.onObserverError,
     onTerminalFailure: opts.onTerminalFailure ?? (({ error }) => runJobFailed({
       registry: opts.registry,
@@ -352,7 +346,7 @@ function createLightweightFollowUp<Env, Db, Logger, Queue extends string>(
       error,
       createContext: input => opts.createJobContext({ ...input, job, storedJob: job }),
     })),
-  }, record, scope)
+  }
 }
 
 export async function runLightweightMessage<Env, Db, Logger, Queue extends string = string>(
@@ -388,8 +382,8 @@ export async function runLightweightMessage<Env, Db, Logger, Queue extends strin
   const definition = await loadFullDefinition(registry, taskName).catch(() => undefined) ?? routing
   const job = toLightweightJob(body, taskName, routing.queue, message.attempts)
   const record = toLightweightRecord<Queue, Env, Db, Logger>(job, taskName, definition)
-  const scope = opts.createJobScope?.(record)
-  const followUp = createLightweightFollowUp(opts, job, record, scope)
+  const { scope, defect: scopeDefect } = openJobScope(opts.createJobScope, record)
+  const followUp = createJobFollowUp(lightweightFollowUpOptions(opts, job), record, scope)
   const end = (failures: JobFollowUpFailures) => {
     reportFollowUpFailures(failures, opts.onLog, { taskName })
     opts.markDuplicate?.(message.id)
@@ -425,15 +419,32 @@ export async function runLightweightMessage<Env, Db, Logger, Queue extends strin
       }
     },
   })
-  const run = await (scope?.wrapDispatch
-    ? scope.wrapDispatch(runOnce)
-    : runOnce()).then(
-    dispatch => ({ dispatch }),
-    (error: unknown) => ({ error }),
-  )
+  const run = await Promise.resolve()
+    .then(() => {
+      if (scopeDefect)
+        throw scopeDefect.cause
+      return scope?.wrapDispatch
+        ? scope.wrapDispatch(runOnce)
+        : runOnce()
+    })
+    .then(dispatch => ({ dispatch }), (error: unknown) => ({ error }))
 
   if ('error' in run) {
     const { error } = run
+    const delays = Array.from({
+      length: Math.max(resolveJobMaxAttempts(definition) ?? 0, message.attempts, 1),
+    }, (_, index) => resolveOwnRetryDelay(definition as Parameters<typeof resolveOwnRetryDelay>[0], index + 1))
+    record.backoff = JSON.stringify(delays.map(delay => delay.delaySeconds))
+    const backoffDefect = delays.find(delay => delay.defect)?.defect
+    if (backoffDefect) {
+      opts.onLog?.({
+        stage: 'unexpected',
+        taskName,
+        error: `\`backoff\` failed, so the default delay applies: ${describeCause(backoffDefect.cause)}`,
+        stack: describeCauseWithStack(backoffDefect.cause),
+        cause: backoffDefect.cause,
+      })
+    }
     const event = {
       taskName,
       error: describeCause(error),
@@ -452,7 +463,7 @@ export async function runLightweightMessage<Env, Db, Logger, Queue extends strin
     }
     const delaySeconds = typeof opts.retryDelaySeconds === 'function'
       ? opts.retryDelaySeconds({ error, job: record })
-      : opts.retryDelaySeconds ?? resolveJobRetryDelay(definition, message.attempts)
+      : opts.retryDelaySeconds ?? delays[Math.max(message.attempts, 1) - 1]!.delaySeconds
     opts.onLog?.({ stage: 'unexpected', ...event })
     await followUp.observeRetry('errored', error)
     message.retry({ delaySeconds })
@@ -687,6 +698,24 @@ function createDefinitionTerminalFailure<Queue extends string, Env, Db, Logger>(
   }
 }
 
+type RoutedMessage
+  = | { _tag: 'plain', body: Record<string, unknown>, taskName: string }
+    | { _tag: 'durable', jobId: string }
+    | { _tag: 'unrouted' }
+
+/**
+ * Which path owns a message. The normal and the dead-letter consumer both ask
+ * here. `_task` wins, because a plain payload may have its own `jobId` field.
+ */
+function routeQueueMessage(message: Pick<QueueMessage, 'body'>): RoutedMessage {
+  const body = (message.body ?? {}) as Record<string, unknown>
+  if (typeof body._task === 'string' && body._task)
+    return { _tag: 'plain', body, taskName: body._task }
+  if (typeof body.jobId === 'string' && body.jobId)
+    return { _tag: 'durable', jobId: body.jobId }
+  return { _tag: 'unrouted' }
+}
+
 /**
  * A plain message acks when its job ends, so one that reaches the dead-letter
  * queue never ended: the queue ran out of deliveries first. End it here.
@@ -702,7 +731,7 @@ async function endDeadLetteredMessage<Queue extends string, Env, Db, Logger>(
     return
   const job = toLightweightJob(body, taskName, definition.queue, attempts)
   const record = toLightweightRecord<Queue, Env, Db, Logger>(job, taskName, definition)
-  const followUp = createLightweightFollowUp(opts, job, record, opts.createJobScope?.(record))
+  const followUp = await openEndedJobFollowUp(lightweightFollowUpOptions(opts, job), record)
   reportFollowUpFailures(await followUp.afterFailure({
     status: 'exhausted',
     error: new Error(DEAD_LETTER_EXCEPTION),
@@ -728,16 +757,20 @@ export async function consumeQueueBatch<Queue extends string, Env, Db, Logger>(
 
   if (isDlq(opts.batch.queue)) {
     for (const message of opts.batch.messages) {
-      const body = (message.body ?? {}) as Record<string, unknown>
-      const jobId = typeof body.jobId === 'string'
-        ? body.jobId
-        : undefined
-      const taskName = typeof body._task === 'string'
-        ? body._task
-        : undefined
+      const routed = routeQueueMessage(message)
+      const subject = {
+        queue: opts.batch.queue,
+        taskName: routed._tag === 'plain'
+          ? routed.taskName
+          : undefined,
+        jobId: routed._tag === 'durable'
+          ? routed.jobId
+          : undefined,
+      }
       try {
         let stage: Extract<CfJobsLogStage, 'dlq' | 'dlq-obsolete'> = 'dlq'
-        if (jobId) {
+        if (routed._tag === 'durable') {
+          const { jobId } = routed
           // Laravel's "exhausted → failed_jobs" transition. Claim FIRST: only when
           // the claim succeeds do WE own the terminal transition, so we terminate
           // the job (move out of `jobs` — no leak, no sweep re-dispatch) and settle
@@ -750,7 +783,7 @@ export async function consumeQueueBatch<Queue extends string, Env, Db, Logger>(
             const ended = await terminateDurableJob({
               lifecycle: opts.repository,
               storedJob: claimed,
-              followUp: createJobFollowUp({ ...opts, onTerminalFailure }, claimed, opts.createJobScope?.(claimed)),
+              followUp: await openEndedJobFollowUp({ ...opts, onTerminalFailure }, claimed),
               status: 'exhausted',
               exception: DEAD_LETTER_EXCEPTION,
               error: new Error(DEAD_LETTER_EXCEPTION),
@@ -775,23 +808,16 @@ export async function consumeQueueBatch<Queue extends string, Env, Db, Logger>(
               : 'dlq-obsolete'
           }
         }
-        else if (taskName) {
-          await endDeadLetteredMessage(opts, body, taskName, message.attempts)
+        else if (routed._tag === 'plain') {
+          await endDeadLetteredMessage(opts, routed.body, routed.taskName, message.attempts)
         }
-        opts.onLog?.({
-          stage,
-          queue: opts.batch.queue,
-          taskName,
-          jobId,
-        })
+        opts.onLog?.({ stage, ...subject })
         message.ack()
       }
       catch (error) {
         opts.onLog?.({
           stage: 'dlq-failed',
-          queue: opts.batch.queue,
-          taskName,
-          jobId,
+          ...subject,
           error: describeCause(error),
           stack: describeCauseWithStack(error),
           cause: error,
@@ -814,17 +840,8 @@ export async function consumeQueueBatch<Queue extends string, Env, Db, Logger>(
       continue
     }
 
-    const body = (message.body ?? {}) as Record<string, unknown>
-    const taskName = typeof body._task === 'string'
-      ? body._task
-      : undefined
-    const jobId = typeof body.jobId === 'string'
-      ? body.jobId
-      : undefined
-    if (taskName) {
-      await runLightweightMessage({ ...opts, message })
-    }
-    else if (jobId) {
+    const routed = routeQueueMessage(message)
+    if (routed._tag === 'durable') {
       const result = await runDurableJobBatchMessage({
         message: message as unknown as ConsumerMessage,
         lifecycle: opts.repository,
@@ -851,10 +868,22 @@ export async function consumeQueueBatch<Queue extends string, Env, Db, Logger>(
         dispatchOnFinish: opts.dispatchOnFinish,
         onBatchProgress: opts.onBatchProgress,
       })
-      reportRunDiagnostics(result.run, opts.onLog, jobId)
+      reportRunDiagnostics(result.run, opts.onLog, routed.jobId)
     }
     else {
-      await runLightweightMessage({ ...opts, message })
+      // An app hook that throws must not stop the messages behind this one.
+      await runLightweightMessage({ ...opts, message }).catch((error: unknown) => {
+        opts.onLog?.({
+          stage: 'unexpected',
+          taskName: routed._tag === 'plain'
+            ? routed.taskName
+            : undefined,
+          error: describeCause(error),
+          stack: describeCauseWithStack(error),
+          cause: error,
+        })
+        message.retry({ delaySeconds: resolveOwnRetryDelay(undefined, message.attempts).delaySeconds })
+      })
     }
   }
 }

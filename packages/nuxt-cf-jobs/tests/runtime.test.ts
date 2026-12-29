@@ -1075,6 +1075,56 @@ describe('every way a durable job ends runs `failed`', () => {
     }))
   })
 
+  it('fails a dead-lettered row when createJobScope throws, and reports the defect', async () => {
+    const defect = new Error('scope defect')
+    const failed = vi.fn(async () => {})
+    const observed: unknown[] = []
+    const { d1, runtime, jobId, batch } = await setupFailing(failed, {
+      createJobScope: () => {
+        throw defect
+      },
+      onObserverError: ({ cause }: { cause: unknown }) => { observed.push(cause) },
+    })
+    const message = msg(jobId)
+
+    await runtime.consumeBatch({
+      queue: 'q-dlq',
+      messages: [message],
+    })
+
+    expect(rows(d1, 'failed_jobs')).toBe(1)
+    expect(failed).toHaveBeenCalledOnce()
+    expect(batch()).toEqual({ pending_jobs: 0, failed_jobs: 1 })
+    expect(message.ack).toHaveBeenCalledOnce()
+    expect(observed).toEqual([defect])
+  })
+
+  it('releases a claimed row and keeps the batch going when createJobScope throws', async () => {
+    const { d1, runtime, jobId } = await setupFailing(async () => {}, {
+      createJobScope: ({ id }: { id: string }) => {
+        if (id === jobId)
+          throw new Error('scope defect')
+        return {}
+      },
+    })
+    const sibling = await prepare('work', { siteId: 's2' })
+    await runtime.enqueue(sibling)
+    const first = msg(jobId)
+    const second = msg(sibling.id)
+
+    await runtime.consumeBatch({
+      queue: 'q',
+      messages: [first, second],
+    })
+
+    expect(first.retry).toHaveBeenCalledOnce()
+    expect(second.ack).toHaveBeenCalledOnce()
+    expect(d1._db.prepare('SELECT reserved_at, last_error FROM jobs WHERE id = ?').get(jobId)).toEqual({
+      reserved_at: null,
+      last_error: 'scope defect',
+    })
+  })
+
   it('runs it for a job whose isolate died on its last attempt, through the queue consumer', async () => {
     vi.useFakeTimers({
       toFake: ['Date'],

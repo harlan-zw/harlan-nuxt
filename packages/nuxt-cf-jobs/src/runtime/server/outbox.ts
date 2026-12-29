@@ -26,7 +26,7 @@ import { createJobTraceId, createJobUniqueKey, resolveJobBackoff, resolveJobMaxA
 import { sendBatchChunked, withSendBackpressure } from './queue'
 import { parseJobInput } from './registry'
 import { err, ok, unwrapResult } from './result'
-import { createJobFollowUp, isTerminalThrow, terminateDurableJob } from './terminal'
+import { createJobFollowUp, isTerminalThrow, openEndedJobFollowUp, openJobScope, terminateDurableJob } from './terminal'
 
 export { failDurableJob } from './terminal'
 
@@ -666,6 +666,15 @@ export function getDurableJobContinuationsForStage<
  * follow-up settlement recovery after a completion write.
  */
 export function hasCompletionContinuations(payload: unknown): boolean {
+  return hasContinuations(payload, ['then', 'finally'])
+}
+
+/** Whether a payload carries `catch`/`finally` continuations, which only a consumer can dispatch. */
+export function hasFailureContinuations(payload: unknown): boolean {
+  return hasContinuations(payload, ['catch', 'finally'])
+}
+
+function hasContinuations(payload: unknown, stages: readonly DurableJobContinuationStage[]): boolean {
   if (typeof payload === 'string') {
     if (!payload.includes('_continuations'))
       return false
@@ -677,7 +686,7 @@ export function hasCompletionContinuations(payload: unknown): boolean {
     }
   }
   const continuations = getDurableJobContinuations(payload)
-  return Boolean(continuations?.then?.length || continuations?.finally?.length)
+  return stages.some(stage => Boolean(continuations?.[stage]?.length))
 }
 
 export function serializeDurableJobContinuation<
@@ -1446,7 +1455,7 @@ export async function runDurableJobMessage<
   }
 
   // Per-job scope (telemetry wrapper + settlement observer) + wall-clock timing.
-  const scope = opts.createJobScope?.(storedJob)
+  const { scope, defect: scopeDefect } = openJobScope(opts.createJobScope, storedJob)
   const followUp = createJobFollowUp(opts, storedJob, scope)
   // A lifecycle write that fails is never a handler failure. Writes run outside
   // the handler catch below, so an overloaded `completeJob` cannot re-run a
@@ -1592,6 +1601,8 @@ export async function runDurableJobMessage<
   let dispatch: DispatchResult
   let completeWith: unknown
   try {
+    if (scopeDefect)
+      throw scopeDefect.cause
     const runOnce = (): Promise<DispatchResult> => dispatchRegisteredJob({
       registry: opts.registry,
       job,
@@ -1628,7 +1639,12 @@ export async function runDurableJobMessage<
       : new Error('Job dispatch failed')
     const observed = { error: dispatch.error }
     if (opts.failDispatchFailure === false) {
-      const failures = await followUp.afterFailure({ status: 'dispatch-failed', error, observed })
+      const failures = await followUp.afterFailure({
+        status: 'dispatch-failed',
+        error,
+        observed,
+        rowKept: true,
+      })
       opts.message.ack()
       return {
         status: 'dispatch-failed',
@@ -1695,7 +1711,7 @@ async function runPendingSettlement<StoredJob, Job extends DispatchableJob, Mess
   settlement: DurableJobPendingSettlement,
   recovered: { job: StoredJob, error?: string, complete: () => Promise<unknown> },
 ): Promise<RunDurableJobMessageResult> {
-  const followUp = createJobFollowUp(opts, recovered.job, opts.createJobScope?.(recovered.job))
+  const followUp = await openEndedJobFollowUp(opts, recovered.job)
   const failures = settlement.status === 'completed'
     ? await followUp.afterCompletion()
     : await followUp.afterFailure({
