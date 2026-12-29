@@ -4,6 +4,7 @@ import type { NitroConfig as Nitro3Config } from 'nitro/types'
 import type { Nitro } from 'nitropack/types'
 import type { D1CheckOptions } from './checks'
 import type { WranglerDiagnosticPolicy } from './diagnostics'
+import type { D1HopTelemetryOptions, D1StallWatchdogOptions, InfraTransient503Options } from './runtime/server/utils/d1-observability'
 import type { Fast404Options } from './runtime/server/utils/fast-404'
 import type { Static404FallbackOptions } from './runtime/server/utils/static-404-fallback'
 import type { WorkersCachePolicy, WranglerConfigInput } from './wrangler'
@@ -17,6 +18,11 @@ import {
   evaluateWranglerDiagnostics,
 } from './diagnostics.ts'
 import { findHtmlCacheRouteRuleViolations, formatHtmlCacheRouteRuleViolations } from './html-cache.ts'
+import {
+  resolveD1HopTelemetryPolicy,
+  resolveD1StallWatchdogPolicy,
+  resolveInfraTransient503Policy,
+} from './runtime/server/utils/d1-observability.ts'
 import { resolveFast404Policy } from './runtime/server/utils/fast-404.ts'
 import { resolveStatic404FallbackPolicy } from './runtime/server/utils/static-404-fallback.ts'
 import { resolveHtmlCacheGuarantee, staleDirectivesAreDisabled } from './runtime/server/utils/workers-cache.ts'
@@ -31,6 +37,20 @@ import {
   readWranglerJsonFile,
 } from './wrangler.ts'
 
+export type {
+  D1HopTelemetryOptions,
+  D1HopTelemetryPolicy,
+  D1StallWatchdogOptions,
+  D1StallWatchdogPolicy,
+  InfraTransient503Options,
+  InfraTransient503Policy,
+  InfraTransientEventPayload,
+} from './runtime/server/utils/d1-observability'
+export {
+  resolveD1HopTelemetryPolicy,
+  resolveD1StallWatchdogPolicy,
+  resolveInfraTransient503Policy,
+} from './runtime/server/utils/d1-observability.ts'
 export type { Fast404Options, Fast404Policy } from './runtime/server/utils/fast-404'
 export { DEFAULT_FAST_404_ALLOW_PREFIXES, DEFAULT_FAST_404_EDGE_CACHE_TTL_SECONDS, resolveFast404Policy } from './runtime/server/utils/fast-404.ts'
 export type { Static404FallbackOptions, Static404FallbackPolicy } from './runtime/server/utils/static-404-fallback'
@@ -56,6 +76,22 @@ export interface ModuleOptions {
     /** Local state directory relative to the Nuxt root. Defaults to `.wrangler/state/v3`. */
     persistDir?: string | false
   }
+  /**
+   * Arm a per-request D1 stall watchdog (`d1:stall-probe` hook) that emits
+   * `d1.session_stalled` diagnostics before Cloudflare's edge cap and pins
+   * stalled requests to the primary. Disabled by default.
+   */
+  d1StallWatchdog?: boolean | D1StallWatchdogOptions
+  /**
+   * Log slow D1 queries and excessive sequential round trips (`d1:hop-stats` hook)
+   * at response time. Disabled by default.
+   */
+  d1HopTelemetry?: boolean | D1HopTelemetryOptions
+  /**
+   * Reclassify unhandled transient D1 infrastructure 500 errors as retryable 503
+   * responses with `Retry-After`. Disabled by default.
+   */
+  infraTransient503?: boolean | InfraTransient503Options
   doctor?: WranglerDiagnosticPolicy
   /**
    * Short-circuit scanner, CMS, dotfile, and missing static-asset requests with
@@ -145,6 +181,24 @@ const static404FallbackPluginPath = resolve(
   import.meta.url.endsWith('.ts')
     ? 'runtime/server/plugins/static-404-fallback.ts'
     : 'runtime/server/plugins/static-404-fallback.js',
+)
+const d1StallWatchdogPluginPath = resolve(
+  import.meta.dirname,
+  import.meta.url.endsWith('.ts')
+    ? 'runtime/server/plugins/d1-stall-watchdog.ts'
+    : 'runtime/server/plugins/d1-stall-watchdog.js',
+)
+const d1HopTelemetryPluginPath = resolve(
+  import.meta.dirname,
+  import.meta.url.endsWith('.ts')
+    ? 'runtime/server/plugins/d1-hop-telemetry.ts'
+    : 'runtime/server/plugins/d1-hop-telemetry.js',
+)
+const infraTransient503PluginPath = resolve(
+  import.meta.dirname,
+  import.meta.url.endsWith('.ts')
+    ? 'runtime/server/plugins/infra-transient-503.ts'
+    : 'runtime/server/plugins/infra-transient-503.js',
 )
 
 /**
@@ -273,11 +327,20 @@ export function configureNitroCloudflare(
 
   const fast404Policy = resolveFast404Policy(options.fast404)
   const static404Policy = resolveStatic404FallbackPolicy(options.static404Fallback)
+  const d1StallPolicy = resolveD1StallWatchdogPolicy(options.d1StallWatchdog)
+  const d1HopPolicy = resolveD1HopTelemetryPolicy(options.d1HopTelemetry)
+  const infraTransientPolicy = resolveInfraTransient503Policy(options.infraTransient503)
 
   addNitroPlugin(nitro, runtimeConfigPluginPath)
   if (static404Policy._tag === 'enabled' && !context.dev)
     addNitroPlugin(nitro, static404FallbackPluginPath)
   addNitroPlugin(nitro, requestLifetimePluginPath)
+  if (d1StallPolicy._tag === 'enabled')
+    addNitroPlugin(nitro, d1StallWatchdogPluginPath)
+  if (d1HopPolicy._tag === 'enabled')
+    addNitroPlugin(nitro, d1HopTelemetryPluginPath)
+  if (infraTransientPolicy._tag === 'enabled')
+    addNitroPlugin(nitro, infraTransient503PluginPath)
 
   if (fast404Policy._tag === 'enabled')
     addNitroMiddleware(nitro, fast404MiddlewarePath)
@@ -581,7 +644,16 @@ export function setupCloudflareModule(options: ModuleOptions, nuxt: Nuxt, suppor
   nuxt.hook('nitro:config', (nitroConfig) => {
     const fast404Policy = resolveFast404Policy(options.fast404)
     const static404Policy = resolveStatic404FallbackPolicy(options.static404Fallback)
-    if (fast404Policy._tag === 'enabled' || (static404Policy._tag === 'enabled' && !nuxt.options.dev)) {
+    const d1StallPolicy = resolveD1StallWatchdogPolicy(options.d1StallWatchdog)
+    const d1HopPolicy = resolveD1HopTelemetryPolicy(options.d1HopTelemetry)
+    const infraTransientPolicy = resolveInfraTransient503Policy(options.infraTransient503)
+    if (
+      fast404Policy._tag === 'enabled'
+      || (static404Policy._tag === 'enabled' && !nuxt.options.dev)
+      || d1StallPolicy._tag === 'enabled'
+      || d1HopPolicy._tag === 'enabled'
+      || infraTransientPolicy._tag === 'enabled'
+    ) {
       nuxt.options.runtimeConfig.nuxtCloudflare = {
         ...(typeof nuxt.options.runtimeConfig.nuxtCloudflare === 'object'
           ? nuxt.options.runtimeConfig.nuxtCloudflare
@@ -598,6 +670,29 @@ export function setupCloudflareModule(options: ModuleOptions, nuxt: Nuxt, suppor
           ? {
               static404Fallback: {
                 assetPath: static404Policy.assetPath,
+              },
+            }
+          : {}),
+        ...(d1StallPolicy._tag === 'enabled'
+          ? {
+              d1StallWatchdog: {
+                earlyMs: d1StallPolicy.earlyMs,
+                preCapMs: d1StallPolicy.preCapMs,
+                minWaveMs: d1StallPolicy.minWaveMs,
+              },
+            }
+          : {}),
+        ...(d1HopPolicy._tag === 'enabled'
+          ? {
+              d1HopTelemetry: {
+                maxExpectedWaves: d1HopPolicy.maxExpectedWaves,
+              },
+            }
+          : {}),
+        ...(infraTransientPolicy._tag === 'enabled'
+          ? {
+              infraTransient503: {
+                retryAfterSeconds: infraTransientPolicy.retryAfterSeconds,
               },
             }
           : {}),

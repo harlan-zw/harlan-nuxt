@@ -222,6 +222,24 @@ describe('configureNitroCloudflare', () => {
     })
     expect(nitro.plugins?.some(plugin => /static-404-fallback\.[jt]s$/.test(plugin))).toBeFalsy()
   })
+
+  it('keeps D1 reliability plugins disabled by default and registers them when opted in', () => {
+    const defaultNitro: NitroCloudflareShape = {}
+    configureNitroCloudflare(defaultNitro, {})
+    expect(defaultNitro.plugins?.some(plugin => /d1-stall-watchdog\.[jt]s$/.test(plugin))).toBeFalsy()
+    expect(defaultNitro.plugins?.some(plugin => /d1-hop-telemetry\.[jt]s$/.test(plugin))).toBeFalsy()
+    expect(defaultNitro.plugins?.some(plugin => /infra-transient-503\.[jt]s$/.test(plugin))).toBeFalsy()
+
+    const optedInNitro: NitroCloudflareShape = {}
+    configureNitroCloudflare(optedInNitro, {
+      d1StallWatchdog: true,
+      d1HopTelemetry: { maxExpectedWaves: 6 },
+      infraTransient503: { retryAfterSeconds: 10 },
+    })
+    expect(optedInNitro.plugins).toContainEqual(expect.stringMatching(/\/runtime\/server\/plugins\/d1-stall-watchdog\.ts$/))
+    expect(optedInNitro.plugins).toContainEqual(expect.stringMatching(/\/runtime\/server\/plugins\/d1-hop-telemetry\.ts$/))
+    expect(optedInNitro.plugins).toContainEqual(expect.stringMatching(/\/runtime\/server\/plugins\/infra-transient-503\.ts$/))
+  })
 })
 
 describe('authored Wrangler config', () => {
