@@ -236,6 +236,11 @@ A producer sends the schema's input. The handler receives its output. If `input`
 is a Standard Schema (zod, valibot), a field with a default is optional in
 `JobInput<Name>` and present in `JobPayload<Name>`.
 
+A message carries the output, and the consumer parses it again. So `input` must
+accept its own output without a change. Defaults, `trim()` and `z.coerce.date()` do.
+A transform to another type does not compile. A transform that applies twice, such
+as adding a prefix, throws when you dispatch. Put that work in the handler.
+
 `DispatchableJobName`, `DispatchPayload<Name>` and `DispatchLane<Name>` type your
 own dispatch helper, so it needs no cast:
 
@@ -450,7 +455,9 @@ await prepareJob({
 
 `prepareJob()` requires `lane` for a job with `lanes`, and refuses it for any other
 job. So a producer cannot forget the lane and send urgent work to the slow queue.
-A lane changes the queue, never the handler.
+A lane changes the queue, never the handler. At run time, `prepareJob()` throws for a
+queue that the job does not list, so a name and queue read from a database are
+checked too.
 
 ### Recovery
 

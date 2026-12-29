@@ -1265,6 +1265,100 @@ describe('nuxt-cf-jobs dispatch kernel', () => {
     expect(record).not.toHaveProperty('lane')
   })
 
+  it('refuses a lane that the job does not list, also when a cast hides it', async () => {
+    const registry = defineJobRegistry([
+      defineJob({
+        name: 'site/assess',
+        queue: 'assessment',
+        lanes: ['assessment', 'interactive'],
+        async handle(_payload: { siteId: string }) {},
+      }),
+      defineJob({
+        name: 'site/report',
+        queue: 'reports',
+        async handle(_payload: { siteId: string }) {},
+      }),
+    ])
+    const prepare = (name: string, lane: string) => prepareRegisteredDurableJob(registry, {
+      name,
+      payload: { siteId: 's1' },
+      lane,
+    } as never)
+
+    await expect(prepare('site/assess', 'reports')).rejects.toThrow('Job "site/assess" cannot run on queue "reports". Its queues: assessment, interactive.')
+    await expect(prepare('site/report', 'interactive')).rejects.toThrow('Job "site/report" cannot run on queue "interactive". Its queues: reports.')
+    await expect(prepare('site/removed', 'reports')).rejects.toThrow('No route for task: site/removed')
+    // A stored row names its queue, and a job with one queue still runs there.
+    await expect(prepare('site/report', 'reports')).resolves.toMatchObject({ queue: 'reports' })
+  })
+
+  describe('a stored payload must survive its second parse', () => {
+    const jobWith = (parse: (value: { host: string }) => Record<string, unknown>) => defineJob({
+      name: 'site/scan',
+      queue: 'scans',
+      input: {
+        safeParse: (value: unknown) => typeof (value as { host?: unknown }).host === 'string'
+          ? {
+              success: true as const,
+              data: parse(value as { host: string }),
+            }
+          : {
+              success: false as const,
+              error: new Error('host must be a string'),
+            },
+      },
+      async handle() {},
+    })
+    const prepare = (job: ReturnType<typeof jobWith>) => prepareDurableJob({
+      name: 'site/scan',
+      payload: { host: 'Example.com' },
+      definition: job,
+    })
+
+    it.each([
+      {
+        change: 'to a type the schema refuses',
+        parse: ({ host }: { host: string }) => ({ host: host.length }),
+      },
+      {
+        change: 'again on each parse',
+        parse: ({ host }: { host: string }) => ({ host: `www.${host}` }),
+      },
+    ])('refuses to send a payload that the schema changes $change', async ({ parse }) => {
+      const job = jobWith(parse)
+      const send = vi.fn(async () => {})
+      const queue = createJobQueue({
+        context: {
+          cloudflare: {
+            env: {
+              QUEUE: { send },
+            },
+          },
+        },
+      } as never, { scans: 'QUEUE' }, job)
+
+      await expect(prepare(job)).rejects.toThrow('`input` changes its own output')
+      await expect(queue.send({ host: 'Example.com' })).rejects.toThrow('`input` changes its own output')
+      expect(send).not.toHaveBeenCalled()
+    })
+
+    it('accepts a default, a normalised string and a coerced date', async () => {
+      const job = jobWith(({ host, ...rest }) => ({
+        host: host.trim().toLowerCase(),
+        limit: 10,
+        since: new Date((rest as { since?: string }).since ?? '2026-12-30T00:00:00.000Z'),
+        note: undefined,
+      }))
+      const record = await prepare(job)
+      expect(JSON.parse(record.payload)).toEqual({
+        _task: 'site/scan',
+        host: 'example.com',
+        limit: 10,
+        since: '2026-12-30T00:00:00.000Z',
+      })
+    })
+  })
+
   it('stores serializable job continuations without passing them to handlers', async () => {
     const seen: unknown[] = []
     const registry = defineJobRegistry([

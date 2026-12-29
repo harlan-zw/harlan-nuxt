@@ -1,6 +1,6 @@
 import type { CfJobsBroadcastEnvelope, CfJobsBroadcastMessage } from '../shared/broadcast'
-import type { JobBackoff, JobBroadcastDefinition, JobDefinition, JobFailedHandler, JobHandler, JobMiddleware, JobPayloadSchema } from './types'
-import { buildJobPayload } from './payload'
+import type { JobBackoff, JobBroadcastDefinition, JobDefinition, JobFailedHandler, JobHandler, JobMiddleware, JobPayloadSchema, QueueMessageContentType } from './types'
+import { buildJobPayload, isStorableOutput, UNSTORABLE_OUTPUT } from './payload'
 
 export type JobPayloadMap = Record<string, unknown>
 export type AnyJobDefinition = JobDefinition<string, any, string, any, any, any>
@@ -33,7 +33,7 @@ interface DefineJobBaseOptions<
    */
   lanes?: Lanes & (Queue extends Lanes[number] ? unknown : 'The `lanes` of a job must include its `queue`.')
   jobType?: string
-  input?: JobPayloadSchema<Payload> & Schema
+  input?: JobPayloadSchema<Payload> & Schema & StorableSchema<Schema>
   handle: JobHandler<Payload, Env, Db, Logger>
   failed?: JobFailedHandler<Payload, Env, Db, Logger>
   middleware?: Array<JobMiddleware<Payload, Env, Db, Logger>>
@@ -44,6 +44,28 @@ interface DefineJobBaseOptions<
   unique?: Unique
   uniqueId?: (payload: Payload) => string
 }
+
+/** How JSON stores a value: a Date becomes the string that `toJSON` gives. */
+type Stored<Value>
+  = Value extends string | number | boolean | bigint | symbol | null | undefined
+    ? Value
+    : Value extends { toJSON: () => infer Json }
+      ? Json
+      : Value extends object
+        ? { [Key in keyof Value]: Stored<Value[Key]> }
+        : Value
+
+/** Refuse a schema that cannot parse its own output, because the consumer does exactly that. */
+type StorableSchema<Schema>
+  = Schema extends { readonly '~standard': { readonly types?: infer Types } }
+    ? NonNullable<Types> extends { readonly input: infer Input, readonly output: infer Output }
+      ? [Output] extends [Input]
+          ? unknown
+          : [Stored<Output>] extends [Input]
+              ? unknown
+              : 'This `input` cannot parse its own output, and the consumer parses the stored payload again. Move the transform into the handler.'
+      : unknown
+    : unknown
 
 /** A definition that keeps the literals and the schema a producer is checked against. */
 type DefinedJob<Name extends string, Payload, Queue extends string, Env, Db, Logger, Unique extends boolean, Lanes extends readonly string[], Schema>
@@ -164,9 +186,9 @@ export type JobMessageByQueue<
   Jobs extends readonly Pick<JobDefinitionShape, 'handle' | 'name' | 'queue'>[],
   Queue extends QueueNameOf<Jobs>,
 > = {
-  [Name in JobNameOf<Jobs>]: JobQueueByName<Jobs, Name> extends Queue
-    ? JobMessageByName<Jobs, Name>
-    : never
+  [Name in JobNameOf<Jobs>]: [JobQueueByName<Jobs, Name> & Queue] extends [never]
+    ? never
+    : JobMessageByName<Jobs, Name>
 }[JobNameOf<Jobs>]
 type JobBroadcastReturnOf<Job extends Partial<Pick<JobDefinitionShape, 'broadcast'>>>
   = Job extends { broadcast: (...args: any[]) => infer Result }
@@ -250,10 +272,16 @@ export function parseJobInput<Payload>(
 export function buildJobMessage<const Job extends AnyJobDefinition>(
   definition: Job,
   payload: JobInputOf<Job>,
+  opts: { contentType?: QueueMessageContentType } = {},
 ): JobMessageOf<Job> {
   const parsed = parseJobInput(definition, payload)
   if (!parsed.success)
     throw new Error(`Invalid payload for task: ${definition.name}`)
+  if (definition.input && !isStorableOutput(parsed.data, value => parseJobInput(definition, value), opts.contentType === 'v8'
+    ? 'v8'
+    : 'json')) {
+    throw new Error(`Invalid payload for task: ${definition.name}: ${UNSTORABLE_OUTPUT}`)
+  }
   return buildJobPayload(definition.name, parsed.data as JobPayloadOf<Job>) as JobMessageOf<Job>
 }
 

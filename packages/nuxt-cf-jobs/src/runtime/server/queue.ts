@@ -302,7 +302,7 @@ export function createJobQueue<const Job extends AnyJobDefinition>(
       const sendOpts: QueueSendOptions | undefined = opts && (opts.delaySeconds !== undefined || opts.contentType !== undefined)
         ? { delaySeconds: opts.delaySeconds, contentType: opts.contentType }
         : undefined
-      await withSendBackpressure(() => queue.send(buildJobMessage(definition, payload), sendOpts), opts)
+      await withSendBackpressure(() => queue.send(buildJobMessage(definition, payload, opts), sendOpts), opts)
       return true
     },
     async sendBatch(payloads, opts) {
@@ -313,7 +313,7 @@ export function createJobQueue<const Job extends AnyJobDefinition>(
       if (!queue)
         return false
 
-      const messages = payloads.map(payload => buildJobMessage(definition, payload))
+      const messages = payloads.map(payload => buildJobMessage(definition, payload, opts))
       await sendBatchChunked(queue, messages, opts)
       return true
     },
@@ -326,7 +326,7 @@ export function createJobQueue<const Job extends AnyJobDefinition>(
         return false
 
       const batch: Array<CloudflareQueueSendBatchMessage<JobMessageOf<Job>>> = messages.map(m => ({
-        body: buildJobMessage(definition, m.payload),
+        body: buildJobMessage(definition, m.payload, m),
         delaySeconds: m.delaySeconds,
         contentType: m.contentType,
       }))

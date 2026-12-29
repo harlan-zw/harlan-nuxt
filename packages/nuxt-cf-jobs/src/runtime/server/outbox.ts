@@ -21,7 +21,7 @@ import { DEFAULT_JOB_TRIES } from '../shared/job-tries'
 import { dispatchRegisteredJob } from './dispatch'
 import { describeCause, describeCauseWithStack, jobErrors, jobErrorToException } from './errors'
 import { finishSettlementWrite, readPendingSettlement, runLifecycleWrite } from './lifecycle-write'
-import { buildJobPayload } from './payload'
+import { buildJobPayload, isStorableOutput, UNSTORABLE_OUTPUT } from './payload'
 import { createJobTraceId, createJobUniqueKey, resolveJobBackoff, resolveJobMaxAttempts } from './policy'
 import { sendBatchChunked, withSendBackpressure } from './queue'
 import { parseJobInput } from './registry'
@@ -474,6 +474,10 @@ export async function prepareDurableJobResult<
   const parsedPayload = parseJobInput(definition as never, opts.payload)
   if (!parsedPayload.success)
     return err(jobErrors.invalidPayload(opts.name, parsedPayload.error))
+  if (definition?.input && !isStorableOutput(parsedPayload.data, value => parseJobInput(definition as never, value))) {
+    const invalid = jobErrors.invalidPayload(opts.name)
+    return err({ ...invalid, message: `${invalid.message}: ${UNSTORABLE_OUTPUT}` })
+  }
 
   const continuations = normalizeDurableJobContinuations(opts.continuations)
   const continuationError = validateDurableJobContinuations(opts.registry, continuations)
@@ -535,10 +539,21 @@ export async function prepareRegisteredDurableJob<
     : registry.getJobDefinition?.(opts.name)
   const { lane, ...rest } = opts as PrepareDurableJobOptions<Name, JobPayloadByName<Jobs, Name> & object, JobQueueByName<Jobs, Name>> & { lane?: JobQueueByName<Jobs, Name> }
 
+  // The type covers a literal call. A name or lane read from a row gets here through a cast.
+  const queues = definition?.lanes ?? (definition
+    ? [definition.queue]
+    : [])
+  if (lane !== undefined && definition && !queues.includes(lane)) {
+    throw jobErrorToException({
+      ...jobErrors.noRoute(opts.name),
+      message: `Job "${opts.name}" cannot run on queue "${lane}". Its queues: ${queues.join(', ')}.`,
+    })
+  }
+
   return prepareDurableJob({
     ...rest,
     // A lane picks the queue, never the handler.
-    ...(lane === undefined
+    ...(lane === undefined || !definition
       ? {}
       : {
           route: { queue: lane, jobType: definition?.jobType ?? opts.name },

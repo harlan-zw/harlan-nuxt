@@ -7,7 +7,7 @@
 // which never covered `src/runtime/server` — the runtime shipped untypechecked, and
 // a `@ts-expect-error` living in a normal `*.test.ts` was silently vacuous.
 
-import type { CfJobsApp, CfJobsLogEvent, CfJobsLogStage, JobMetricsEvent, JobMetricsEventBase, QueueNameOf } from '#cf-jobs/server'
+import type { CfJobsApp, CfJobsLogEvent, CfJobsLogStage, JobMessageByQueue, JobMetricsEvent, JobMetricsEventBase, QueueNameOf } from '#cf-jobs/server'
 import { defineJob } from '#cf-jobs/server'
 
 const base: JobMetricsEventBase = {
@@ -169,6 +169,33 @@ defineJob({
   async handle() {},
 })
 
+/** `z.object({ size: z.string().transform(Number) })`: the stored number is not a valid input. */
+declare const transformingInput: {
+  'safeParse': (value: unknown) => { success: true, data: { size: number } } | { success: false, error: Error }
+  '~standard': { types?: { input: { size: string }, output: { size: number } } }
+}
+defineJob({
+  name: 'site/transforms',
+  queue: 'maintenance',
+  // @ts-expect-error The payload is stored as output and parsed again.
+  input: transformingInput,
+  async handle() {},
+})
+
+/** `z.object({ since: z.iso.datetime().transform(value => new Date(value)) })`: a Date is stored as that same string. */
+declare const dateInput: {
+  'safeParse': (value: unknown) => { success: true, data: { since: Date, tags: string[] } } | { success: false, error: Error }
+  '~standard': { types?: { input: { since: string, tags?: string[] }, output: { since: Date, tags: string[] } } }
+}
+defineJob({
+  name: 'site/since',
+  queue: 'maintenance',
+  input: dateInput,
+  async handle(payload) {
+    void payload.since.getTime()
+  },
+})
+
 declare const app: CfJobsApp<readonly [typeof lifecycle, typeof scan, typeof assess, typeof report]>
 
 // ── getQueue: only a job that a plain message can carry ─────────────────────
@@ -239,3 +266,17 @@ void app.prepareJob({
 
 const queue: QueueNameOf<readonly [typeof assess, typeof report]> = 'assessmentInteractive'
 void queue
+
+// ── QueueMessage: every job that can run on the queue ───────────────────────
+
+const assessMessage: JobMessageByQueue<readonly [typeof assess, typeof report], 'assessmentInteractive'> = {
+  _task: 'site/assess',
+  siteId: 's1',
+}
+void assessMessage
+const reportMessage: JobMessageByQueue<readonly [typeof assess, typeof report], 'reports'> = {
+  // @ts-expect-error `site/assess` never runs on `reports`.
+  _task: 'site/assess',
+  siteId: 's1',
+}
+void reportMessage
