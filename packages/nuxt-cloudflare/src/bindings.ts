@@ -1,6 +1,9 @@
 import type { H3Event } from 'h3'
 import type { NitroRuntimeConfig } from 'nitropack/types'
 
+export type { FlagName, ReadFlagOptions } from './flags'
+export { readFlag } from './flags.ts'
+
 type BindingName<Environment extends object> = Extract<keyof Environment, string>
 
 type CloudflareEntryHost = typeof globalThis & { __env__?: unknown }
