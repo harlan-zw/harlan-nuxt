@@ -29,6 +29,7 @@ It is pure TypeScript with no dependencies: no Nuxt, no Nitro, no h3, no `@cloud
 - 🛣️ **Path-normalising routes**: `POST /mcp/` cannot skip bearer authentication through a trailing slash.
 - 🎟️ **Scope-bound refresh tokens**: A user who declines `offline_access` gets no refresh token.
 - ⏳ **Stated lifetimes**: A client in daily use stays connected, because no provider default ends its access.
+- ✍️ **Signed consent**: An approval counts only for the exact request that the person reviewed, with no cookie to lose.
 - 🧱 **Consent-page secrets**: The CSRF token and the CSP nonce can never share a value.
 - 📦 **No dependencies**: The same rules run on Node 20+ and workers, beside any provider.
 
@@ -64,7 +65,8 @@ pnpm add @harlan-zw/mcp-oauth
 | `matchMcpOAuthRoute` | Method-aware, **path-normalising** classification of your protocol, discovery and resource paths. |
 | `normalizeMcpPath`, `mcpNameSkeleton` | The two normalisers the rules above are built on, exported for your own comparisons. A skeleton is for comparison only, so never show it. |
 | `createMcpBearerChallenge`, `mcpBearerErrorStatus`, `readBearerToken` | The RFC 6750 challenge carrying the RFC 9728 pointer a connector triggers on, with both interpolations sanitised. |
-| `createMcpConsentSecrets`, `verifyMcpCsrfToken`, `createMcpRandomToken` | Consent-page secrets, minted as a pair so the CSRF token and the CSP nonce cannot be the same value. |
+| `createMcpConsentToken`, `verifyMcpConsentToken` | A signed form token that binds an approval to the person, the client, the callback, the whole query and what else the page showed. |
+| `createMcpConsentSecrets`, `verifyMcpCsrfToken`, `createMcpRandomToken` | Consent-page secrets for a double-submit cookie, minted as a pair so the CSRF token and the CSP nonce cannot be the same value. |
 | `createMcpConsentFormAction`, `createMcpConsentCacheControl` | Consent-page CSP and cache headers. |
 | `exceedsMcpBodyLimit`, `MCP_BODY_LIMIT_BYTES` | A declared-length body cap for a request you cannot drain. |
 | `AUTHORIZATION_SERVER_WELL_KNOWN`, `PROTECTED_RESOURCE_WELL_KNOWN`, `OPENID_CONFIGURATION_WELL_KNOWN` | The discovery paths `matchMcpOAuthRoute` classifies. |
@@ -73,8 +75,9 @@ pnpm add @harlan-zw/mcp-oauth
 
 Each rule that can refuse something returns a tagged decision. None of them throws. The other exports are derivations and predicates that return a plain string, number, or boolean.
 
-Three exceptions:
+Four exceptions:
 
+- `createMcpConsentToken` and `verifyMcpConsentToken` are async, because they use Web Crypto. Both throw a `RangeError` when the secret has fewer than 32 characters.
 - `createMcpRandomToken` reads `crypto` and `btoa`, unless you inject its randomness.
 - `mcpGrantLifetime` throws a `RangeError` when `idleSeconds` is not an integer of at least 60. Workers KV cannot store a shorter expiry.
 - `resolveMcpOAuthIdentity` throws on an unparseable `requestUrl`, because no honest fallback identity exists. Pass it `request.url`, which is always a valid URL.
@@ -118,6 +121,43 @@ CIMD does give you one signal worth trusting: the client id is an https URL whos
 `verified` requires **both** the client id host and the callback host to be yours. The id proves who published the metadata. It says nothing about where the code goes. For a first-party client registered through DCR, the id is opaque, so set `trusted: true` on the claim instead.
 
 Always show the escaped destination on the page. If `verification` says unverified, mark the client unverified.
+
+## Consent token
+
+Sign the page that you show, and accept the form only when it returns with that signature:
+
+```ts
+import { createMcpConsentToken, createMcpRandomToken, verifyMcpConsentToken } from '@harlan-zw/mcp-oauth'
+
+const request = {
+  userId: user.id,
+  clientId: client.clientId,
+  redirectUri: authRequest.redirectUri,
+  authorizationQuery: sortedQuery.toString(),
+  reviewed: [team.id],
+}
+const nowSeconds = Math.floor(Date.now() / 1000)
+
+// GET: print the token in a hidden field, and the nonce in the CSP.
+const token = await createMcpConsentToken({ secret, request, expiresAtSeconds: nowSeconds + 600 })
+const cspNonce = createMcpRandomToken()
+
+// POST: build `request` again from the live session and URL.
+const decision = await verifyMcpConsentToken({
+  secret,
+  token: form.get('token') as string | null,
+  request,
+  nowSeconds
+})
+if (decision._tag === 'Err')
+  return reviewAgain(decision.reason) // missing | malformed | mismatch | expired
+```
+
+`reviewed` is required. Put every other fact in it that the page showed, such as a Team or the Sites to connect. If one of them changed since, the decision is `mismatch`, and the person must review again. Pass `[]` when the page shows nothing else.
+
+Prefer this to a double-submit cookie. An embedded webview can drop that cookie, and a second tab overwrites it. Both source servers replaced their cookie with a signed token for this reason.
+
+Use a secret of at least 32 characters that only your server knows. A token can be used again until it expires, so keep the time short.
 
 ## Consent page headers
 

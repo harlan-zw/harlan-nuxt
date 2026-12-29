@@ -16,8 +16,12 @@
 export function createMcpRandomToken(
   randomBytes: () => Uint8Array = () => crypto.getRandomValues(new Uint8Array(32)),
 ): string {
+  return encodeBase64Url(randomBytes())
+}
+
+export function encodeBase64Url(bytes: Uint8Array): string {
   let binary = ''
-  for (const byte of randomBytes())
+  for (const byte of bytes)
     binary += String.fromCodePoint(byte)
   return btoa(binary)
     .replaceAll('+', '-')
@@ -43,6 +47,9 @@ export function createMcpConsentSecrets(
 
 /**
  * Double-submit comparison for the consent decision.
+ *
+ * Prefer `createMcpConsentToken`. A double submit fails when a webview drops
+ * the cookie, and when a second tab overwrites it.
  *
  * Both halves must be strings. Without that guard two non-strings compared
  * equal: `(1).length` is `undefined`, so the length check passed, the loop
