@@ -32,8 +32,8 @@ export interface McpPkceRequest {
   readonly codeChallengeMethod?: string | null
 }
 
-/** RFC 7636 §4.2: 43 to 128 characters from the unreserved set. */
-const CODE_CHALLENGE_PATTERN = /^[\w\-.~]{43,128}$/
+/** An S256 challenge is the base64url form of 32 bytes: 43 characters, and the last one carries four bits. */
+const CODE_CHALLENGE_PATTERN = /^[\w-]{42}[AEIMQUYcgkosw048]$/
 
 export function requireMcpPkce(request: McpPkceRequest): McpPkceDecision {
   if (!request.codeChallenge?.trim())

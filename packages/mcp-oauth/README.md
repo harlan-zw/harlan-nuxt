@@ -28,6 +28,7 @@ It is pure TypeScript with no dependencies: no Nuxt, no Nitro, no h3, no `@cloud
 - 🧭 **Readable destinations**: The consent page shows where the code goes, and a loopback callback reads as "this computer".
 - 🛣️ **Path-normalising routes**: `POST /mcp/` cannot skip bearer authentication through a trailing slash.
 - 🎟️ **Scope-bound refresh tokens**: A user who declines `offline_access` gets no refresh token.
+- ⏳ **Stated lifetimes**: A client in daily use stays connected, because no provider default ends its access.
 - 🧱 **Consent-page secrets**: The CSRF token and the CSP nonce can never share a value.
 - 📦 **No dependencies**: The same rules run on Node 20+ and workers, beside any provider.
 
@@ -47,9 +48,9 @@ pnpm add @harlan-zw/mcp-oauth
 
 | Export | What it gives you |
 | --- | --- |
-| `requireMcpPkce` | Mandatory S256 for every client, confidential included, plus the RFC 7636 challenge shape. |
+| `requireMcpPkce` | Mandatory S256 for every client, confidential included, plus the exact shape of an S256 challenge. |
 | `assessMcpClientIdentity` | One decision over a client's whole claimed identity: name, callback scheme, callback security, and whether anything verified it. |
-| `assessMcpClientName` | Refuses a client claiming a brand you reserve. Skeleton comparison, so punctuation, case, width, diacritics and zero-width characters do not evade it. Entries match as substrings, so reserve the full brand. |
+| `assessMcpClientName` | Refuses a client claiming a brand you reserve. Skeleton comparison, so punctuation, case, width, diacritics, zero-width characters and lookalikes from other scripts do not evade it. Entries match as substrings, so reserve the full brand. |
 | `assessMcpCallbackScheme` | The same rule applied to a custom-scheme callback, which the consent page renders in place of a host. |
 | `assessMcpRedirectUri` | Refuses plaintext http to a remote host and a fragment; allows loopback http per RFC 8252. |
 | `describeMcpCallbackDestination` | The callback as a human reads it. Loopback becomes "this computer". **HTML-escape the result.** |
@@ -57,9 +58,11 @@ pnpm add @harlan-zw/mcp-oauth
 | `isMcpHostOwnedBy` | Anchored host ownership. `host.endsWith(root)` hands `evilclaude.ai` the `claude.ai` treatment; this does not. |
 | `grantedMcpScopes` | Intersects the request with your policy, so a read-only client never receives a write scope. |
 | `mcpRefreshTokenTtl` | The refresh-token lifetime a granted scope set earned: `0` when `offline_access` was not granted. |
+| `mcpGrantLifetime` | The three lifetimes a provider needs, from one idle window. Each one is required. |
+| `stampMcpClientRegistration` | Whether a registration from provider 0.10.x needs an expiry stamp, and the record to write. |
 | `resolveMcpOAuthIdentity` | RFC 8707 / 8414 / 9728 identifiers derived from the request, so staging advertises itself. |
 | `matchMcpOAuthRoute` | Method-aware, **path-normalising** classification of your protocol, discovery and resource paths. |
-| `normalizeMcpPath`, `mcpNameSkeleton` | The two normalisers the rules above are built on, exported for your own comparisons. |
+| `normalizeMcpPath`, `mcpNameSkeleton` | The two normalisers the rules above are built on, exported for your own comparisons. A skeleton is for comparison only, so never show it. |
 | `createMcpBearerChallenge`, `mcpBearerErrorStatus`, `readBearerToken` | The RFC 6750 challenge carrying the RFC 9728 pointer a connector triggers on, with both interpolations sanitised. |
 | `createMcpConsentSecrets`, `verifyMcpCsrfToken`, `createMcpRandomToken` | Consent-page secrets, minted as a pair so the CSRF token and the CSP nonce cannot be the same value. |
 | `createMcpConsentFormAction`, `createMcpConsentCacheControl` | Consent-page CSP and cache headers. |
@@ -70,9 +73,10 @@ pnpm add @harlan-zw/mcp-oauth
 
 Each rule that can refuse something returns a tagged decision. None of them throws. The other exports are derivations and predicates that return a plain string, number, or boolean.
 
-Two exceptions:
+Three exceptions:
 
 - `createMcpRandomToken` reads `crypto` and `btoa`, unless you inject its randomness.
+- `mcpGrantLifetime` throws a `RangeError` when `idleSeconds` is not an integer of at least 60. Workers KV cannot store a shorter expiry.
 - `resolveMcpOAuthIdentity` throws on an unparseable `requestUrl`, because no honest fallback identity exists. Pass it `request.url`, which is always a valid URL.
 
 ```ts
@@ -114,6 +118,19 @@ CIMD does give you one signal worth trusting: the client id is an https URL whos
 `verified` requires **both** the client id host and the callback host to be yours. The id proves who published the metadata. It says nothing about where the code goes. For a first-party client registered through DCR, the id is opaque, so set `trusted: true` on the claim instead.
 
 Always show the escaped destination on the page. If `verification` says unverified, mark the client unverified.
+
+## Consent page headers
+
+`createMcpConsentFormAction` returns the CSP `form-action` value. Chrome applies `form-action` to every redirect hop after the form post, so `'self'` alone blocks the approval:
+
+| Callback | `form-action` |
+| --- | --- |
+| `https://chatgpt.com/cb` | `'self' https:` |
+| `http://127.0.0.1:3333/cb` | `'self' http://127.0.0.1:3333 https:` |
+| `cursor://x/cb` | `'self' cursor:` |
+| `javascript:`, `data:`, `vbscript:`, `file:`, `mailto:`, `blob:` | `'self'` |
+
+A web callback can redirect again, and your server cannot know where. For example, chatgpt.com relays the code to platform.openai.com. That is why a web callback allows every https origin.
 
 ## Endpoints are configuration
 
@@ -157,7 +174,7 @@ The granted list comes back deduplicated and in policy order. So it is stable ac
 
 Intersecting `offline_access` is not enough on its own. A provider mints a refresh token whenever its TTL is non-zero, and it ignores scope. So a user who declined offline access still gets a 30-day credential, which your consent page promised against.
 
-With `@cloudflare/workers-oauth-provider`, only `tokenExchangeCallback` can set the lifetime per grant, on the authorization-code exchange. `completeAuthorization` has no TTL field, so put the value here:
+With `@cloudflare/workers-oauth-provider`, only `tokenExchangeCallback` can set the lifetime per grant, on the authorization-code exchange. `completeAuthorization` has no TTL field, so put the value here. `lifetime` comes from [Lifetimes](#lifetimes):
 
 ```ts
 const providerOptions = {
@@ -167,13 +184,46 @@ const providerOptions = {
     if (grantType !== 'authorization_code')
       return undefined
     return {
-      refreshTokenTTL: mcpRefreshTokenTtl(scope, { ttl: 2_592_000 })
+      refreshTokenTTL: mcpRefreshTokenTtl(scope, { ttl: lifetime.refreshTokenTTL })
     }
   },
 }
 ```
 
 A TTL of `0` skips the mint entirely and omits `refresh_token` from the response.
+
+## Lifetimes
+
+By default, `@cloudflare/workers-oauth-provider` ends a grant 30 days after consent, even when the client refreshes it every day. A client registration ends after 90 days, and only version 1.4 renews one that is in use. Set both in code:
+
+```ts
+import type { OAuthProviderOptions } from '@cloudflare/workers-oauth-provider'
+import type { McpGrantLifetime } from '@harlan-zw/mcp-oauth'
+import { mcpGrantLifetime } from '@harlan-zw/mcp-oauth'
+
+const lifetime = mcpGrantLifetime({ idleSeconds: 365 * 24 * 60 * 60 })
+
+// The `McpGrantLifetime` part makes a provider without lifetimes fail to compile.
+const options: OAuthProviderOptions<Env> & McpGrantLifetime = {
+  ...lifetime,
+  // ...
+}
+```
+
+A connection now ends after one year without use, and each refresh starts that year again. `idleSeconds` has no default, because this number decides when a customer must approve your server again. Version 0.10.3 of the provider has no `refreshTokenIdleTTL`, so upgrade first.
+
+A registration lives for twice the idle window plus two days. The provider renews it only past half its life, so a grant never outlives the registration that issued it.
+
+If you upgrade from provider 0.10, the stored registrations have no `registrationExpiresAt`, and version 1.4 never renews them. Stamp each one at its next token request:
+
+```ts
+const key = `client:${clientId}`
+const stamp = stampMcpClientRegistration(await kv.get(key, 'json'), lifetime, Math.floor(Date.now() / 1000))
+if (stamp._tag === 'Stamp')
+  await kv.put(key, JSON.stringify(stamp.record), { expirationTtl: stamp.expirationTtl })
+```
+
+Do not pass a record that you made with `createClient()`. It has no expiry on purpose, and a stamp would end it.
 
 ## What this package does not own
 
@@ -190,6 +240,8 @@ The consent page's markup and copy, the grant payload shape, token storage, and 
 ## License
 
 Licensed under the [MIT license](https://github.com/harlan-zw/harlan-nuxt/blob/main/packages/mcp-oauth/LICENSE.md).
+
+The lookalike table comes from the Unicode security data, under the Unicode License V3 in the same file.
 
 <!-- Badges -->
 [npm-version-src]: https://img.shields.io/npm/v/%40harlan-zw%2Fmcp-oauth/latest.svg?style=flat&colorA=18181B&colorB=28CF8D
