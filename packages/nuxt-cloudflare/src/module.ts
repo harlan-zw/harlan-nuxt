@@ -88,7 +88,7 @@ export interface ModuleOptions {
    */
   d1HopTelemetry?: boolean | D1HopTelemetryOptions
   /**
-   * Reclassify unhandled transient D1 infrastructure 500 errors as retryable 503
+   * Reclassify unhandled transient D1 and KV infrastructure 500 errors as retryable 503
    * responses with `Retry-After`. Disabled by default.
    */
   infraTransient503?: boolean | InfraTransient503Options
@@ -693,6 +693,7 @@ export function setupCloudflareModule(options: ModuleOptions, nuxt: Nuxt, suppor
           ? {
               infraTransient503: {
                 retryAfterSeconds: infraTransientPolicy.retryAfterSeconds,
+                extraSignals: infraTransientPolicy.extraSignals,
               },
             }
           : {}),
