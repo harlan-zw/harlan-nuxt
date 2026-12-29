@@ -1,7 +1,7 @@
 import type { BatchProgress, CreateJobBatchOptions, CreateJobBatchResult, DurableBatchRecord, DurableBatchStore, SettleBatchMemberOptions, SettleBatchMemberResult } from './batch'
 import type { CfJobsBroadcastOptions, CfJobsRuntimeBroadcastOptions } from './broadcast'
 import type { D1DatabaseLike, D1DurableJobRecord, D1DurableJobRepository, D1DurableJobRepositoryOptions } from './d1'
-import type { DurableJobLifecycleWrite, DurableJobWriteDeferral, IsTransientError, LifecycleWriteRetryOptions } from './lifecycle-write'
+import type { DurableJobLifecycleWrite } from './lifecycle-write'
 import type { JobMetricsSink } from './metrics'
 import type {
   DurableJobContinuation,
@@ -17,18 +17,18 @@ import type {
   RunDurableJobMessageOptions,
   RunDurableJobMessageResult,
 } from './outbox'
-import type { DispatchableJob, JobDefinition, JobHandler, QueueBatch, QueueMessage } from './types'
-import { createD1DurableBatchStore, createJobBatch, settleBatchMember, toBatchProgress } from './batch'
+import type { JobFollowUpFailures } from './terminal'
+import type { DispatchableJob, DispatchResult, JobDefinition, JobHandler, QueueBatch, QueueMessage } from './types'
+import { createD1DurableBatchStore, createJobBatch, toBatchProgress } from './batch'
 import { createCfJobsBroadcastBatchProgressHandler, createCfJobsBroadcastRepositoryHooks } from './broadcast'
 import { createD1DurableJobRepository } from './d1'
 import { dispatchRegisteredJob } from './dispatch'
-import { describeCause, describeCauseWithStack, formatJobError, jobErrors, jobErrorToException } from './errors'
-import { finishSettlementWrite } from './lifecycle-write'
+import { describeCause, describeCauseWithStack, formatJobError, jobErrorToException } from './errors'
 import { createMessageDedup } from './message-dedup'
 import { metricsSinkToRepoHooks } from './metrics'
 import { createQueuePublisher, enqueueDurableJob, prepareDurableJob, pruneDurableJobs, runDurableJobMessage } from './outbox'
-import { resolveJobRetryDelay } from './policy'
-import { parseJobInput } from './registry'
+import { resolveJobMaxAttempts, resolveJobRetryDelay } from './policy'
+import { createJobFollowUp, DEAD_LETTER_EXCEPTION, isTerminalThrow, loadFullDefinition, runJobFailed, settleDurableJobBatch, terminateDurableJob } from './terminal'
 
 // ============================================
 // Consumer loop: claim → run → settle → progress
@@ -196,75 +196,14 @@ export async function runDurableJobBatchMessage<
   }
 }
 
-async function settleDurableJobBatch(opts: {
-  store: DurableBatchStore
-  jobId: string
-  /** Known batch id from the claimed job (`null` = standalone, `undefined` = look up). */
-  batchId?: string | null
-  failed: boolean
-  finish?: (settle?: DurableJobSettlementFinish) => Promise<DurableJobSettlementFinished>
-  dispatchOnFinish?: SettleBatchMemberOptions['dispatchOnFinish']
-  onBatchProgress?: (progress: BatchProgress) => void | Promise<void>
-  isTransientError?: IsTransientError
-  lifecycleWriteRetry?: LifecycleWriteRetryOptions
-}): Promise<{ settled: SettleBatchMemberResult, settlementDeferral?: DurableJobWriteDeferral }> {
-  const { finish } = opts
-  let settlementDeferral: DurableJobWriteDeferral | undefined
-  const results = new Map<string, DurableJobSettlementFinished>()
-  const writeSettlement = async (settle?: DurableJobSettlementFinish): Promise<DurableBatchRecord | null> => {
-    let finished: DurableJobSettlementFinished = { batch: null }
-    const flag = await finishSettlementWrite(opts, async () => {
-      finished = await finish!(settle)
-    })
-    settlementDeferral = flag.settlementDeferral
-    if (settle?.batchId && finished.batch)
-      results.set(settle.batchId, finished)
-    return finished.batch
-  }
-  // Retain results for the member and every parent in this settlement's chain.
-  const store: DurableBatchStore = finish
-    ? {
-        ...opts.store,
-        decrementPending: async (batchId, decOpts) => {
-          if (settlementDeferral)
-            return null
-          return await writeSettlement({ batchId, failed: decOpts?.failed })
-        },
-      }
-    : opts.store
-  const settled: SettleBatchMemberResult = opts.batchId === null
-    ? { batchComplete: false, onFinishDispatched: false }
-    : await settleBatchMember({
-        store,
-        jobId: opts.jobId,
-        ...(typeof opts.batchId === 'string'
-          ? { batchId: opts.batchId }
-          : {}),
-        failed: opts.failed,
-        dispatchOnFinish: finish && opts.dispatchOnFinish
-          ? async (input) => {
-            if (results.get(input.batch.id)?.onFinishDispatched)
-              return
-            await opts.dispatchOnFinish!(input)
-            await writeSettlement({ batchId: input.batch.id, onFinishDispatched: true })
-          }
-          : opts.dispatchOnFinish,
-      })
-  if (settled.progress && opts.onBatchProgress)
-    await opts.onBatchProgress(settled.progress)
-
-  if (finish && !settlementDeferral)
-    await writeSettlement()
-  return { settled, settlementDeferral }
-}
-
 // ============================================
 // Lightweight (non-durable `_task`) message
 // ============================================
 //
 // A `{ _task }` payload has no `jobs` row — it dispatches directly, deduped per
-// isolate (durable messages are deduped by `claimJob`). Mirrors the durable
-// path's control handling minus the persistence.
+// isolate (durable messages are deduped by `claimJob`). The job's own `tries`,
+// `backoff` and `failed` still apply, read from the same definition and through
+// the same hooks as the durable path. Only the persistence is missing.
 
 /**
  * Every stage the runtime reports through {@link CfJobsLogEvent}. A union, not
@@ -272,9 +211,10 @@ async function settleDurableJobBatch(opts: {
  * stage should break their switch rather than fall silently into a default branch.
  *
  * - `invalid_payload` — no `_task`, or no handler registered for it.
- * - `unexpected`      — a lightweight handler threw; the message is retried.
- * - `failed`          — a handler called `ctx.fail()`.
- * - `dlq`             — a durable job exhausted its retries and was dead-lettered.
+ * - `unexpected`      — a lightweight handler threw and the message is retried, or
+ *   a job's `failed` callback did not complete.
+ * - `failed`          — a lightweight job ended: `ctx.fail()`, or its last try threw.
+ * - `dlq`             — a job exhausted its deliveries and was dead-lettered.
  * - `dlq-obsolete`    — a dead-letter delivery arrived after its row resolved.
  * - `dlq-failed`      — durable DLQ bookkeeping failed; the message was retried.
  * - `continuation-failed` — a terminal payload continuation failed to dispatch.
@@ -311,7 +251,8 @@ export interface CfJobsLogEvent {
   write?: DurableJobLifecycleWrite
 }
 
-export interface RunLightweightMessageOptions<Env = unknown, Db = unknown, Logger = unknown> {
+export interface RunLightweightMessageOptions<Env = unknown, Db = unknown, Logger = unknown, Queue extends string = string>
+  extends Pick<ConsumeQueueBatchOptions<Queue, Env, Db, Logger>, 'createJobScope' | 'isPermanentFailure' | 'retryDelaySeconds' | 'onTerminalFailure' | 'onObserverError'> {
   message: Pick<QueueMessage, 'id' | 'body' | 'attempts' | 'ack' | 'retry'>
   registry: DurableJobsRuntimeRegistry<Env, Db, Logger>
   createJobContext: ConsumerContextFactory<Env, Db, Logger>
@@ -326,20 +267,106 @@ export interface RunLightweightMessageOptions<Env = unknown, Db = unknown, Logge
 }
 
 export type RunLightweightMessageResult
-  = | { status: 'invalid' | 'duplicate' | 'dispatch-failed' | 'released' | 'failed' | 'completed' | 'errored' }
+  = | { status: 'invalid' | 'duplicate' | 'dispatch-failed' | 'released' | 'failed' | 'completed' | 'errored' | 'exhausted' }
 
-export async function runLightweightMessage<Env, Db, Logger>(
-  opts: RunLightweightMessageOptions<Env, Db, Logger>,
+type LightweightDefinition<Env, Db, Logger> = JobDefinition<string, unknown, string, Env, Db, Logger>
+
+function toLightweightJob(body: Record<string, unknown>, taskName: string, queue: string | undefined, attempts: number): DispatchableJob {
+  return {
+    id: `${taskName}:${typeof body.jobId === 'string'
+      ? body.jobId
+      : crypto.randomUUID()}`,
+    queue: queue ?? '',
+    payload: body,
+    attempts,
+    batchId: null,
+    siteId: typeof body.siteId === 'string'
+      ? body.siteId
+      : null,
+    userId: typeof body.userId === 'number'
+      ? body.userId
+      : null,
+  }
+}
+
+/**
+ * The row this message would have had. The consumer hooks take a `jobs` row, so
+ * a plain message gives them the same facts: payload, attempts, and the delay
+ * for each try. It has no stored history, so `retry_reasons` is `null`.
+ */
+function toLightweightRecord<Queue extends string, Env, Db, Logger>(
+  job: DispatchableJob,
+  taskName: string,
+  definition: LightweightDefinition<Env, Db, Logger>,
+): D1DurableJobRecord<Queue> {
+  const tries = resolveJobMaxAttempts(definition)
+  const nowSeconds = Math.floor(Date.now() / 1000)
+  return {
+    id: job.id,
+    queue: job.queue as Queue,
+    job_type: definition.jobType ?? taskName,
+    batch_id: null,
+    user_id: job.userId ?? null,
+    site_id: job.siteId ?? null,
+    partner_id: null,
+    trace_id: null,
+    unique_key: null,
+    payload: JSON.stringify(job.payload),
+    attempts: job.attempts,
+    max_attempts: tries ?? Number.POSITIVE_INFINITY,
+    backoff: JSON.stringify(Array.from(
+      {
+        length: Math.max(tries ?? 0, job.attempts, 1),
+      },
+      (_, index) => resolveJobRetryDelay(definition as Pick<JobDefinition<string, unknown, string, unknown, unknown, unknown>, 'backoff'>, index + 1),
+    )),
+    reserved_at: nowSeconds,
+    available_at: nowSeconds,
+    created_at: nowSeconds,
+    published_at: null,
+    last_dispatched_at: null,
+    dispatch_attempts: 0,
+    last_dispatch_error: null,
+    completed_at: null,
+    failed_at: null,
+    last_error: null,
+    retry_reasons: null,
+  }
+}
+
+type LightweightFollowUpOptions<Env, Db, Logger, Queue extends string>
+  = Pick<RunLightweightMessageOptions<Env, Db, Logger, Queue>, 'registry' | 'createJobContext' | 'onTerminalFailure' | 'onObserverError'>
+
+/** The durable path's follow-up, for a message whose `failed` input is its own body. */
+function createLightweightFollowUp<Env, Db, Logger, Queue extends string>(
+  opts: LightweightFollowUpOptions<Env, Db, Logger, Queue>,
+  job: DispatchableJob,
+  record: D1DurableJobRecord<Queue>,
+  scope: DurableJobScope<D1DurableJobRecord<Queue>> | undefined,
+) {
+  return createJobFollowUp({
+    onObserverError: opts.onObserverError,
+    onTerminalFailure: opts.onTerminalFailure ?? (({ error }) => runJobFailed({
+      registry: opts.registry,
+      envelope: job.payload,
+      error,
+      createContext: input => opts.createJobContext({ ...input, job, storedJob: job }),
+    })),
+  }, record, scope)
+}
+
+export async function runLightweightMessage<Env, Db, Logger, Queue extends string = string>(
+  opts: RunLightweightMessageOptions<Env, Db, Logger, Queue>,
 ): Promise<RunLightweightMessageResult> {
   const { message, registry, createJobContext, traceMarker } = opts
   const body = (message.body ?? {}) as Record<string, unknown>
   const taskName = typeof body._task === 'string'
     ? body._task
     : ''
-  const definition = taskName
+  const routing = taskName
     ? registry.getJobDefinition?.(taskName)
     : undefined
-  if (!definition) {
+  if (!routing) {
     opts.onLog?.({
       stage: 'invalid_payload',
       taskName,
@@ -357,91 +384,115 @@ export async function runLightweightMessage<Env, Db, Logger>(
     return { status: 'duplicate' }
   }
 
-  const job: DispatchableJob = {
-    id: `${taskName}:${typeof body.jobId === 'string'
-      ? body.jobId
-      : crypto.randomUUID()}`,
-    queue: definition.queue ?? '',
-    payload: body,
-    attempts: message.attempts,
-    batchId: null,
-    siteId: typeof body.siteId === 'string'
-      ? body.siteId
-      : null,
-    userId: typeof body.userId === 'number'
-      ? body.userId
-      : null,
-  }
-
-  try {
-    const dispatch = await dispatchRegisteredJob({
-      registry,
-      job,
-      traceMarker,
-      createContext: async ({ control }) => {
-        const ctx = await createJobContext({
-          job,
-          storedJob: job,
-          taskName,
-          payload: job.payload,
-          control,
-        })
-        return {
-          ...ctx,
-          async release(delaySeconds) {
-            control.handled = true
-            control.action = 'released'
-            control.delaySeconds = delaySeconds
-            await ctx.release(delaySeconds)
-          },
-          async fail(error) {
-            control.handled = true
-            control.action = 'failed'
-            control.error = error
-            await ctx.fail(error)
-          },
-        }
-      },
-    })
-    if (!dispatch.success) {
-      opts.onLog?.({
-        stage: 'invalid_payload',
-        taskName,
-        error: dispatch.error
-          ? formatJobError(dispatch.error)
-          : 'invalid payload',
-      })
-      opts.markDuplicate?.(message.id)
-      message.ack()
-      return { status: 'dispatch-failed' }
-    }
-    if (dispatch.control?.action === 'released') {
-      message.retry({ delaySeconds: dispatch.control.delaySeconds ?? 0 })
-      return { status: 'released' }
-    }
-    if (dispatch.control?.action === 'failed') {
-      opts.onLog?.({ stage: 'failed', taskName, error: dispatch.control.error })
-      opts.markDuplicate?.(message.id)
-      message.ack()
-      return { status: 'failed' }
-    }
+  // A module that does not load fails again in the dispatch below, which reports it.
+  const definition = await loadFullDefinition(registry, taskName).catch(() => undefined) ?? routing
+  const job = toLightweightJob(body, taskName, routing.queue, message.attempts)
+  const record = toLightweightRecord<Queue, Env, Db, Logger>(job, taskName, definition)
+  const scope = opts.createJobScope?.(record)
+  const followUp = createLightweightFollowUp(opts, job, record, scope)
+  const end = (failures: JobFollowUpFailures) => {
+    reportFollowUpFailures(failures, opts.onLog, { taskName })
     opts.markDuplicate?.(message.id)
     message.ack()
-    return { status: 'completed' }
   }
-  catch (error) {
-    // Rely on CF max_retries → DLQ for terminal exhaustion.
-    const delaySeconds = resolveJobRetryDelay(definition, message.attempts)
-    opts.onLog?.({
-      stage: 'unexpected',
+
+  const runOnce = (): Promise<DispatchResult> => dispatchRegisteredJob({
+    registry,
+    job,
+    traceMarker,
+    createContext: async ({ control }) => {
+      const ctx = await createJobContext({
+        job,
+        storedJob: job,
+        taskName,
+        payload: job.payload,
+        control,
+      })
+      return {
+        ...ctx,
+        async release(delaySeconds) {
+          control.handled = true
+          control.action = 'released'
+          control.delaySeconds = delaySeconds
+          await ctx.release(delaySeconds)
+        },
+        async fail(error) {
+          control.handled = true
+          control.action = 'failed'
+          control.error = error
+          await ctx.fail(error)
+        },
+      }
+    },
+  })
+  const run = await (scope?.wrapDispatch
+    ? scope.wrapDispatch(runOnce)
+    : runOnce()).then(
+    dispatch => ({ dispatch }),
+    (error: unknown) => ({ error }),
+  )
+
+  if ('error' in run) {
+    const { error } = run
+    const event = {
       taskName,
       error: describeCause(error),
       stack: describeCauseWithStack(error),
       cause: error,
-    })
+    }
+    if (isTerminalThrow(opts.isPermanentFailure, {
+      error,
+      storedJob: record,
+      attempts: message.attempts,
+      maxAttempts: resolveJobMaxAttempts(definition),
+    })) {
+      opts.onLog?.({ stage: 'failed', ...event })
+      end(await followUp.afterFailure({ status: 'exhausted', error }))
+      return { status: 'exhausted' }
+    }
+    const delaySeconds = typeof opts.retryDelaySeconds === 'function'
+      ? opts.retryDelaySeconds({ error, job: record })
+      : opts.retryDelaySeconds ?? resolveJobRetryDelay(definition, message.attempts)
+    opts.onLog?.({ stage: 'unexpected', ...event })
+    await followUp.observeRetry('errored', error)
     message.retry({ delaySeconds })
     return { status: 'errored' }
   }
+
+  const { dispatch } = run
+  if (!dispatch.success) {
+    opts.onLog?.({
+      stage: 'invalid_payload',
+      taskName,
+      error: dispatch.error
+        ? formatJobError(dispatch.error)
+        : 'invalid payload',
+    })
+    end(await followUp.afterFailure({
+      status: 'dispatch-failed',
+      error: dispatch.error
+        ? jobErrorToException(dispatch.error)
+        : new Error('Job dispatch failed'),
+      observed: { error: dispatch.error },
+    }))
+    return { status: 'dispatch-failed' }
+  }
+  if (dispatch.control?.action === 'released') {
+    await followUp.observeRetry('released', dispatch.control.error)
+    message.retry({ delaySeconds: dispatch.control.delaySeconds ?? 0 })
+    return { status: 'released' }
+  }
+  if (dispatch.control?.action === 'failed') {
+    opts.onLog?.({ stage: 'failed', taskName, error: dispatch.control.error })
+    end(await followUp.afterFailure({
+      status: 'failed',
+      error: new Error(dispatch.control.error ?? 'Job failed via ctx.fail()'),
+      observed: { error: dispatch.control.error },
+    }))
+    return { status: 'failed' }
+  }
+  end(await followUp.afterCompletion())
+  return { status: 'completed' }
 }
 
 // ============================================
@@ -475,7 +526,9 @@ export interface ConsumeQueueBatchOptions<Queue extends string, Env, Db, Logger>
    * costs one log line per message. See `trace-marker.ts`.
    */
   traceMarker?: boolean
-  // ── per-job hooks (durable path) — forwarded to runDurableJobMessage ──
+  // ── per-job hooks ──
+  // A plain `{ _task }` message has no row, so its hooks get a view of the
+  // message in the shape of one, with `retry_reasons: null`.
   createJobScope?: (storedJob: D1DurableJobRecord<Queue>) => DurableJobScope<D1DurableJobRecord<Queue>>
   isPermanentFailure?: (input: { error: unknown, storedJob: D1DurableJobRecord<Queue>, attempts: number, maxAttempts: number | undefined }) => boolean
   dispatchContinuations?: (input: { storedJob: D1DurableJobRecord<Queue>, stage: DurableJobContinuationStage }) => void | Promise<void>
@@ -583,25 +636,37 @@ function reportRunDiagnostics(
     })
     return
   }
-  const continuationFailures = 'continuationFailures' in run
-    ? run.continuationFailures ?? []
-    : []
+  reportFollowUpFailures({
+    continuationFailures: 'continuationFailures' in run
+      ? run.continuationFailures
+      : undefined,
+    terminalFailureCause: 'terminalFailureCause' in run
+      ? run.terminalFailureCause
+      : undefined,
+  }, onLog, { jobId })
+}
+
+function reportFollowUpFailures(
+  { continuationFailures = [], terminalFailureCause }: JobFollowUpFailures,
+  onLog: ((event: CfJobsLogEvent) => void) | undefined,
+  subject: Pick<CfJobsLogEvent, 'jobId' | 'taskName'>,
+): void {
   for (const failure of continuationFailures) {
     onLog?.({
       stage: 'continuation-failed',
-      jobId,
+      ...subject,
       error: describeCause(failure.cause),
       stack: describeCauseWithStack(failure.cause),
       cause: failure.cause,
     })
   }
-  if ('terminalFailureCause' in run && run.terminalFailureCause !== undefined) {
+  if (terminalFailureCause !== undefined) {
     onLog?.({
       stage: 'unexpected',
-      jobId,
-      error: `Terminal failure callback failed: ${describeCause(run.terminalFailureCause)}`,
-      stack: describeCauseWithStack(run.terminalFailureCause),
-      cause: run.terminalFailureCause,
+      ...subject,
+      error: `Terminal failure callback failed: ${describeCause(terminalFailureCause)}`,
+      stack: describeCauseWithStack(terminalFailureCause),
+      cause: terminalFailureCause,
     })
   }
 }
@@ -613,28 +678,35 @@ function createDefinitionTerminalFailure<Queue extends string, Env, Db, Logger>(
 }): NonNullable<RunDurableJobMessageOptions<D1DurableJobRecord<Queue>, DispatchableJob, { jobId: string, queue: string }, Env, Db, Logger>['onTerminalFailure']> {
   return async ({ error, storedJob }) => {
     const job = opts.toDispatchableJob(storedJob)
-    const envelope = job.payload as { _task?: unknown, [key: string]: unknown }
-    if (typeof envelope._task !== 'string')
-      throw jobErrorToException(jobErrors.noTask())
-    const definition = opts.registry.loadJobDefinition
-      ? await opts.registry.loadJobDefinition(envelope._task)
-      : opts.registry.getJobDefinition?.(envelope._task)
-    if (!definition?.failed)
-      return
-    const { _task, _continuations, _cfJobsSettlement, ...payload } = envelope
-    const parsed = parseJobInput(definition as never, payload)
-    if (!parsed.success)
-      throw jobErrorToException(jobErrors.invalidPayload(envelope._task, parsed.error))
-    const control = { handled: false }
-    const ctx = await opts.createJobContext({
-      job,
-      storedJob,
-      taskName: envelope._task,
-      payload,
-      control,
+    await runJobFailed({
+      registry: opts.registry,
+      envelope: job.payload,
+      error,
+      createContext: input => opts.createJobContext({ ...input, job, storedJob }),
     })
-    await definition.failed(parsed.data, ctx, error)
   }
+}
+
+/**
+ * A plain message acks when its job ends, so one that reaches the dead-letter
+ * queue never ended: the queue ran out of deliveries first. End it here.
+ */
+async function endDeadLetteredMessage<Queue extends string, Env, Db, Logger>(
+  opts: ConsumeQueueBatchOptions<Queue, Env, Db, Logger>,
+  body: Record<string, unknown>,
+  taskName: string,
+  attempts: number,
+): Promise<void> {
+  const definition = await loadFullDefinition(opts.registry, taskName)
+  if (!definition)
+    return
+  const job = toLightweightJob(body, taskName, definition.queue, attempts)
+  const record = toLightweightRecord<Queue, Env, Db, Logger>(job, taskName, definition)
+  const followUp = createLightweightFollowUp(opts, job, record, opts.createJobScope?.(record))
+  reportFollowUpFailures(await followUp.afterFailure({
+    status: 'exhausted',
+    error: new Error(DEAD_LETTER_EXCEPTION),
+  }), opts.onLog, { taskName })
 }
 
 /**
@@ -648,6 +720,11 @@ export async function consumeQueueBatch<Queue extends string, Env, Db, Logger>(
   opts: ConsumeQueueBatchOptions<Queue, Env, Db, Logger>,
 ): Promise<void> {
   const isDlq = opts.isDlqQueue ?? defaultIsDlqQueue
+  const onTerminalFailure = opts.onTerminalFailure ?? createDefinitionTerminalFailure({
+    registry: opts.registry,
+    toDispatchableJob: opts.repository.toDispatchableJob,
+    createJobContext: opts.createJobContext,
+  })
 
   if (isDlq(opts.batch.queue)) {
     for (const message of opts.batch.messages) {
@@ -662,24 +739,32 @@ export async function consumeQueueBatch<Queue extends string, Env, Db, Logger>(
         let stage: Extract<CfJobsLogStage, 'dlq' | 'dlq-obsolete'> = 'dlq'
         if (jobId) {
           // Laravel's "exhausted → failed_jobs" transition. Claim FIRST: only when
-          // the claim succeeds do WE own the terminal transition, so we failJob
-          // (move out of `jobs` — no leak, no sweep re-dispatch) and settle exactly
-          // once. A claim MISS means the row is already terminal, which means the
+          // the claim succeeds do WE own the terminal transition, so we terminate
+          // the job (move out of `jobs` — no leak, no sweep re-dispatch) and settle
+          // exactly once. A claim MISS means the row is already terminal, which means the
           // path that made it terminal (the consumer's fail/exhausted branch, or a
           // duplicate DLQ delivery) already settled it — settling again would
           // double-decrement `pending_jobs` and fire onFinish early.
           const claimed = await opts.repository.claimJob(jobId)
           if (claimed) {
-            await opts.repository.failJob(claimed, 'Exhausted retries (dead-letter queue)')
+            const ended = await terminateDurableJob({
+              lifecycle: opts.repository,
+              storedJob: claimed,
+              followUp: createJobFollowUp({ ...opts, onTerminalFailure }, claimed, opts.createJobScope?.(claimed)),
+              status: 'exhausted',
+              exception: DEAD_LETTER_EXCEPTION,
+              error: new Error(DEAD_LETTER_EXCEPTION),
+              persist: write => write().then(() => null),
+            })
             await settleDurableJobBatch({
               ...opts,
               jobId,
               batchId: claimed.batch_id,
               failed: true,
-              finish: opts.repository.completePendingSettlement
-                ? settle => opts.repository.completePendingSettlement!(claimed, 'failed', settle)
-                : undefined,
+              finish: settle => opts.repository.completePendingSettlement(claimed, 'exhausted', settle),
             })
+            if (ended._tag === 'terminated')
+              reportFollowUpFailures(ended.failures, opts.onLog, { jobId })
           }
           else {
             const noted = await opts.repository.noteDlqArrival(jobId, {
@@ -689,6 +774,9 @@ export async function consumeQueueBatch<Queue extends string, Env, Db, Logger>(
               ? 'dlq'
               : 'dlq-obsolete'
           }
+        }
+        else if (taskName) {
+          await endDeadLetteredMessage(opts, body, taskName, message.attempts)
         }
         opts.onLog?.({
           stage,
@@ -734,15 +822,7 @@ export async function consumeQueueBatch<Queue extends string, Env, Db, Logger>(
       ? body.jobId
       : undefined
     if (taskName) {
-      await runLightweightMessage({
-        message,
-        registry: opts.registry,
-        createJobContext: opts.createJobContext,
-        isDuplicate: opts.isDuplicate,
-        markDuplicate: opts.markDuplicate,
-        onLog: opts.onLog,
-        traceMarker: opts.traceMarker,
-      })
+      await runLightweightMessage({ ...opts, message })
     }
     else if (jobId) {
       const result = await runDurableJobBatchMessage({
@@ -766,11 +846,7 @@ export async function consumeQueueBatch<Queue extends string, Env, Db, Logger>(
         createJobScope: opts.createJobScope,
         isPermanentFailure: opts.isPermanentFailure,
         dispatchContinuations: opts.dispatchContinuations,
-        onTerminalFailure: opts.onTerminalFailure ?? createDefinitionTerminalFailure({
-          registry: opts.registry,
-          toDispatchableJob: opts.repository.toDispatchableJob,
-          createJobContext: opts.createJobContext,
-        }),
+        onTerminalFailure,
         onObserverError: opts.onObserverError,
         dispatchOnFinish: opts.dispatchOnFinish,
         onBatchProgress: opts.onBatchProgress,
@@ -778,15 +854,7 @@ export async function consumeQueueBatch<Queue extends string, Env, Db, Logger>(
       reportRunDiagnostics(result.run, opts.onLog, jobId)
     }
     else {
-      await runLightweightMessage({
-        message,
-        registry: opts.registry,
-        createJobContext: opts.createJobContext,
-        isDuplicate: opts.isDuplicate,
-        markDuplicate: opts.markDuplicate,
-        onLog: opts.onLog,
-        traceMarker: opts.traceMarker,
-      })
+      await runLightweightMessage({ ...opts, message })
     }
   }
 }
@@ -872,7 +940,9 @@ export interface CreateDurableJobsRuntimeOptions<
   dedup?: Set<string>
   /** Diagnostic log sink for DLQ / dropped lightweight messages. */
   onLog?: (event: CfJobsLogEvent) => void
-  // ── per-job hooks (durable path) ──
+  // ── per-job hooks ──
+  // They also run for a plain `{ _task }` message, which has no row. Its hooks
+  // get a view of the message in the shape of one, with `retry_reasons: null`.
   /** Per-job scope: wrap dispatch (e.g. telemetry) + observe each settlement. */
   createJobScope?: (storedJob: D1DurableJobRecord<Queue>) => DurableJobScope<D1DurableJobRecord<Queue>>
   /** Decide whether a thrown error is terminal (default: attempts >= max). */

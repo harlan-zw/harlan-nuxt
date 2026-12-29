@@ -9,8 +9,9 @@ import { formatJobError } from './errors'
 import { CF_QUEUE_MAX_DELAY_SECONDS, stableStringify } from './internal'
 import { createObjectMessageDedup } from './message-dedup'
 import { clampDelay, resolveJobMaxAttempts, resolveJobRetryDelay } from './policy'
-import { buildJobMessage, parseJobInput } from './registry'
+import { buildJobMessage } from './registry'
 import { resolveQueueSourceEnv } from './runtime-env'
+import { loadFullDefinition, runJobFailed } from './terminal'
 
 export { CF_QUEUE_MAX_DELAY_SECONDS } from './internal'
 
@@ -955,7 +956,6 @@ async function processRegisteredQueueMessage<Env extends Record<string, unknown>
       await runRegisteredJobFailed({
         ...input,
         taskName,
-        definition,
         job,
         payload,
       }, opts, error)
@@ -986,7 +986,10 @@ async function processRegisteredQueueMessage<Env extends Record<string, unknown>
     const queues = typeof opts.queues === 'function'
       ? opts.queues(runtimeConfigSource(input.env as Record<string, unknown>))
       : opts.queues
-    const maxAttempts = resolveJobMaxAttempts(definition)
+    // Routing metadata has no `backoff`, and no `tries` the build could not read.
+    const policy = await loadFullDefinition(opts.registry, taskName).catch(() => undefined) ?? definition
+    const tries = resolveJobMaxAttempts(policy)
+    const maxAttempts = tries
       ?? (typeof queues[input.logicalQueue] === 'object'
         ? (queues[input.logicalQueue] as { maxRetries?: number }).maxRetries
         : undefined)
@@ -996,8 +999,8 @@ async function processRegisteredQueueMessage<Env extends Record<string, unknown>
       const dlqBindingName = typeof opts.dlqBinding === 'function'
         ? opts.dlqBinding({ logicalQueue: input.logicalQueue, definition })
         : opts.dlqBinding ?? resolveDlqBinding(queues, input.logicalQueue)
+      let sent = false
       if (dlqBindingName) {
-        let sent: boolean
         try {
           sent = await sendQueueMessage(input.env as Record<string, unknown>, dlqBindingName, input.message.body)
         }
@@ -1011,28 +1014,29 @@ async function processRegisteredQueueMessage<Env extends Record<string, unknown>
           })
           throw dlqError
         }
-        if (sent) {
-          await opts.onDlq?.({ ...input, taskName, definition, job })
-          await runRegisteredJobFailed({
+      }
+      if (sent)
+        await opts.onDlq?.({ ...input, taskName, definition, job })
+      // `tries` ends the job with or without a DLQ producer. Without `tries`, an
+      // unsent message stays with the queue's own `max_retries` and DLQ.
+      if (sent || tries !== undefined) {
+        await runRegisteredJobFailed({
+          ...input,
+          taskName,
+          job,
+          payload,
+        }, opts, error)
+          .catch(failedError => reportRegisteredQueueError(opts, {
             ...input,
             taskName,
             definition,
             job,
-            payload,
-          }, opts, error)
-            .catch(failedError => reportRegisteredQueueError(opts, {
-              ...input,
-              taskName,
-              definition,
-              job,
-              error: failedError,
-            }))
-          markTerminal()
-          input.message.ack()
-          return
-        }
+            error: failedError,
+          }))
+        markTerminal()
+        input.message.ack()
+        return
       }
-      // No DLQ producer configured — let CF's own DLQ config handle it (ack to drop, or fall through).
     }
 
     const raw = opts.retryDelaySeconds?.({
@@ -1042,7 +1046,7 @@ async function processRegisteredQueueMessage<Env extends Record<string, unknown>
       job,
       error,
     })
-    ?? resolveJobRetryDelay(definition, input.message.attempts)
+    ?? resolveJobRetryDelay(policy, input.message.attempts)
     input.message.retry({
       delaySeconds: clampDelay(raw),
     })
@@ -1066,33 +1070,21 @@ async function reportRegisteredQueueError<Env extends Record<string, unknown>, D
 }
 
 async function runRegisteredJobFailed<Env extends Record<string, unknown>, Db, Logger>(
-  input: RegisteredQueueConsumerHookInput<Env> & {
-    logicalQueue: string
-    taskName: string
-    definition: AnyJobDefinition
-    job: DispatchableJob
-    payload: Record<string, unknown>
-  },
+  input: Omit<RegisteredQueueConsumerContextInput<Env>, 'definition' | 'control'>,
   opts: RegisterRegisteredQueueConsumerOptions<Env, Db, Logger>,
   error: unknown,
 ): Promise<void> {
-  const definition = opts.registry.loadJobDefinition
-    ? await opts.registry.loadJobDefinition(input.taskName)
-    : input.definition
-  if (!definition?.failed)
-    return
-  const { _task, _continuations, ...cleanPayload } = input.payload
-  const parsed = parseJobInput(definition as never, cleanPayload)
-  if (!parsed.success)
-    throw new Error(`Failed hook payload no longer matches task: ${input.taskName}`, { cause: parsed.error })
-  const control: JobControlResult = { handled: false }
-  const ctx = await opts.createContext({
-    ...input,
-    definition: definition as JobDefinition<string, unknown, string, Env, unknown, unknown>,
-    control,
-    payload: cleanPayload,
+  await runJobFailed({
+    registry: opts.registry,
+    envelope: input.payload,
+    error,
+    createContext: ({ definition, payload, control }) => opts.createContext({
+      ...input,
+      definition: definition as JobDefinition<string, unknown, string, Env, unknown, unknown>,
+      payload,
+      control,
+    }),
   })
-  await definition.failed(parsed.data, ctx, error)
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

@@ -149,6 +149,11 @@ export type D1DurableJobRepository<Queue extends string = string>
       stageJobs: (records: readonly DurableJobRecord<Queue>[]) => Promise<StageD1DurableJobsResult<Queue>>
       markJobsPublished: (ids: readonly string[], opts?: { at?: number }) => Promise<number>
       noteJobsDispatchFailure: (ids: readonly string[], cause: unknown, opts?: { at?: number }) => Promise<number>
+      completePendingSettlement: (
+        job: Pick<D1DurableJobRecord<Queue>, 'id' | 'attempts'>,
+        status: DurableJobSettlementStatus,
+        finish?: DurableJobSettlementFinish,
+      ) => Promise<DurableJobSettlementFinished>
       toDispatchableJob: (job: D1DurableJobRecord<Queue>) => {
         id: string
         queue: Queue
@@ -1325,6 +1330,8 @@ export function createD1DurableJobRepository<Queue extends string = string>(
     // `failed_jobs`. Native D1 uses one transactional batch for the move; small
     // test adapters without batch support retain the idempotent sequential
     // fallback. `max_attempts IS NOT NULL` leaves uncapped jobs untouched.
+    // The follow-up flag has the same shape as `settlementState`, so a row that
+    // nobody follows up here still gets `failed` and its batch settled by a consumer.
     async failStaleReservedJobs(query) {
       const now = query.now ?? currentUnixSeconds()
       const exception = query.error ?? 'stale-reservation: exhausted retries'
@@ -1335,7 +1342,15 @@ export function createD1DurableJobRepository<Queue extends string = string>(
           exception, attempts, max_attempts, failed_at
         )
         SELECT
-          id, queue, job_type, batch_id, user_id, site_id, partner_id, trace_id, unique_key, payload,
+          id, queue, job_type, batch_id, user_id, site_id, partner_id, trace_id, unique_key,
+          json_set(payload, '$._cfJobsSettlement', json_object(
+            'status', 'exhausted',
+            'attempts', attempts,
+            'token', 'initial:' || attempts,
+            'leaseUntil', CAST(? AS INTEGER),
+            'batches', json('[]'),
+            'done', json('false')
+          )),
           ? || ' (attempts=' || attempts
             || ', reserved ' || CAST(MAX(0, ? - reserved_at) AS INTEGER) || 's ago'
             || '; last error: ' || COALESCE(last_error, 'none')
@@ -1354,8 +1369,10 @@ export function createD1DurableJobRepository<Queue extends string = string>(
           AND attempts >= max_attempts
         ORDER BY reserved_at ASC
         LIMIT ?
-        RETURNING id, queue, batch_id AS batchId, job_type AS jobType, payload, attempts, exception
+        RETURNING id, queue, batch_id AS batchId, job_type AS jobType,
+          json_remove(payload, '$._cfJobsSettlement') AS payload, attempts, exception
       `).bind(
+        now + leaseSeconds,
         exception,
         now,
         now,
