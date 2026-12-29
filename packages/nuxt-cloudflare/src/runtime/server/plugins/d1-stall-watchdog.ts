@@ -4,7 +4,7 @@ import type { D1ProbeResult, D1StallProbePayload, D1StallWatchdog } from '../../
 import type { D1StallWatchdogOptions, RequestEventLike } from '../utils/d1-observability'
 import { defineNitroPlugin, useRuntimeConfig } from '#nuxt-cloudflare/nitro'
 import { createD1StallWatchdog, readD1BookmarkOrigin } from '../../../d1'
-import { readEventPath } from '../utils/d1-observability'
+import { readEventPath, selectActiveD1Probe } from '../utils/d1-observability'
 
 const D1_STALL_WATCHDOG = Symbol.for('@harlan-zw/nuxt-cloudflare:d1-stall-watchdog')
 
@@ -35,7 +35,10 @@ export default defineNitroPlugin((nitroApp: NitroApp) => {
         const payload: D1StallProbePayload = { probes: [], pins: [] }
         await (nitroApp.hooks.callHook as (name: string, payload: D1StallProbePayload) => Promise<void>)('d1:stall-probe', payload)
         return payload
-      })()
+      })().catch((err) => {
+        consumersPromise = undefined
+        throw err
+      })
     }
     return consumersPromise
   }
@@ -51,23 +54,7 @@ export default defineNitroPlugin((nitroApp: NitroApp) => {
         message: errorMessage(err),
       }
     }
-    if (!probes.length)
-      return { _tag: 'disabled' }
-    for (const probe of probes) {
-      let read
-      try {
-        read = probe(event)
-      }
-      catch (err) {
-        return {
-          _tag: 'unreadable',
-          message: errorMessage(err),
-        }
-      }
-      if (read)
-        return { _tag: 'probe', probe: read }
-    }
-    return { _tag: 'no-session' }
+    return selectActiveD1Probe(probes, event)
   }
 
   const pin = (event: H3Event): void => {
@@ -115,6 +102,12 @@ export default defineNitroPlugin((nitroApp: NitroApp) => {
   })
 
   nitroApp.hooks.hook('beforeResponse', (event) => {
+    stop(event as unknown as RequestEventLike)
+  })
+
+  // Nitro 2 redirects and raw `send()` responses bypass `beforeResponse` and
+  // invoke only `afterResponse`; stopping on both prevents leaked timers.
+  nitroApp.hooks.hook('afterResponse', (event) => {
     stop(event as unknown as RequestEventLike)
   })
 

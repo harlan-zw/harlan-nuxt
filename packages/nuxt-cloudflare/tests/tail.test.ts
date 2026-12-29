@@ -22,7 +22,8 @@ describe('normaliseTailPath', () => {
       .toBe('/api/tokens/:id')
   })
 
-  it('falls back to truncated raw input for unparseable URLs', () => {
+  it('falls back to truncated raw input without query strings for unparseable URLs', () => {
+    expect(normaliseTailPath('/callback?token=secret')).toBe('/callback')
     expect(normaliseTailPath('not a url', { maxLength: 5 })).toBe('not a')
   })
 })

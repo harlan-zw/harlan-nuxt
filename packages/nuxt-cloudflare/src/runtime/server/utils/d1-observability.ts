@@ -1,4 +1,5 @@
-import type { InfraTransientReason } from '../../../d1.ts'
+import type { H3Event } from 'h3'
+import type { D1ProbeResult, D1SessionProbe, D1StallProbePayload, InfraTransientReason } from '../../../d1.ts'
 import {
   classifyInfraFailure,
   D1_DEFAULT_MAX_EXPECTED_WAVES,
@@ -64,6 +65,57 @@ function parseNonNegativeInteger(name: string, value: number | undefined, fallba
   return resolved
 }
 
+/**
+ * Evaluates all registered probes and prefers any session currently blocked on
+ * an in-flight D1 wave (picking the oldest `waveStartedAt` when multiple are
+ * in flight), falling back to the first idle probe only when none are waiting.
+ */
+export function selectActiveD1Probe(
+  probes: D1StallProbePayload['probes'],
+  event: H3Event,
+): D1ProbeResult {
+  if (!probes.length)
+    return { _tag: 'disabled' }
+
+  let firstIdle: D1SessionProbe | null = null
+  let blocking: D1SessionProbe | null = null
+
+  for (const probe of probes) {
+    let read: D1SessionProbe | null
+    try {
+      read = probe(event)
+    }
+    catch (err) {
+      return {
+        _tag: 'unreadable',
+        message: err instanceof Error
+          ? err.message
+          : String(err),
+      }
+    }
+    if (!read)
+      continue
+    if (read.inFlight > 0) {
+      if (
+        !blocking
+        || (read.waveStartedAt !== null
+          && (blocking.waveStartedAt === null || read.waveStartedAt < blocking.waveStartedAt))
+      ) {
+        blocking = read
+      }
+    }
+    else if (!firstIdle) {
+      firstIdle = read
+    }
+  }
+
+  if (blocking)
+    return { _tag: 'probe', probe: blocking }
+  if (firstIdle)
+    return { _tag: 'probe', probe: firstIdle }
+  return { _tag: 'no-session' }
+}
+
 export function resolveD1StallWatchdogPolicy(
   input: boolean | D1StallWatchdogOptions | undefined,
 ): D1StallWatchdogPolicy {
@@ -72,10 +124,14 @@ export function resolveD1StallWatchdogPolicy(
   const opts = input === true
     ? {}
     : input
+  const earlyMs = parsePositiveMs('d1StallWatchdog.earlyMs', opts.earlyMs, D1_STALL_EARLY_MS)
+  const preCapMs = parsePositiveMs('d1StallWatchdog.preCapMs', opts.preCapMs, D1_STALL_PRE_CAP_MS)
+  if (earlyMs >= preCapMs)
+    throw new Error(`[nuxt-cloudflare] d1StallWatchdog.earlyMs (${earlyMs}) must be less than preCapMs (${preCapMs}).`)
   return {
     _tag: 'enabled',
-    earlyMs: parsePositiveMs('d1StallWatchdog.earlyMs', opts.earlyMs, D1_STALL_EARLY_MS),
-    preCapMs: parsePositiveMs('d1StallWatchdog.preCapMs', opts.preCapMs, D1_STALL_PRE_CAP_MS),
+    earlyMs,
+    preCapMs,
     minWaveMs: parseNonNegativeInteger('d1StallWatchdog.minWaveMs', opts.minWaveMs, D1_STALL_MIN_WAVE_MS),
   }
 }
@@ -122,7 +178,7 @@ export interface RequestEventLike {
   method?: string
   url?: { pathname?: string }
   req?: { url?: string, method?: string }
-  node?: { res?: { setHeader?: (name: string, value: string) => void } }
+  node?: { res?: { headersSent?: boolean, setHeader?: (name: string, value: string) => void } }
   res?: { headers?: Headers }
 }
 
@@ -203,7 +259,7 @@ function setRetryAfterHeader(event: RequestEventLike, seconds: number): void {
   const value = String(seconds)
   if (event.res?.headers && typeof event.res.headers.set === 'function')
     event.res.headers.set('retry-after', value)
-  if (typeof event.node?.res?.setHeader === 'function')
+  if (!event.node?.res?.headersSent && typeof event.node?.res?.setHeader === 'function')
     event.node.res.setHeader('retry-after', value)
 }
 

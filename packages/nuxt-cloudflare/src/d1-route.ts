@@ -158,7 +158,7 @@ export function laterD1Bookmark(
     return second
   if (!second)
     return first
-  return first.localeCompare(second) < 0
+  return first < second
     ? second
     : first
 }
@@ -339,12 +339,23 @@ function resolveReadGuard(input: boolean | D1ReadGuardOptions | undefined): Requ
     throw new TypeError('D1 readGuard.raceTimeoutMs must be a positive finite number')
   if (!Number.isFinite(hardTimeoutMs) || hardTimeoutMs <= 0)
     throw new TypeError('D1 readGuard.hardTimeoutMs must be a positive finite number')
+  if (raceTimeoutMs >= hardTimeoutMs)
+    throw new TypeError('D1 readGuard.raceTimeoutMs must be less than hardTimeoutMs')
   return {
     raceTimeoutMs,
     hardTimeoutMs,
     onStall: opts.onStall,
     onUnavailable: opts.onUnavailable,
   }
+}
+
+function unwrapRaceError(error: unknown): unknown {
+  if (error && typeof error === 'object' && 'errors' in error && Array.isArray((error as { errors?: unknown[] }).errors)) {
+    const errors = (error as { errors: unknown[] }).errors
+    // Prefer the primary-pinned retry error (`errors[1]`) over the stalled replica error (`errors[0]`).
+    return errors[1] ?? errors[0] ?? error
+  }
+  return error
 }
 
 function raceReadCall(
@@ -362,6 +373,7 @@ function raceReadCall(
   const firstPromise = first as Promise<unknown>
   let raceSettled = false
   let retryStarted = false
+  let raceTimer: ReturnType<typeof setTimeout> | undefined
   const startRetry = (): Promise<unknown> | null => {
     if (retryStarted || !retry)
       return null
@@ -375,7 +387,7 @@ function raceReadCall(
   }
 
   const raced = new Promise<unknown>((resolve, reject) => {
-    const timer = setTimeout(() => {
+    raceTimer = setTimeout(() => {
       if (raceSettled)
         return
       try {
@@ -396,7 +408,7 @@ function raceReadCall(
           (aggregateError) => {
             if (!raceSettled) {
               raceSettled = true
-              reject(aggregateError)
+              reject(unwrapRaceError(aggregateError))
             }
           },
         )
@@ -407,28 +419,30 @@ function raceReadCall(
       (value) => {
         if (!raceSettled) {
           raceSettled = true
-          clearTimeout(timer)
+          clearTimeout(raceTimer)
           resolve(value)
         }
       },
       (err) => {
-        if (raceSettled)
+        // If a primary retry is already racing `firstPromise`, let `Promise.any` settle from it.
+        if (raceSettled || retryStarted)
           return
-        if (!retryStarted && retry && isTransientD1Error(err)) {
-          clearTimeout(timer)
+        if (retry && isTransientD1Error(err)) {
+          clearTimeout(raceTimer)
           const second = startRetry()
           if (second) {
-            Promise.any([firstPromise, second]).then(
+            // `firstPromise` already rejected; settle directly from the primary retry so its real error propagates.
+            second.then(
               (value) => {
                 if (!raceSettled) {
                   raceSettled = true
                   resolve(value)
                 }
               },
-              (aggregateError) => {
+              (retryError) => {
                 if (!raceSettled) {
                   raceSettled = true
-                  reject(aggregateError)
+                  reject(retryError)
                 }
               },
             )
@@ -436,7 +450,7 @@ function raceReadCall(
           }
         }
         raceSettled = true
-        clearTimeout(timer)
+        clearTimeout(raceTimer)
         reject(err)
       },
     )
@@ -448,6 +462,8 @@ function raceReadCall(
       if (hardSettled)
         return
       hardSettled = true
+      raceSettled = true
+      clearTimeout(raceTimer)
       try {
         onUnavailable?.()
       }
@@ -910,21 +926,23 @@ export function adoptD1RequestSession(
  * `requestContext`. Honours any prior `adoptD1RequestSession()` or
  * `setD1RequestBookmark()` call.
  */
-export function getStickyD1RequestRoute<Session extends D1SessionLike>(
+function resolveStickyD1RequestRoute<Session extends D1SessionLike>(
   requestContext: Record<PropertyKey, unknown>,
   binding: string,
   database: D1SessionSource<Session>,
-  options: D1RequestRouteOptions = {},
+  options: D1RequestRouteOptions,
+  visited: Set<Record<PropertyKey, unknown>>,
 ): D1RequestRoute<Session> {
   const routes = getRequestMap<D1RequestRoute<Session>>(requestContext, REQUEST_D1_ROUTES)
   const existing = routes.get(binding)
   if (existing)
     return existing
 
+  visited.add(requestContext)
   const adoptions = readRequestMap<Record<PropertyKey, unknown>>(requestContext, REQUEST_D1_ADOPTIONS)
   const parentContext = adoptions?.get(binding) ?? adoptions?.get(ANY_BINDING)
-  if (parentContext && parentContext !== requestContext) {
-    const parentRoute = getStickyD1RequestRoute(parentContext, binding, database, options)
+  if (parentContext && !visited.has(parentContext)) {
+    const parentRoute = resolveStickyD1RequestRoute(parentContext, binding, database, options, visited)
     const adopted = parentRoute.adopt({
       now: options.now,
       slowQueryMs: options.slowQueryMs,
@@ -943,6 +961,15 @@ export function getStickyD1RequestRoute<Session extends D1SessionLike>(
   })
   routes.set(binding, route)
   return route
+}
+
+export function getStickyD1RequestRoute<Session extends D1SessionLike>(
+  requestContext: Record<PropertyKey, unknown>,
+  binding: string,
+  database: D1SessionSource<Session>,
+  options: D1RequestRouteOptions = {},
+): D1RequestRoute<Session> {
+  return resolveStickyD1RequestRoute(requestContext, binding, database, options, new Set())
 }
 
 /**

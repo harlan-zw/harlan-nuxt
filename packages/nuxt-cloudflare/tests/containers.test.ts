@@ -179,4 +179,37 @@ describe('createContainerBudgetGuard', () => {
     expect(await guard.checkFailureBudget()).toMatchObject({ _tag: 'Allowed', spentMs: 0 })
     expect((await guard.acquireSlot())._tag).toBe('Acquired')
   })
+
+  it('serializes concurrent recordUsage() writes so parallel slots never drop billed time', async () => {
+    const base = Date.parse('2026-08-15T14:00:00.000Z')
+    let clock = base
+    const store = new Map<string, unknown>()
+    const delayedStorage: ContainerBudgetStorage = {
+      async get<T>(key: string) {
+        await Promise.resolve()
+        return store.get(key) as T | undefined
+      },
+      async put<T>(key: string, value: T) {
+        await Promise.resolve()
+        store.set(key, value)
+      },
+    }
+
+    const guard = createContainerBudgetGuard({
+      storage: delayedStorage,
+      now: () => clock,
+      sleepAfterMs: 60_000,
+    })
+
+    // Fire two concurrent writes with advancing clock; serialized execution keeps both increments.
+    const first = guard.recordUsage('awake', base - 10_000)
+    clock = base + 30_000
+    const second = guard.recordUsage('awake', base + 20_000)
+    const [r1, r2] = await Promise.all([first, second])
+
+    expect(r1.ms).toBe(70_000)
+    expect(r2.ms).toBe(100_000)
+    expect(await guard.getSpentMs('awake')).toBe(100_000)
+    expect(() => guard.recordUsage('awake', 0)).toThrow(TypeError)
+  })
 })

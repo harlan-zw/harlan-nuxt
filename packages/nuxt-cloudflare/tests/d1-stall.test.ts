@@ -293,6 +293,7 @@ describe('module policy resolvers for D1 observability', () => {
       minWaveMs: 10_000,
     })
     expect(() => resolveD1StallWatchdogPolicy({ earlyMs: 0 })).toThrow('earlyMs')
+    expect(() => resolveD1StallWatchdogPolicy({ earlyMs: 85_000, preCapMs: 85_000 })).toThrow('earlyMs')
 
     expect(resolveD1HopTelemetryPolicy(false)).toEqual({ _tag: 'disabled' })
     expect(resolveD1HopTelemetryPolicy({ maxExpectedWaves: 5 })).toEqual({ _tag: 'enabled', maxExpectedWaves: 5 })
@@ -301,5 +302,22 @@ describe('module policy resolvers for D1 observability', () => {
     expect(resolveInfraTransient503Policy(undefined)).toEqual({ _tag: 'disabled' })
     expect(resolveInfraTransient503Policy({ retryAfterSeconds: 10 })).toEqual({ _tag: 'enabled', retryAfterSeconds: 10 })
     expect(() => resolveInfraTransient503Policy({ retryAfterSeconds: 1.5 })).toThrow('retryAfterSeconds')
+  })
+})
+
+describe('multi-database probe selection', () => {
+  it('prefers an in-flight probe (oldest wave) over an earlier idle probe', async () => {
+    const { selectActiveD1Probe } = await import('../src/runtime/server/utils/d1-observability')
+    const idle = makeProbe({ inFlight: 0, waveStartedAt: null, queries: 2 })
+    const newerWait = makeProbe({ inFlight: 1, waveStartedAt: 8_000, queries: 1 })
+    const olderWait = makeProbe({ inFlight: 1, waveStartedAt: 3_000, queries: 5 })
+
+    const selected = selectActiveD1Probe([
+      () => idle,
+      () => newerWait,
+      () => olderWait,
+    ], {} as never)
+
+    expect(selected).toEqual({ _tag: 'probe', probe: olderWait })
   })
 })

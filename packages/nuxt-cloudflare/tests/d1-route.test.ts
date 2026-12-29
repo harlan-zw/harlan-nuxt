@@ -315,4 +315,78 @@ describe('readGuard race and hard timeout', () => {
     })
     expect(route.isPinned()).toBe(true)
   })
+
+  it('lets an active primary retry win even when the stalled replica later rejects', async () => {
+    vi.useFakeTimers()
+    try {
+      let rejectReplica: ((err: unknown) => void) | undefined
+      let resolvePrimary: ((value: unknown) => void) | undefined
+      const d1 = createMockD1({
+        onExecute: (call) => {
+          if (call.constraint === 'first-unconstrained') {
+            return new Promise((_resolve, reject) => {
+              rejectReplica = reject
+            })
+          }
+          return new Promise((resolve) => {
+            resolvePrimary = resolve
+          })
+        },
+      })
+      const route = createD1RequestRoute(d1.database, {
+        consistency: { _tag: 'first-unconstrained' },
+        maxAttempts: 1,
+        readGuard: { raceTimeoutMs: 100, hardTimeoutMs: 500 },
+      })
+
+      const readPromise = route.session.prepare('SELECT 1').all()
+      await vi.advanceTimersByTimeAsync(100)
+      rejectReplica!(new Error('D1_ERROR: Replica disconnected from primary.'))
+      await Promise.resolve()
+      resolvePrimary!({
+        results: ['primary-won'],
+        meta: { served_by_primary: true },
+      })
+      await expect(readPromise).resolves.toMatchObject({
+        results: ['primary-won'],
+      })
+    }
+    finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('propagates the primary error instead of AggregateError when both replica and primary fail', async () => {
+    const { classifyInfraFailure } = await import('../src/d1')
+    const primaryError = new Error('D1_ERROR: D1 DB is overloaded.')
+    const d1 = createMockD1({
+      onExecute: (call) => {
+        if (call.constraint === 'first-unconstrained')
+          return Promise.reject(new Error('D1_ERROR: Replica disconnected from primary.'))
+        return Promise.reject(primaryError)
+      },
+    })
+    const route = createD1RequestRoute(d1.database, {
+      consistency: { _tag: 'first-unconstrained' },
+      maxAttempts: 1,
+      readGuard: { raceTimeoutMs: 5_000, hardTimeoutMs: 10_000 },
+    })
+
+    const err = await route.session.prepare('SELECT 1').all().catch(error => error)
+    expect(err).toBe(primaryError)
+    expect(classifyInfraFailure(err)).toEqual({ _tag: 'Transient', reason: 'd1-overloaded' })
+  })
+
+  it('rejects readGuard options where raceTimeoutMs >= hardTimeoutMs and guards mutual adoption cycles', () => {
+    const d1 = createMockD1()
+    expect(() => createD1RequestRoute(d1.database, {
+      readGuard: { raceTimeoutMs: 500, hardTimeoutMs: 500 },
+    })).toThrow(TypeError)
+
+    const a: Record<PropertyKey, unknown> = {}
+    const b: Record<PropertyKey, unknown> = {}
+    adoptD1RequestSession(a, b, 'DB')
+    adoptD1RequestSession(b, a, 'DB')
+    expect(() => getStickyD1RequestRoute(a, 'DB', d1.database)).not.toThrow()
+  })
 })

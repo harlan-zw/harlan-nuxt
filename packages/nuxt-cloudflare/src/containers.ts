@@ -175,6 +175,7 @@ export function createContainerBudgetGuard(options: ContainerBudgetGuardOptions)
   const createSlotId = options.createSlotId ?? (() => crypto.randomUUID())
   const prefix = options.storagePrefix ?? ''
   const slots = new Map<string, ContainerSlotMetadata>()
+  const usageQueues = new Map<ContainerBudgetKind, Promise<unknown>>()
 
   const storageKey = (budget: ContainerBudgetKind): string => `${prefix}${budget}`
 
@@ -272,16 +273,30 @@ export function createContainerBudgetGuard(options: ContainerBudgetGuardOptions)
 
     getSpentMs,
 
-    async recordUsage(budget: ContainerBudgetKind, sinceMs: number): Promise<ContainerBudgetUsage> {
-      const key = storageKey(budget)
-      const saved = await options.storage.get<ContainerBudgetUsage>(key)
-      const next = advanceContainerBudgetUsage(saved, {
-        sinceMs,
-        nowMs: now(),
-        sleepAfterMs: config.sleepAfterMs,
-      })
-      await options.storage.put(key, next)
-      return next
+    recordUsage(budget: ContainerBudgetKind, sinceMs: number): Promise<ContainerBudgetUsage> {
+      if (typeof sinceMs !== 'number' || !Number.isFinite(sinceMs) || sinceMs <= 0)
+        throw new TypeError('Container budget sinceMs must be a positive finite timestamp')
+
+      // Capture the caller's completion timestamp before awaiting the queue.
+      const recordedAtMs = now()
+      const previous = usageQueues.get(budget) ?? Promise.resolve()
+      const task = previous
+        .catch(() => {
+          // A prior storage failure must not permanently stall later budget writes.
+        })
+        .then(async () => {
+          const key = storageKey(budget)
+          const saved = await options.storage.get<ContainerBudgetUsage>(key)
+          const next = advanceContainerBudgetUsage(saved, {
+            sinceMs,
+            nowMs: recordedAtMs,
+            sleepAfterMs: config.sleepAfterMs,
+          })
+          await options.storage.put(key, next)
+          return next
+        })
+      usageQueues.set(budget, task)
+      return task
     },
   }
 }

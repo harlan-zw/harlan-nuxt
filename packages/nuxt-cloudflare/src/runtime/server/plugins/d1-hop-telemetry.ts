@@ -27,7 +27,10 @@ export default defineNitroPlugin((nitroApp: NitroApp) => {
         const payload: D1HopStatsPayload = { readers: [] }
         await (nitroApp.hooks.callHook as (name: string, payload: D1HopStatsPayload) => Promise<void>)('d1:hop-stats', payload)
         return payload.readers
-      })()
+      })().catch((err) => {
+        readersPromise = undefined
+        throw err
+      })
     }
     return readersPromise
   }
@@ -36,7 +39,16 @@ export default defineNitroPlugin((nitroApp: NitroApp) => {
     const reqEvent = event as unknown as H3Event & RequestEventLike
     if (!reqEvent?.context)
       return
-    const readers = await ensureReaders()
+    let readers: D1HopStatsPayload['readers']
+    try {
+      readers = await ensureReaders()
+    }
+    catch (err) {
+      console.error('[nuxt-cloudflare] d1-hop-telemetry hook failed', err instanceof Error
+        ? err.message
+        : String(err))
+      return
+    }
     if (!readers.length)
       return
 

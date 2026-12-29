@@ -141,8 +141,8 @@ export function normaliseTailPath(url: string, options: { maxLength?: number } =
     pathname = new URL(url).pathname
   }
   catch {
-    // Keep unparseable traces countable under their raw prefix rather than dropping the row.
-    return url.slice(0, maxLength)
+    // Strip any query string before keeping the raw prefix so secrets never leak.
+    return (url.split('?')[0] ?? '').slice(0, maxLength)
   }
   return pathname
     .split('/')
@@ -200,7 +200,10 @@ export function extractTailSliceId(
   if (!logs?.length)
     return ''
   const prefix = options.prefix ?? DEFAULT_SLICE_TRACE_MARKER_PREFIX
-  const pattern = options.pattern ?? DEFAULT_SLICE_ID_PATTERN
+  const rawPattern = options.pattern ?? DEFAULT_SLICE_ID_PATTERN
+  const pattern = rawPattern.global || rawPattern.sticky
+    ? new RegExp(rawPattern.source, rawPattern.flags.replace(/[gy]/g, ''))
+    : rawPattern
   for (let index = logs.length - 1; index >= 0; index--) {
     const parts = logs[index]?.message
     if (!Array.isArray(parts))
@@ -375,7 +378,7 @@ export function createTailWorker<Env extends Record<string, unknown> = DefaultTa
             }
           }
 
-          const okJobIndex = event.outcome === 'ok'
+          const okJobIndex = event.outcome === 'ok' && attribution.trigger === 'queue'
             ? findMatchingOkJobIndex(attribution.target, okJobIndexes)
             : undefined
           if (event.outcome === 'ok' && !okJobIndex)
