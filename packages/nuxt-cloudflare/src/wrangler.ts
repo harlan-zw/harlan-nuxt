@@ -135,6 +135,7 @@ export interface CloudflareDefaultOptions {
   compatibilityDate?: string
   logsSampleRate?: number
   partialBundles?: boolean
+  publicEgress?: boolean
   requiredSecrets?: readonly string[]
   tracesSampleRate?: number
   uploadSourceMaps?: boolean
@@ -524,11 +525,14 @@ function applyEnvironmentDefaults(
     ...(config.compatibility_flags ?? []),
     ...(authored.compatibility_flags ?? []),
   ])
-  const compatibilityFlags = withNodeCompatibilityFlags(
-    declaredFlags.length > 0
+  const compatibilityFlags = withNodeCompatibilityFlags([
+    ...(declaredFlags.length > 0
       ? declaredFlags
-      : (inherited.compatibility_flags ?? []),
-  )
+      : (inherited.compatibility_flags ?? [])),
+    ...(options.publicEgress
+      ? ['global_fetch_strictly_public']
+      : []),
+  ])
   // Workers Caching is the one policy the module keeps: it also decides whether
   // the caching Nitro plugin is registered, so both must follow one option.
   const authoredCache = config.cache ?? authored.cache ?? inherited.cache

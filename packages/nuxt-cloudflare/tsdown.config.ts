@@ -12,6 +12,8 @@ export default defineConfig({
         './src/d1',
         './src/d1-stats',
         './src/deploy',
+        './src/egress',
+        './src/public-url',
         './src/storage',
         './src/tail',
         './src/wrangler',

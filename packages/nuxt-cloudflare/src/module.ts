@@ -104,6 +104,12 @@ export interface ModuleOptions {
   }
   logsSampleRate?: number
   partialBundles?: boolean
+  /**
+   * Set `global_fetch_strictly_public`, which `@harlan-zw/nuxt-cloudflare/egress`
+   * requires. It sends every global `fetch` through the public Internet, also a
+   * request to your own zone. Disabled by default.
+   */
+  publicEgress?: boolean
   publicVarNames?: string[]
   requiredSecrets?: string[]
   sourceMaps?: boolean
@@ -314,6 +320,7 @@ export function configureNitroCloudflare(
     compatibilityDate: options.compatibilityDate,
     logsSampleRate: options.logsSampleRate,
     partialBundles: options.partialBundles,
+    publicEgress: options.publicEgress,
     requiredSecrets: options.requiredSecrets,
     tracesSampleRate: options.tracesSampleRate,
     uploadSourceMaps: options.sourceMaps ?? nitro.sourceMap ?? context.serverSourceMaps ?? false,

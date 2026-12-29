@@ -434,6 +434,20 @@ describe('applyCloudflareDefaults', () => {
     expect(config.secrets?.required).toEqual(['ROOT_ONLY_SECRET', 'MODULE_SECRET'])
   })
 
+  it('allows only public fetch peers in every environment when public egress is on', () => {
+    const config = {
+      env: {
+        production: {
+          compatibility_flags: ['enable_nodejs_http_modules'],
+        },
+      },
+    }
+    const on = applyCloudflareDefaults(config, { publicEgress: true })
+    expect(on.compatibility_flags).toContain('global_fetch_strictly_public')
+    expect(on.env?.production?.compatibility_flags).toEqual(expect.arrayContaining(['enable_nodejs_http_modules', 'global_fetch_strictly_public']))
+    expect(applyCloudflareDefaults(config).compatibility_flags).not.toContain('global_fetch_strictly_public')
+  })
+
   it('disables workers.dev only when a production route proves reachability', () => {
     expect(applyCloudflareDefaults({
       routes: [

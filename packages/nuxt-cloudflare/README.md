@@ -27,6 +27,7 @@ Nuxt Cloudflare applies defaults from production patterns already running in Nux
 - 📦 **Partial bundling**: Large Workers start faster; the Nuxt SEO Pro Worker dropped from 118ms to 81ms startup CPU.
 - 🔑 **Exact binding types**: A wrong binding name or stale binding type fails before it reaches production.
 - 🧰 **D1 primitives**: Session resets, lock contention, sticky primary routing, stall watchdogs, scheduled-task leases, and the 100-bind limit stop breaking your queries.
+- 🛡️ **Public egress**: A URL from a customer never reaches your private network, and a fault in your own deployment never reads as their outage.
 - 🛰️ **Tail Worker & Container guards**: Zero-dependency factories for OOM/job attribution (`./tail`) and per-tenant Container daily budgets (`./containers`).
 
 ## Installation
@@ -398,6 +399,86 @@ if (slot._tag === 'Rejected')
 ```
 
 It tracks non-overlapping awake and failure UTC daily windows (keeping platform faults out of the tenant's productive budget), prunes stale concurrent slots, and classifies non-billable Cloudflare capacity/rate refusals via `classifyContainerStartFailure`.
+
+### Public egress
+
+`@harlan-zw/nuxt-cloudflare/egress` fetches a URL that a customer gave you. It checks the host, every DNS answer, and every redirect.
+
+```ts
+import { parsePublicUrl, publicFetch, readCappedText } from '@harlan-zw/nuxt-cloudflare/egress'
+
+const parsed = parsePublicUrl(body.siteUrl)
+if (parsed._tag === 'Err')
+  return badRequest(parsed.failure.reason)
+
+const result = await publicFetch(parsed.url, {
+  signal: AbortSignal.timeout(10_000),
+  contentTypes: ['text/html'],
+})
+if (result._tag === 'Err')
+  return toVerdict(result.failure)
+
+const html = await readCappedText(result.response, 2_000_000)
+```
+
+`publicFetch` takes a `PublicUrl`, and only `parsePublicUrl` and `parseWebhookUrl` return one. A plain string does not compile. Every failure is a value:
+
+| `failure._tag` | Whose fault |
+| --- | --- |
+| `RefusedUrl`, `HostNotFound`, `TooManyRedirects`, `ContentType`, `BodyTooLarge`, `Timeout`, `Transport` | The target, or the network to it |
+| `OwnDeployment` | **Yours.** This Worker version cannot make public requests |
+
+Write the verdict as an exhaustive `switch` or a `Record<PublicFetchFailure['_tag'], …>`. TypeScript then stops you from reporting your own fault as an outage of a customer's site.
+
+- The result arrives with the headers, so you keep the status of a body that is too large. Read the body with `readCappedText` or `readCappedBytes`, or release it with `cancelResponseBody`.
+- `redirects: 'manual'` returns the redirect itself. A `POST` requires it, so a body never goes to a host you did not name.
+- Static `authorization`, `proxy-authorization`, and `cookie` headers stop at the first redirect to another origin. For any other secret, pass `headers` as a function of the URL.
+- `transport` sends a hop your way, for example through a service binding to your own zone. The policy still runs first.
+- A caller that cancels its own `signal` gets its own reason thrown. A timeout is a `Timeout` value.
+
+For outbound webhooks, parse the URL when you save it and again when you send:
+
+```ts
+import { parseWebhookUrl, publicFetch } from '@harlan-zw/nuxt-cloudflare/egress'
+
+const webhook = parseWebhookUrl(row.url, 'slack')
+if (webhook._tag === 'Ok')
+  await publicFetch(webhook.url, { method: 'POST', body, redirects: 'manual' })
+```
+
+The two parsers also ship in `@harlan-zw/nuxt-cloudflare/public-url`. That entry has no Node or Workers import, so a form and a shared contract can use it.
+
+#### Deployment
+
+On Node, the connection goes to the address that passed the check. Workers cannot do that: `fetch` resolves the name again. So on Workers `publicFetch` refuses to run unless both of these are true:
+
+1. The `global_fetch_strictly_public` flag is on. Set `nuxtCloudflare: { publicEgress: true }`. The flag also sends a request to your own zone through the public Internet.
+2. The running version has the tag `public-egress-v1-<40 character commit SHA>` in the `CF_VERSION_METADATA` binding. Deploy with `wrangler deploy --tag`. Miniflare and preview versions have no such tag, and a direct secret change removes it.
+
+Without them, the result is `OwnDeployment` with the reason `private-network-allowed` or `untagged-version`.
+
+#### What changes for each source site
+
+These rules replace three hand-written guards. Each row takes the strictest rule that was correct.
+
+| Rule | Behaviour changes for |
+| --- | --- |
+| A host without a dot, such as `https://intranet/`, is refused | Nuxt SEO fetches, gscdump webhooks |
+| `.lan` and `.intranet` are refused | gscdump webhooks, the Request Indexing Sitemap tool |
+| `.home.arpa` is refused | gscdump webhooks |
+| `.corp`, `.home`, and `.localdomain` are refused | All three, except the gscdump Sitemap authority |
+| 6to4 (`2002::/16`) and Teredo addresses are refused | The Request Indexing Sitemap tool |
+| Every IPv4-mapped IPv6 address is refused, also a public one | Fetches in all three |
+| Every DNS answer must be public | The Request Indexing Sitemap tool, webhooks in all three |
+| Only 301, 302, 303, 307, and 308 are redirects | Nuxt SEO |
+| Credentials stop at a redirect to another origin | All three |
+| A body stops at 8 MiB unless you set `maxBytes` | gscdump, Request Indexing |
+| A request without a `signal` ends after 30 seconds | All three |
+| Workers negotiate compression. The guard no longer asks for `identity` | Nuxt SEO |
+| A webhook URL has 2,048 characters or less, and loses its fragment | Nuxt SEO, Request Indexing |
+| A missing release tag is `OwnDeployment` and no longer a thrown error | All three |
+
+Two rules stay looser than one source, on purpose. Names under `nip.io` and `sslip.io` pass, because real sites use them and the DNS check covers the address behind them. Any port passes unless you set `ports: 'default'`, which is the rule of the Request Indexing Sitemap tool.
 
 ### Bindings
 
