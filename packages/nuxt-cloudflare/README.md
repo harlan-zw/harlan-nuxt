@@ -207,7 +207,36 @@ export default defineNuxtConfig({
 
 - `d1StallWatchdog`: arms two per-request timers (`earlyMs`: 20s, `preCapMs`: 85s) against consumers registered on the `d1:stall-probe` Nitro hook. Emits `d1.session_stalled` before Cloudflare's ~100s edge cap and calls registered `pins` when the request is blocked on an unsettled D1 wave.
 - `d1HopTelemetry`: reads per-request `D1HopStats` from readers registered on `d1:hop-stats` at response time. Logs `d1.query_slow` for slow queries and `d1.request_hops` when sequential waves exceed `maxExpectedWaves` or any session reset occurred.
-- `infraTransient503`: reclassifies unhandled transient D1 infrastructure 500 errors (`d1-overloaded`, `d1-reset`, `d1-connection`, `d1-unavailable`, `d1-storage-fault`) as retryable `503` responses with `Retry-After` and fires the `cloudflare:infra-transient` Nitro hook. Use `INFRA_TRANSIENT_SENTRY_PATTERNS` from `@harlan-zw/nuxt-cloudflare/d1` for matching Sentry Drop Rules.
+- `infraTransient503`: reclassifies unhandled transient D1 and KV infrastructure 500 errors as retryable `503` responses with `Retry-After` and fires the `cloudflare:infra-transient` Nitro hook.
+
+The module knows six reasons: `d1-overloaded`, `d1-reset`, `d1-connection`, `d1-unavailable`, `d1-storage-fault`, and `kv-unavailable`. A KV failure counts only with status 429 or 5xx. D1 CPU and memory errors, and the subrequest limit (`Too many API requests by single worker invocation`), stay ordinary 500 errors. The same request meets those limits again, so a retry only hides the fault.
+
+If your app has other failures that clear on retry, add their text once and pass the same object to all three readers. Then one failure never gets a 503 in one place and an error report in another:
+
+```ts
+// shared/infra-transient.ts
+export const EXTRA_SIGNALS = {
+  'r2-commit-ceiling': ['per-table R2 commit ceiling'],
+}
+```
+
+```ts
+import { infraTransientSentryPatterns } from '@harlan-zw/nuxt-cloudflare/d1'
+import { EXTRA_SIGNALS } from './shared/infra-transient'
+
+export default defineNuxtConfig({
+  nuxtCloudflare: {
+    infraTransient503: { extraSignals: EXTRA_SIGNALS },
+  },
+  nuxtSentry: {
+    policy: {
+      ignoreErrors: infraTransientSentryPatterns(EXTRA_SIGNALS)
+    },
+  },
+})
+```
+
+In a queue retry policy, call `classifyInfraFailure(error, EXTRA_SIGNALS)` from the same entry. Its `reason` type includes your own keys. Signals are case-insensitive substrings.
 
 ## Cost controls
 

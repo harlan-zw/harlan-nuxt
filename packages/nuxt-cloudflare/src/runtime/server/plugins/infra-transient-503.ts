@@ -3,7 +3,7 @@ import { defineNitroAppPlugin, useRuntimeConfig } from '#nuxt-cloudflare/nitro'
 import { installInfraTransient503 } from '../utils/d1-observability'
 
 /**
- * Reclassifies unhandled transient D1 infrastructure 500 errors as retryable
+ * Reclassifies unhandled transient D1 and KV infrastructure 500 errors as retryable
  * 503 responses with a `Retry-After` header before Nitro renders the error.
  *
  * Fires the optional `cloudflare:infra-transient` Nitro hook so host apps can
@@ -16,10 +16,11 @@ export default defineNitroAppPlugin((nitroApp) => {
   const config = useRuntimeConfig() as {
     nuxtCloudflare?: { infraTransient503?: InfraTransient503Options }
   }
-  const retryAfterSeconds = config.nuxtCloudflare?.infraTransient503?.retryAfterSeconds
+  const { retryAfterSeconds, extraSignals } = config.nuxtCloudflare?.infraTransient503 ?? {}
 
   installInfraTransient503(nitroApp as never, {
     retryAfterSeconds,
+    extraSignals,
     onTransient(payload: InfraTransientEventPayload) {
       const hooks = (nitroApp as { hooks?: { callHook?: (name: string, payload: InfraTransientEventPayload) => unknown } }).hooks
       if (typeof hooks?.callHook === 'function') {

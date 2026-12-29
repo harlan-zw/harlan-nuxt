@@ -100,6 +100,7 @@ export { createD1Stats, readD1Stats, recordD1Meta, recordD1Recovery, REQUEST_D1_
 
 export type {
   InfraFailureClass,
+  InfraTransientExtraSignals,
   InfraTransientReason,
 } from './d1-transient'
 export {
@@ -107,7 +108,7 @@ export {
   classifyInfraFailure,
   D1ReadUnavailableError,
   INFRA_TRANSIENT_RETRY_AFTER_SECONDS,
-  INFRA_TRANSIENT_SENTRY_PATTERNS,
   INFRA_TRANSIENT_SIGNALS,
+  infraTransientSentryPatterns,
   isInfraTransientReason,
 } from './d1-transient.ts'

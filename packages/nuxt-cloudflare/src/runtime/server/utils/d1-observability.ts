@@ -1,5 +1,5 @@
 import type { H3Event } from 'h3'
-import type { D1ProbeResult, D1SessionProbe, D1StallProbePayload, InfraTransientReason } from '../../../d1.ts'
+import type { D1ProbeResult, D1SessionProbe, D1StallProbePayload, InfraTransientExtraSignals, InfraTransientReason } from '../../../d1.ts'
 import {
   classifyInfraFailure,
   D1_DEFAULT_MAX_EXPECTED_WAVES,
@@ -42,6 +42,11 @@ export type D1HopTelemetryPolicy
 export interface InfraTransient503Options {
   /** Value written to `Retry-After` in seconds. Defaults to `5`. */
   retryAfterSeconds?: number
+  /**
+   * More failure texts that clear on retry, by reason. For example
+   * `{ 'r2-commit-ceiling': ['per-table R2 commit ceiling'] }`.
+   */
+  extraSignals?: InfraTransientExtraSignals
 }
 
 export type InfraTransient503Policy
@@ -49,6 +54,7 @@ export type InfraTransient503Policy
     | {
       readonly _tag: 'enabled'
       readonly retryAfterSeconds: number
+      readonly extraSignals?: InfraTransientExtraSignals
     }
 
 function parsePositiveMs(name: string, value: number | undefined, fallback: number): number {
@@ -162,6 +168,10 @@ export function resolveInfraTransient503Policy(
   const opts = input === true
     ? {}
     : input
+  for (const [reason, signals] of Object.entries(opts.extraSignals ?? {})) {
+    if (signals?.some(signal => signal.trim() === ''))
+      throw new Error(`[nuxt-cloudflare] infraTransient503.extraSignals.${reason} has a blank signal, which would match every error.`)
+  }
   return {
     _tag: 'enabled',
     retryAfterSeconds: parseNonNegativeInteger(
@@ -169,6 +179,7 @@ export function resolveInfraTransient503Policy(
       opts.retryAfterSeconds,
       INFRA_TRANSIENT_RETRY_AFTER_SECONDS,
     ),
+    extraSignals: opts.extraSignals,
   }
 }
 
@@ -214,12 +225,14 @@ export function readEventMethod(event: RequestEventLike | undefined): string {
 
 export interface InfraTransientEventPayload {
   readonly event: RequestEventLike
-  readonly reason: InfraTransientReason
+  /** A built-in reason, or a key of `extraSignals`. */
+  readonly reason: InfraTransientReason | (string & {})
   readonly retryAfterSeconds: number
 }
 
 export interface InfraTransient503RuntimeDeps {
   retryAfterSeconds?: number
+  extraSignals?: InfraTransientExtraSignals
   warn?: (message: string, details: Record<string, unknown>) => void
   onTransient?: (payload: InfraTransientEventPayload) => void
 }
@@ -289,7 +302,7 @@ function create503Error(error: Nitro3ErrorLike, headers: Headers): Nitro3ErrorLi
 }
 
 /**
- * Reclassifies unhandled transient D1 infrastructure 500 errors to retryable
+ * Reclassifies unhandled transient D1 and KV infrastructure 500 errors to retryable
  * 503 responses on Nitro 2 (`hooks.beforeEach('error')`).
  */
 export function answerLegacyInfraTransient(
@@ -302,7 +315,7 @@ export function answerLegacyInfraTransient(
   const response = error as { statusCode?: number, statusMessage?: string }
   if (response.statusCode !== 500)
     return false
-  const failure = classifyInfraFailure(error)
+  const failure = classifyInfraFailure(error, deps.extraSignals)
   if (failure._tag !== 'Transient')
     return false
 
@@ -340,7 +353,7 @@ export function installInfraTransient503(
       const status = error.status ?? error.statusCode
       if (status !== 500)
         return onError(error, event)
-      const failure = classifyInfraFailure(error)
+      const failure = classifyInfraFailure(error, deps.extraSignals)
       if (failure._tag !== 'Transient')
         return onError(error, event)
 
