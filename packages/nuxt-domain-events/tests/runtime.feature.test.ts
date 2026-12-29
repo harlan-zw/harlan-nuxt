@@ -81,7 +81,10 @@ describe('event runtime', () => {
     const report = await createGeneratedEventRuntime(registry, { observe: runtimeObserver })
       .dispatchEvent('test:event', { value: 'x' }, { observe: dispatchObserver })
 
-    expect(report.isolatedFailures).toEqual(['isolated'])
+    expect(report).toMatchObject({
+      _tag: 'dispatched-with-failures',
+      isolatedFailures: ['isolated'],
+    })
     expect(runtimeObserver).toHaveBeenCalledWith(expect.objectContaining({ _tag: 'listener-failed', listenerName: 'isolated' }))
     expect(dispatchObserver).toHaveBeenCalledWith(expect.objectContaining({ _tag: 'listener-failed', listenerName: 'isolated' }))
   })

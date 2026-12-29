@@ -834,12 +834,19 @@ function dispatchFailureDetail(state: RuntimeReportState, listenerNames: readonl
 }
 
 function toReport(prepared: Pick<PreparedEvent, 'eventId' | 'eventName'>, state: RuntimeReportState): DispatchReport {
-  return {
-    _tag: 'dispatched',
+  const report = {
     eventId: prepared.eventId,
     eventName: prepared.eventName,
     ...state,
   }
+  const [firstFailure, ...otherFailures] = state.isolatedFailures
+  return firstFailure === undefined
+    ? { ...report, _tag: 'dispatched' }
+    : {
+        ...report,
+        _tag: 'dispatched-with-failures',
+        isolatedFailures: [firstFailure, ...otherFailures],
+      }
 }
 
 function deliveryId(eventId: string, listenerName: string): string {

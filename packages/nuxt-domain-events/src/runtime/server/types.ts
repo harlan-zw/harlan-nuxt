@@ -56,6 +56,36 @@ export type ListenerExecution
     backoff?: readonly number[]
   }
 
+/**
+ * What is lost when a listener fails, and so which execution it may use.
+ * `durable` moves money, revokes access, deletes data or writes a record that
+ * nothing else writes: it must fail its producer or be queued.
+ * `best-effort` may be lost, and `recovery` says what repairs the loss or why
+ * the loss is acceptable. `collector` adds to an object that its producer reads.
+ * `telemetry` reports on the work and changes no product state.
+ */
+export type ListenerEffect = 'durable' | 'best-effort' | 'collector' | 'telemetry'
+
+export type ListenerEffectContract
+  = | { effect?: undefined, recovery?: never }
+    | {
+      effect: 'durable'
+      execution?: { _tag: 'sync', failure: 'propagate' } | Extract<ListenerExecution, { _tag: 'queued' }>
+      recovery?: never
+    }
+    | {
+      effect: 'best-effort'
+      execution: { _tag: 'sync' | 'deferred', failure: 'isolate' }
+      /** The task or job that repairs a lost run, or why the loss is acceptable. */
+      recovery: string
+    }
+    | {
+      effect: 'collector'
+      execution?: Extract<ListenerExecution, { _tag: 'sync' }>
+      recovery?: never
+    }
+    | { effect: 'telemetry', recovery?: never }
+
 export interface ListenerIdempotency<Payload> {
   key: (payload: Payload, context: ListenerContext) => string | Promise<string>
 }
@@ -93,7 +123,7 @@ export type ListenerDefinition<
   Event extends string = string,
   Payload = unknown,
   Services = unknown,
-> = ListenerDefinitionBase<Name, Event, Payload, Services> & (
+> = ListenerDefinitionBase<Name, Event, Payload, Services> & ListenerEffectContract & (
   | {
     /** Laravel-compatible default: serial, synchronous, propagating. */
     execution?: undefined
@@ -280,15 +310,29 @@ export interface QueuedDeliveryContext<Services = unknown> {
   signal?: AbortSignal
 }
 
-export interface DispatchReport {
-  _tag: 'dispatched'
+interface DispatchReportBase {
   eventId: string
   eventName: string
   syncCompleted: string[]
-  isolatedFailures: string[]
   deferredScheduled: string[]
   queued: string[]
 }
+
+/**
+ * An isolated listener that fails does not reject the dispatch. It changes the
+ * variant, so a caller that reports success must narrow `_tag` first. A deferred
+ * listener has not run yet, and its failure reaches only the observer.
+ */
+export type DispatchReport
+  = | DispatchReportBase & {
+    _tag: 'dispatched'
+    /** Always empty in this variant. */
+    isolatedFailures: string[]
+  }
+  | DispatchReportBase & {
+    _tag: 'dispatched-with-failures'
+    isolatedFailures: [string, ...string[]]
+  }
 
 export interface EventPlan {
   _tag: 'event-plan'
