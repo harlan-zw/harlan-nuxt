@@ -45,8 +45,8 @@ export interface McpClientIdentityClaim {
 export interface McpClientIdentityPolicy {
   /**
    * Brand words this server reserves. Compared as skeletons, so spacing,
-   * punctuation, case, full-width forms, diacritics and zero-width characters
-   * do not evade the rule. `['Acme Cloud']` blocks `Acme-Cloud` and
+   * punctuation, case, full-width forms, diacritics, zero-width characters and
+   * lookalikes from other scripts do not evade the rule. `['Acme Cloud']` blocks `Acme-Cloud` and
    * `acme_cloud` alike.
    */
   readonly reservedNames: readonly string[]

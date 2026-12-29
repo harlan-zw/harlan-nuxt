@@ -56,6 +56,9 @@ export type { McpOAuthEndpoints } from './endpoints'
 export { resolveMcpOAuthIdentity } from './identity'
 export type { McpOAuthIdentity } from './identity'
 
+export { mcpGrantLifetime, stampMcpClientRegistration } from './lifetime'
+export type { McpClientRegistrationDecision, McpGrantLifetime } from './lifetime'
+
 export { isMcpHostOwnedBy, mcpNameSkeleton, normalizeMcpPath } from './normalize'
 
 export { requireMcpPkce } from './pkce'

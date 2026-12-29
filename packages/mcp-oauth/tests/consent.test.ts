@@ -2,35 +2,39 @@ import { describe, expect, it } from 'vitest'
 import { createMcpConsentCacheControl, createMcpConsentFormAction } from '../src/index'
 
 describe('createMcpConsentFormAction', () => {
-  it('allows this server and the callback origin, and nothing else', () => {
-    expect(createMcpConsentFormAction('https://chatgpt.com/connector/oauth/x'))
-      .toEqual({ _tag: 'Ok', formAction: '\'self\' https://chatgpt.com' })
+  it.each([
+    'https://chatgpt.com/connector/oauth/x',
+    'https://example.com:8443/a/b?d=e',
+    'https://[2001:db8::1]/cb',
+  ])('allows every https hop after the web callback %s', (uri) => {
+    // Chrome checks `form-action` on each redirect hop, and chatgpt.com relays
+    // the code to platform.openai.com. An origin here blocks that hop.
+    expect(createMcpConsentFormAction(uri)).toEqual({ _tag: 'Ok', formAction: '\'self\' https:' })
   })
 
-  it('narrows a path-bearing callback to its origin', () => {
-    expect(createMcpConsentFormAction('https://example.com/a/b/c?d=e'))
-      .toEqual({ _tag: 'Ok', formAction: '\'self\' https://example.com' })
+  it('allows a loopback callback and the https page that it redirects to', () => {
+    expect(createMcpConsentFormAction('http://127.0.0.1:33418/callback'))
+      .toEqual({ _tag: 'Ok', formAction: '\'self\' http://127.0.0.1:33418 https:' })
+  })
+
+  it.each([
+    ['cursor://anysphere.cursor-mcp/oauth/callback', 'cursor:'],
+    ['com.example.app:/oauth', 'com.example.app:'],
+  ])('allows only the own scheme of the native callback %s', (uri, scheme) => {
+    expect(createMcpConsentFormAction(uri)).toEqual({ _tag: 'Ok', formAction: `'self' ${scheme}` })
   })
 
   it.each([
     'javascript:alert(1)',
     'data:text/html,x',
+    'vbscript:x',
     'file:///etc/passwd',
-    'foo://attacker.example',
+    'mailto:a@example.com',
+    'blob:https://example.com/x',
   ])('refuses to widen form-action for %s', (uri) => {
-    // The earlier version emitted the scheme for ANY non-special URL, so a
-    // registrant could pick `javascript:` and make every javascript: target a
-    // legal form destination, removing the mitigation exactly when an
-    // injected form would need it.
+    // A registrant who picks `javascript:` would make every javascript: target
+    // a legal form destination, exactly when an injected form needs it.
     expect(createMcpConsentFormAction(uri)).toEqual({ _tag: 'Ok', formAction: '\'self\'' })
-  })
-
-  it('falls back to self for a loopback callback, whose port varies', () => {
-    // CSP has no port wildcard, so an origin would pin the wrong port. The
-    // post-approval redirect is a navigation, not a form post, so nothing
-    // breaks.
-    expect(createMcpConsentFormAction('http://127.0.0.1:8787/callback'))
-      .toEqual({ _tag: 'Ok', formAction: '\'self\'' })
   })
 
   it('returns a decision instead of throwing on an unparseable callback', () => {
@@ -42,29 +46,10 @@ describe('createMcpConsentFormAction', () => {
     expect(createMcpConsentFormAction('')).toEqual({ _tag: 'Err', reason: 'unparseable_redirect_uri' })
   })
 
-  it('cannot emit a comma, which would split the CSP into two policies', () => {
-    // WHATWG permits `"` and `,` in a host, so this callback registers and its
-    // origin reached the header. A comma there is a policy separator, so the
-    // allowance silently stopped applying. The previous version of this test
-    // asserted on `;` and a space count and therefore passed on this input.
-    expect(createMcpConsentFormAction('https://a%22%2Cx.com/cb'))
-      .toEqual({ _tag: 'Ok', formAction: '\'self\'' })
-  })
-
-  it('emits nothing outside the host charset', () => {
-    for (const uri of ['https://a%22x.com/cb', 'https://a%2Cx.com/cb']) {
-      const decision = createMcpConsentFormAction(uri)
-
-      expect(decision).toEqual({ _tag: 'Ok', formAction: '\'self\'' })
-    }
-  })
-
-  it('keeps a legitimate origin, including a port and IPv6', () => {
-    // The positive control for the charset gate: it must not reject real hosts.
-    expect(createMcpConsentFormAction('https://example.com:8443/cb'))
-      .toEqual({ _tag: 'Ok', formAction: '\'self\' https://example.com:8443' })
-    expect(createMcpConsentFormAction('https://[2001:db8::1]/cb'))
-      .toEqual({ _tag: 'Ok', formAction: '\'self\' https://[2001:db8::1]' })
+  it.each(['http://a%22%2Cx.com/cb', 'http://a%22x.com/cb', 'http://a%2Cx.com/cb'])('never puts the host of %s in the header', (uri) => {
+    // WHATWG permits `"` and `,` in a host, and a comma splits a CSP value into
+    // two policies, so the allowance would silently stop applying.
+    expect(createMcpConsentFormAction(uri)).toEqual({ _tag: 'Ok', formAction: '\'self\'' })
   })
 })
 

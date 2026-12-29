@@ -1,3 +1,5 @@
+import { ASCII_BY_CONFUSABLE } from './confusables'
+
 /**
  * Normalisation, which is where both of this package's real defects lived.
  *
@@ -71,32 +73,37 @@ export function normalizeMcpPath(path: string): string {
 /**
  * Reduce a name to a comparison skeleton.
  *
- * `Acme Cloud`, `acmecloud`, `Acme-Cloud`, `Acme_Cloud`, `Acme.Cloud`, the
- * full-width spelling, a zero-width space between the words and an accented
- * `A` all reduce to `acmecloud`. The steps, in order and each load-bearing:
+ * Compare two results. Never show one: `Acme Cloud` becomes `acrnecloud`,
+ * because `rn` looks like `m`. These all reduce to that same skeleton:
+ * `Acme-Cloud`, `Acme_Cloud`, `Acme.Cloud`, `Acme|Cloud`, the full-width
+ * spelling, a zero-width space between the words, an accented `A`, a Cyrillic
+ * `\u0430`, and `Acme C1oud`. The steps, in order and each load-bearing:
  *
- * 1. NFKD folds full-width and other compatibility forms onto ASCII, and
- *    splits a precomposed letter into its base plus a combining mark (NFKC
- *    would leave `A-acute` whole, so the mark strip below would find nothing).
- * 2. Combining marks (`\p{M}`) go, so a diacritic is not a disguise.
- * 3. Format and control characters (`\p{Cf}`, `\p{Cc}`) go: zero-width space,
- *    word joiner and the bidi overrides are invisible on a consent page and
- *    were each enough to evade a regex over the raw string.
- * 4. Case folds.
+ * 1. Characters that look like ASCII become ASCII (Unicode UTS #39 data).
+ * 2. NFKD folds compatibility forms onto ASCII, and splits a precomposed
+ *    letter into its base plus a combining mark (NFKC would leave `A-acute`
+ *    whole, so the mark strip below would find nothing).
+ * 3. Combining marks (`\p{M}`), format and control characters (`\p{Cf}`,
+ *    `\p{Cc}`) go: a diacritic is no disguise, and a zero-width space, word
+ *    joiner or bidi override is invisible on a consent page.
+ * 4. Case folds, with the lookalikes folded before and after it. A Greek
+ *    capital Nu looks like `N`, but a small nu looks like `v`.
  * 5. Everything that is not a letter or a number goes, which covers the
- *    hyphen, dot and underscore spellings a `\s*` join misses.
- *
- * NOT covered: cross-script homoglyphs that NFKD leaves alone, such as a
- * Cyrillic `а` for a Latin `a`, or a digit `0` for a letter `O`. Catching
- * those needs a confusables table, which is more than this package should
- * carry. The consent page's unverified marker is the backstop for them.
+ *    separators that a `\s*` join misses.
+ * 6. `i` becomes `l`, as a capital `I` did in step 1. Without it a brand in
+ *    capitals would differ from the same brand in lower case.
  */
 export function mcpNameSkeleton(value: string): string {
-  return value
+  const plain = foldConfusables(value)
     .normalize('NFKD')
     .replaceAll(/[\p{M}\p{Cf}\p{Cc}]/gu, '')
-    .toLowerCase()
+  return foldConfusables(foldConfusables(plain).toLowerCase())
     .replaceAll(/[^\p{L}\p{N}]/gu, '')
+    .replaceAll('i', 'l')
+}
+
+function foldConfusables(value: string): string {
+  return Array.from(value, character => ASCII_BY_CONFUSABLE.get(character) ?? character).join('')
 }
 
 /**

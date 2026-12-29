@@ -21,6 +21,15 @@ describe('assessMcpClientName', () => {
   })
 
   it.each([
+    '検索助手',
+    'Поиск данных',
+    'Αναζήτηση',
+    'Résumé Helper',
+  ])('accepts the unrelated name %s', (name) => {
+    expect(assessMcpClientName(name, policy)).toEqual({ _tag: 'Ok' })
+  })
+
+  it.each([
     'Acme Cloud Pro',
     'acmecloud',
     'Acme-Cloud',
@@ -31,6 +40,8 @@ describe('assessMcpClientName', () => {
     'Ａｃｍｅ Ｃｌｏｕｄ',
     'Ácme Cloud',
     'Official gscdump connector',
+    '\u0410cme Cl\u043Eud',
+    'gs\u0441dum\u0440',
   ])('refuses %j', (name) => {
     // `Acme-Cloud` is the case that matters most: it is the more natural
     // spelling of the brand and a `\s*`-joined regex let it straight through.

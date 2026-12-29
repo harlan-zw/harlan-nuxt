@@ -50,31 +50,48 @@ describe('normalizeMcpPath', () => {
 
 describe('mcpNameSkeleton', () => {
   it.each([
-    'Acme Cloud',
     'acmecloud',
+    'ACME  CLOUD',
     'Acme-Cloud',
     'Acme.Cloud',
     'Acme_Cloud',
-    'ACME  CLOUD',
-    'Acme​Cloud',
-    'Acme⁠Cloud',
-    'Acme‮Cloud',
-    'Аcme Cloud'.replace('А', 'A'),
+    'Acme\u200BCloud',
+    'Acme\u2060Cloud',
+    'Acme\u202ECloud',
     'Ａｃｍｅ Ｃｌｏｕｄ',
     'Ácme Cloud',
-  ])('reduces %j to acmecloud', (input) => {
-    expect(mcpNameSkeleton(input)).toBe('acmecloud')
+    // Cyrillic А, с, е, С, о; Greek Α and Ο; digits 0 and 1; capital I; roman numeral ⅼ.
+    '\u0410cme Cloud',
+    'A\u0441m\u0435 \u0421l\u043Eud',
+    '\u0391cme CL\u039FUD',
+    'Acme C10ud',
+    'Acme CIoud',
+    'Acme C\u217Coud',
+    'Acrne Cloud',
+    '\u{1D400}\u{1D41C}\u{1D426}\u{1D41E} Cloud',
+  ])('reduces %j to the skeleton of Acme Cloud', (input) => {
+    expect(mcpNameSkeleton(input)).toBe(mcpNameSkeleton('Acme Cloud'))
   })
 
-  it('does NOT fold a cross-script homoglyph', () => {
-    // Recorded as a known limit rather than implied by an absent case. A
-    // Cyrillic a survives NFKD, so `Cl\u0430ude` is not `claude`; catching it
-    // needs a confusables table and the unverified marker is the backstop.
-    expect(mcpNameSkeleton('Cl\u0430ude')).not.toBe('claude')
+  it.each([
+    ['kiwi', 'K\u0456w\u0456'],
+    ['Linear', 'LINEAR'],
+    ['Jira', '\u0408ira'],
+    ['Figma', '\u03DCigma'],
+    ['Zephyr', '\u0396ephy\u0433'],
+    ['Vault Q', '\u2164ault \u051A'],
+    ['Hub', '\u041Dub'],
+  ])('covers a brand with any Latin letter: %s', (brand, spoof) => {
+    expect(mcpNameSkeleton(spoof)).toBe(mcpNameSkeleton(brand))
   })
 
-  it('keeps digits, so a numeric brand is comparable', () => {
-    expect(mcpNameSkeleton('Web 2.0 Tools')).toBe('web20tools')
+  it.each([
+    ['Acme Cloud', 'Acme Clown'],
+    ['Acme Cloud', '検索助手'],
+    ['Acme Cloud', 'Поиск данных'],
+    ['Web 2 Tools', 'Web 3 Tools'],
+  ])('keeps %s and %s apart', (left, right) => {
+    expect(mcpNameSkeleton(left)).not.toBe(mcpNameSkeleton(right))
   })
 
   it('reduces a punctuation-only name to nothing', () => {

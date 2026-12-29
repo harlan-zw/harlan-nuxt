@@ -31,6 +31,8 @@ export interface McpBearerChallengeInput {
    */
   error?: McpBearerErrorCode
   scope?: string
+  /** What the person does next. RFC 6750 allows printable ASCII without quotes or backslashes. */
+  description?: string
 }
 
 /**
@@ -49,6 +51,8 @@ export function createMcpBearerChallenge(input: McpBearerChallengeInput): string
     parts.push(`error="${quoteAuthParam(input.error)}"`)
   if (input.scope)
     parts.push(`scope="${quoteAuthParam(input.scope)}"`)
+  if (input.description)
+    parts.push(`error_description="${input.description.replaceAll(/[^\x20-\x7E]|["\\]/g, '')}"`)
   return parts.join(', ')
 }
 

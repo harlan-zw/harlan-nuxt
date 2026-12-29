@@ -51,6 +51,14 @@ describe('createMcpBearerChallenge', () => {
     })).toBe('Bearer resource_metadata="https://example.com/rm", error="insufficient_scope", scope="mcp:write"')
   })
 
+  it('tells the person what to do next, in the characters that RFC 6750 allows', () => {
+    expect(createMcpBearerChallenge({
+      resourceMetadataUrl: 'https://example.com/rm',
+      error: 'invalid_token',
+      description: 'Connect "Acme" again \\ caf\u00E9\r\nX-Injected: 1',
+    })).toBe('Bearer resource_metadata="https://example.com/rm", error="invalid_token", error_description="Connect Acme again  cafX-Injected: 1"')
+  })
+
   it('cannot be made to inject an extra auth-param through the metadata url', () => {
     // A `"` is a legal host character, so a poisoned Host header reached this
     // interpolation and closed the quoted string early.
