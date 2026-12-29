@@ -38,7 +38,7 @@ export async function runTerminalizedJobFailure<Env extends Record<string, unkno
   if (!opts.createContext)
     return { _tag: 'context-unavailable', taskName }
 
-  const { _task, _continuations, ...cleanPayload } = envelope
+  const { _task, _continuations, _cfJobsSettlement, ...cleanPayload } = envelope
   const parsed = parseJobInput(definition as never, cleanPayload)
   if (!parsed.success)
     throw new Error(`Terminalized job payload no longer matches task: ${taskName}`, { cause: parsed.error })

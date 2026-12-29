@@ -1,7 +1,7 @@
 import type { D1DatabaseLike, D1PreparedStatementLike, JobContext, JobControlResult, JobDefinition, JobMetricsEvent } from '#cf-jobs/server'
 import { DatabaseSync } from 'node:sqlite'
 import { describe, expect, it, vi } from 'vitest'
-import { consumeQueueBatch, createDurableJobsRuntime, createParentJobBatch, parseDurableJobFailureEvidence, prepareDurableJob, recoverDurableJobs, runDurableJobBatchMessage, runLightweightMessage } from '#cf-jobs/server'
+import { consumeQueueBatch, createDurableJobsRuntime, createParentJobBatch, defineJob, defineJobRegistry, parseDurableJobFailureEvidence, prepareDurableJob, recoverDurableJobs, runDurableJobBatchMessage, runLightweightMessage } from '#cf-jobs/server'
 
 function prepare(name: string, payload: Record<string, unknown>) {
   return prepareDurableJob({
@@ -952,6 +952,223 @@ describe('consumeBatch DLQ idempotency (Codex review Area 2/3)', () => {
       error: `${stage} unavailable`,
       cause: error,
     }))
+  })
+})
+
+describe('every way a durable job ends runs `failed`', () => {
+  type Failed = (payload: { siteId: string }, ctx: JobContext<unknown, unknown, unknown>, error: unknown) => Promise<void>
+
+  async function setupFailing(failed: Failed, extra: Record<string, unknown> = {}) {
+    const continuations: string[] = []
+    const settled: Array<{ status: string, permanent: boolean }> = []
+    const logs: Array<{ stage: string, error?: string, cause?: unknown }> = []
+    const context = await setup({}, {
+      registry: defineJobRegistry([
+        defineJob({
+          name: 'work',
+          queue: 'q',
+          input: {
+            safeParse: (value: unknown) => typeof (value as { siteId?: unknown }).siteId === 'string'
+              ? { success: true as const, data: value as { siteId: string } }
+              : {
+                  success: false as const,
+                  error: new Error('siteId is required'),
+                },
+          },
+          handle: async () => {},
+          failed,
+        }),
+        defineJob({
+          name: 'finish',
+          queue: 'q',
+          handle: async () => {},
+        }),
+      ]),
+      createJobScope: () => ({
+        onSettled: ({ status, permanent }: { status: string, permanent: boolean }) => { settled.push({ status, permanent }) },
+      }),
+      dispatchContinuations: ({ stage }: { stage: string }) => { continuations.push(stage) },
+      onLog: (event: typeof logs[number]) => { logs.push(event) },
+      onObserverError: () => {},
+      ...extra,
+    })
+    const { jobIds } = await context.runtime.createBatch({
+      jobs: [await prepare('work', { siteId: 's1' })],
+      onFinish: { name: 'finish', payload: {} },
+    })
+    context.messages.length = 0
+    const batch = () => context.d1._db.prepare('SELECT pending_jobs, failed_jobs FROM job_batches').get()
+    return {
+      ...context,
+      jobId: jobIds[0]!,
+      continuations,
+      settled,
+      logs,
+      batch,
+    }
+  }
+
+  it('runs it for a dead-lettered job, after the row is in failed_jobs', async () => {
+    const seen: unknown[] = []
+    const { d1, runtime, jobId, continuations, settled, logs, batch } = await setupFailing(async (payload, _ctx, error) => {
+      seen.push({
+        payload,
+        error: (error as Error).message,
+        failedRows: rows(d1, 'failed_jobs'),
+      })
+    })
+    const message = msg(jobId)
+
+    await runtime.consumeBatch({
+      queue: 'q-dlq',
+      messages: [message],
+    })
+
+    expect(seen).toEqual([
+      {
+        payload: { siteId: 's1' },
+        error: 'Exhausted retries (dead-letter queue)',
+        failedRows: 1,
+      },
+    ])
+    expect(continuations).toEqual(['catch', 'finally'])
+    expect(settled).toEqual([
+      { status: 'exhausted', permanent: true },
+    ])
+    expect(batch()).toEqual({ pending_jobs: 0, failed_jobs: 1 })
+    expect(logs.map(event => event.stage)).toEqual(['dlq'])
+    expect(message.ack).toHaveBeenCalledOnce()
+  })
+
+  it('still settles and acks a dead-lettered job whose callback throws, and reports the defect', async () => {
+    const defect = new Error('card update failed')
+    const { runtime, jobId, logs, batch } = await setupFailing(async () => {
+      throw defect
+    })
+    const message = msg(jobId)
+
+    await runtime.consumeBatch({
+      queue: 'q-dlq',
+      messages: [message],
+    })
+
+    expect(batch()).toEqual({ pending_jobs: 0, failed_jobs: 1 })
+    expect(message.ack).toHaveBeenCalledOnce()
+    expect(logs).toContainEqual(expect.objectContaining({ stage: 'unexpected', cause: defect }))
+  })
+
+  it('reports a job whose payload no longer parses, because `failed` cannot run with it', async () => {
+    const failed = vi.fn(async () => {})
+    const { d1, runtime, jobId, logs } = await setupFailing(failed)
+    d1._db.prepare('UPDATE jobs SET payload = ? WHERE id = ?').run(JSON.stringify({ _task: 'work' }), jobId)
+
+    const result = await runtime.consumeMessage(msg(jobId))
+
+    expect(result.run).toMatchObject({
+      status: 'dispatch-failed',
+      terminalFailureCause: expect.any(Error),
+    })
+    expect(failed).not.toHaveBeenCalled()
+    expect(logs).toContainEqual(expect.objectContaining({
+      stage: 'unexpected',
+      error: expect.stringContaining('Invalid payload for task: work'),
+    }))
+  })
+
+  it('fails a dead-lettered row when createJobScope throws, and reports the defect', async () => {
+    const defect = new Error('scope defect')
+    const failed = vi.fn(async () => {})
+    const observed: unknown[] = []
+    const { d1, runtime, jobId, batch } = await setupFailing(failed, {
+      createJobScope: () => {
+        throw defect
+      },
+      onObserverError: ({ cause }: { cause: unknown }) => { observed.push(cause) },
+    })
+    const message = msg(jobId)
+
+    await runtime.consumeBatch({
+      queue: 'q-dlq',
+      messages: [message],
+    })
+
+    expect(rows(d1, 'failed_jobs')).toBe(1)
+    expect(failed).toHaveBeenCalledOnce()
+    expect(batch()).toEqual({ pending_jobs: 0, failed_jobs: 1 })
+    expect(message.ack).toHaveBeenCalledOnce()
+    expect(observed).toEqual([defect])
+  })
+
+  it('releases a claimed row and keeps the batch going when createJobScope throws', async () => {
+    const { d1, runtime, jobId } = await setupFailing(async () => {}, {
+      createJobScope: ({ id }: { id: string }) => {
+        if (id === jobId)
+          throw new Error('scope defect')
+        return {}
+      },
+    })
+    const sibling = await prepare('work', { siteId: 's2' })
+    await runtime.enqueue(sibling)
+    const first = msg(jobId)
+    const second = msg(sibling.id)
+
+    await runtime.consumeBatch({
+      queue: 'q',
+      messages: [first, second],
+    })
+
+    expect(first.retry).toHaveBeenCalledOnce()
+    expect(second.ack).toHaveBeenCalledOnce()
+    expect(d1._db.prepare('SELECT reserved_at, last_error FROM jobs WHERE id = ?').get(jobId)).toEqual({
+      reserved_at: null,
+      last_error: 'scope defect',
+    })
+  })
+
+  it('runs it for a job whose isolate died on its last attempt, through the queue consumer', async () => {
+    vi.useFakeTimers({
+      toFake: ['Date'],
+    })
+    try {
+      const failed = vi.fn(async () => {})
+      const { d1, runtime, jobId, messages, continuations, batch } = await setupFailing(failed)
+      const deliverAll = async () => {
+        for (const body of messages.splice(0).filter(message => message.jobId === jobId)) {
+          await runtime.consumeMessage({
+            body,
+            ack: vi.fn(),
+            retry: vi.fn(),
+          })
+        }
+      }
+      await runtime.repository.claimJob(jobId)
+      d1._db.prepare('UPDATE jobs SET max_attempts = 1 WHERE id = ?').run(jobId)
+
+      vi.setSystemTime(Date.now() + 901_000)
+      const reaped = await recoverDurableJobs(runtime.repository, runtime.publisher, { limit: 10 })
+      expect(reaped.terminalizedJobs).toEqual([
+        expect.objectContaining({ id: jobId, payload: '{"_task":"work","siteId":"s1"}' }),
+      ])
+
+      vi.setSystemTime(Date.now() + 901_000)
+      await recoverDurableJobs(runtime.repository, runtime.publisher, { limit: 10 })
+      await deliverAll()
+
+      expect(failed).toHaveBeenCalledOnce()
+      expect(failed).toHaveBeenCalledWith({ siteId: 's1' }, expect.anything(), expect.objectContaining({
+        message: expect.stringContaining('exhausted retries'),
+      }))
+      expect(continuations).toEqual(['catch', 'finally'])
+      expect(batch()).toEqual({ pending_jobs: 0, failed_jobs: 1 })
+
+      vi.setSystemTime(Date.now() + 901_000)
+      await recoverDurableJobs(runtime.repository, runtime.publisher, { limit: 10 })
+      await deliverAll()
+      expect(failed).toHaveBeenCalledOnce()
+    }
+    finally {
+      vi.useRealTimers()
+    }
   })
 })
 

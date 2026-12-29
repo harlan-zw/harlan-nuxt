@@ -145,7 +145,7 @@ LIMIT ${limit}`
 }
 
 /** Columns carried verbatim from a failed row back to the active row. */
-const CARRIED_COLUMNS = 'id, queue, job_type, batch_id, user_id, site_id, partner_id, trace_id, unique_key, payload'
+const CARRIED_COLUMNS = 'id, queue, job_type, batch_id, user_id, site_id, partner_id, trace_id, unique_key'
 
 /**
  * Move failed rows back into the active table with attempts reset and
@@ -165,8 +165,9 @@ export function retrySql(opts: { id?: string, queue?: string, all?: boolean }, t
     opts.id && `id = ${sqlString(opts.id)}`,
     opts.queue && `queue = ${sqlString(opts.queue)}`,
   )
-  return `INSERT OR IGNORE INTO ${t.jobs} (${CARRIED_COLUMNS}, attempts, max_attempts, available_at, created_at)
-SELECT ${CARRIED_COLUMNS}, 0, max_attempts, unixepoch(), unixepoch() FROM ${t.failed} ${where};
+  // The follow-up flag belongs to the failure, not to the new run.
+  return `INSERT OR IGNORE INTO ${t.jobs} (${CARRIED_COLUMNS}, payload, attempts, max_attempts, available_at, created_at)
+SELECT ${CARRIED_COLUMNS}, json_remove(payload, '$._cfJobsSettlement'), 0, max_attempts, unixepoch(), unixepoch() FROM ${t.failed} ${where};
 DELETE FROM ${t.failed} ${where};`
 }
 

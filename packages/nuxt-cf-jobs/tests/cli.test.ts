@@ -1,4 +1,6 @@
+import { DatabaseSync } from 'node:sqlite'
 import { describe, expect, it } from 'vitest'
+import { d1DurableJobMigrationSql } from '#cf-jobs/server'
 import { D1ResolutionError, selectD1Database } from '../src/cli/d1'
 import {
   activeJobsSql,
@@ -44,6 +46,24 @@ describe('cli queries', () => {
     expect(sql).toContain(`SELECT id, queue, job_type`)
     expect(sql).toContain(`, 0, max_attempts, unixepoch(), unixepoch() FROM failed_jobs WHERE id = 'job_1'`)
     expect(sql).toContain(`DELETE FROM failed_jobs WHERE id = 'job_1'`)
+  })
+
+  it('retry drops the follow-up flag of the failure it replaces', () => {
+    const db = new DatabaseSync(':memory:')
+    for (const statement of d1DurableJobMigrationSql)
+      db.exec(statement)
+    db.prepare(`INSERT INTO failed_jobs (id, queue, job_type, payload, exception, attempts, max_attempts, failed_at) VALUES ('job_1', 'q', 'work', ?, 'boom', 3, 3, 1)`)
+      .run(JSON.stringify({
+        _task: 'work',
+        siteId: 's1',
+        _cfJobsSettlement: { status: 'exhausted', done: false },
+      }))
+
+    db.exec(retrySql({ id: 'job_1' }))
+
+    expect(db.prepare('SELECT payload, attempts FROM jobs').all()).toEqual([
+      { payload: '{"_task":"work","siteId":"s1"}', attempts: 0 },
+    ])
   })
 
   it('retry requires a target', () => {

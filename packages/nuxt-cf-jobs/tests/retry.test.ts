@@ -27,6 +27,19 @@ describe('parseFailedJobEnvelope', () => {
     })
   })
 
+  it('drops the follow-up flag, which belongs to the failure and not to the new run', () => {
+    const json = JSON.stringify({
+      _task: 'a',
+      x: 1,
+      _cfJobsSettlement: { status: 'exhausted', done: false },
+    })
+    expect(parseFailedJobEnvelope(json)).toEqual({
+      _tag: 'ok',
+      name: 'a',
+      payload: { x: 1 },
+    })
+  })
+
   it('flags a payload with no `_task` as not retryable', () => {
     expect(parseFailedJobEnvelope(JSON.stringify({ x: 1 }))).toEqual({ _tag: 'no-task' })
     expect(parseFailedJobEnvelope(JSON.stringify({ _task: '', x: 1 }))).toEqual({ _tag: 'no-task' })
@@ -51,8 +64,21 @@ describe('redispatchFailedJob', () => {
       forget,
     })
     expect(result).toEqual({ _tag: 'redispatched', name: 'pro:scan', jobId: 'job_new' })
-    expect(enqueue).toHaveBeenCalledWith('pro:scan', { siteId: 's_1' })
+    expect(enqueue).toHaveBeenCalledWith('pro:scan', { siteId: 's_1' }, { queue: undefined })
     expect(forget).toHaveBeenCalledOnce()
+  })
+
+  it('sends the job back to the queue it failed on', async () => {
+    const enqueue = vi.fn(async () => 'job_new')
+    await redispatchFailedJob({
+      loadFailure: async () => ({
+        payload: JSON.stringify({ _task: 'pro:assess-site', siteId: 's_1' }),
+        queue: 'assessmentInteractive',
+      }),
+      enqueue,
+      forget: async () => {},
+    })
+    expect(enqueue).toHaveBeenCalledWith('pro:assess-site', { siteId: 's_1' }, { queue: 'assessmentInteractive' })
   })
 
   it('returns not-found without enqueueing when the row is absent', async () => {

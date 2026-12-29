@@ -132,10 +132,10 @@ Common job options:
 | Option | Purpose |
 | --- | --- |
 | `input` | Validate payloads with a `safeParse()` compatible schema. |
-| `tries` | Set the total attempt limit. |
+| `tries` | Set the total attempt limit, in both [delivery modes](#choose-a-delivery-mode). |
 | `backoff` | Set a retry delay, a delay sequence, or a function of the attempt number. |
 | `middleware` | Wrap the handler with shared job middleware. |
-| `failed` | Run job-specific failure handling. |
+| `failed` | Run once when the job [ends in failure](#how-a-job-fails). |
 | `unique` / `uniqueId` | Deduplicate active durable jobs by payload or a custom key. |
 | `broadcast` | Replace the default lifecycle channels with an app-specific event. |
 
@@ -245,10 +245,38 @@ assertQueueBindings()
 | Dispatch | `getQueue(...).send(payload)` | `prepareJob()` then `runtime.enqueue(record)` |
 | Storage | Cloudflare Queue only | D1 row plus Cloudflare Queue message |
 | Consumer | `registerQueueConsumer()` | `runtime.consumeBatch()` |
+| `tries`, `backoff`, `failed` | Yes | Yes |
+| `unique` | No, it needs a D1 row | Yes |
 | Best for | Short, idempotent work | Work that needs recovery, history, batches, or live progress |
 | CLI state | No | Yes |
 
 Both modes use the same `defineJob` files and generated types. Cloudflare Queues deliver at least once, so make each handler safe to run twice. The durable path claims the D1 row before each run, and the CLI can show every step of the lifecycle.
+
+### How a job fails
+
+The job definition owns the retry policy. Both delivery modes read it, so a job
+behaves the same however you dispatch it.
+
+- A throw retries after `backoff`. Without `backoff`, a lightweight message waits
+  10s, doubled per attempt, up to 300s. A durable job retries at once.
+- The job ends when its attempts reach `tries`, or when it calls `ctx.fail()`.
+  Then `failed` runs, and the message acks.
+- If the queue runs out of deliveries first, the message goes to the dead-letter
+  queue. `runtime.consumeBatch()` runs `failed` for it there.
+
+A lightweight message with no `tries` retries until the queue's own
+`max_retries`. A durable job with no `tries` gets three attempts.
+
+`failed` can run again if the Worker dies while it runs, so make it safe to
+repeat. If `failed` throws, the job still ends, and the error goes to `onLog` and
+`onObserverError`. A payload that no longer matches `input` cannot reach `failed`,
+so the consumer reports that too.
+
+`createDurableRuntime()` accepts `isPermanentFailure`, `retryDelaySeconds` and
+`createJobScope` to change the policy for every job. If `createJobScope` throws, only
+that job's attempt fails. They apply to lightweight
+messages as well. A lightweight message has no row, so its hooks receive the same
+fields read from the message, with `retry_reasons: null`.
 
 ## Durable jobs
 
@@ -489,13 +517,31 @@ createDurableRuntime({
 })
 ```
 
-`terminalFailureContext` points to an app module that exports
-`createReconcileJobContext`. If your jobs have `failed` callbacks, set it. An
-isolate can die during its final claim. The stale reaper then commits the
-`failed_jobs` row and must rebuild your app services to run `failed`. Without
-this module, the reaper keeps the `failed_jobs` row and logs an error, but it
-skips `failed`. The package cannot build your database and logger context for
-you.
+An isolate can die during a job's last attempt. The reconcile sweep then moves
+the row to `failed_jobs` and settles its batch. `terminalFailureContext` points to
+an app module that exports `createReconcileJobContext`. With it, the sweep runs
+`failed` at once. Without it, the sweep sends the job to its queue after the
+follow-up lease (at least 900s), and your consumer runs `failed` with its own
+context. A job with `catch` or `finally` continuations always takes that second
+path, because only your consumer can dispatch them.
+
+### Retry a failed job
+
+`redispatchFailedJob()` sends a `failed_jobs` row again as a new job, then deletes
+the row. Return `queue` from `loadFailure` and pass it on in `enqueue`. Without it,
+a job that runs on more than one queue goes back to its default queue.
+
+```ts
+await redispatchFailedJob({
+  loadFailure: () => db.select({ payload: failedJobs.payload, queue: failedJobs.queue })
+    .from(failedJobs)
+    .where(eq(failedJobs.id, id))
+    .get()
+    .then(row => row ?? null),
+  enqueue: (name, payload, { queue }) => enqueueJob(name, payload, { queue }),
+  forget: () => db.delete(failedJobs).where(eq(failedJobs.id, id)).run().then(() => undefined),
+})
+```
 
 ### Lost attempts
 
