@@ -97,6 +97,15 @@ export function booleanLiteralValue(node: unknown): boolean | undefined {
     : undefined
 }
 
+/** Every element as a string, or `undefined` when one of them is not a literal. */
+export function stringTupleValue(node: unknown): string[] | undefined {
+  const array = unwrap(node)
+  const values = stringArrayValue(array)
+  return array?.type === 'ArrayExpression' && Array.isArray(array.elements) && values.length === array.elements.length
+    ? values
+    : undefined
+}
+
 export function stringArrayValue(node: unknown): string[] {
   if (!isStaticAstNode(node) || node.type !== 'ArrayExpression' || !Array.isArray(node.elements))
     return []

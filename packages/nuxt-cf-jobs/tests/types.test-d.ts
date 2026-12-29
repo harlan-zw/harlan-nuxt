@@ -7,7 +7,8 @@
 // which never covered `src/runtime/server` — the runtime shipped untypechecked, and
 // a `@ts-expect-error` living in a normal `*.test.ts` was silently vacuous.
 
-import type { CfJobsLogEvent, CfJobsLogStage, JobMetricsEvent, JobMetricsEventBase } from '#cf-jobs/server'
+import type { CfJobsApp, CfJobsLogEvent, CfJobsLogStage, JobMetricsEvent, JobMetricsEventBase, QueueNameOf } from '#cf-jobs/server'
+import { defineJob } from '#cf-jobs/server'
 
 const base: JobMetricsEventBase = {
   jobId: 'j1',
@@ -123,3 +124,118 @@ function classify(stage: CfJobsLogStage): 'warn' | 'error' {
   }
 }
 void classify
+
+// ── defineJob: a producer sees the input side, the handler sees the output ──
+
+/** The Standard Schema surface of `z.object({ userId: z.string(), teamId: z.string().default('') })`. */
+declare const lifecycleInput: {
+  'safeParse': (value: unknown) => { success: true, data: { userId: string, teamId: string } } | { success: false, error: Error }
+  '~standard': { types?: { input: { userId: string, teamId?: string }, output: { userId: string, teamId: string } } }
+}
+
+const lifecycle = defineJob({
+  name: 'user/lifecycle',
+  queue: 'maintenance',
+  input: lifecycleInput,
+  async handle(payload) {
+    const teamId: string = payload.teamId
+    void teamId
+  },
+})
+const scan = defineJob({
+  name: 'perf/scan',
+  queue: 'scans',
+  unique: true,
+  uniqueId: payload => payload.scanId,
+  async handle(_payload: { scanId: string }) {},
+})
+const assess = defineJob({
+  name: 'site/assess',
+  queue: 'assessment',
+  lanes: ['assessment', 'assessmentInteractive'],
+  async handle(_payload: { siteId: string }) {},
+})
+const report = defineJob({
+  name: 'site/report',
+  queue: 'reports',
+  async handle(_payload: { siteId: string }) {},
+})
+
+defineJob({
+  name: 'site/misrouted',
+  queue: 'maintenance',
+  // @ts-expect-error `lanes` must include the job's own queue.
+  lanes: ['assessment', 'assessmentInteractive'],
+  async handle() {},
+})
+
+declare const app: CfJobsApp<readonly [typeof lifecycle, typeof scan, typeof assess, typeof report]>
+
+// ── getQueue: only a job that a plain message can carry ─────────────────────
+
+void app.getQueue(lifecycle).send({ userId: 'u1' })
+void app.getQueue(undefined, report).sendBatch([
+  { siteId: 's1' },
+])
+void app.buildJobPayload('user/lifecycle', { userId: 'u1' })
+// @ts-expect-error `userId` has no default.
+void app.getQueue(lifecycle).send({ teamId: 't1' })
+// @ts-expect-error `unique` needs a D1 row, so a plain send cannot honour it.
+app.getQueue(scan)
+// @ts-expect-error The same rule with an event or env source.
+app.getQueue({}, scan)
+// @ts-expect-error A plain send cannot name a lane.
+app.getQueue(assess)
+
+// ── prepareJob: `lane` exactly when the job declares `lanes` ────────────────
+
+void app.prepareJob({
+  name: 'user/lifecycle',
+  payload: { userId: 'u1' },
+})
+void app.prepareJob({
+  name: 'perf/scan',
+  payload: { scanId: 'x' },
+})
+void app.prepareJob({
+  name: 'site/assess',
+  payload: { siteId: 's1' },
+  lane: 'assessmentInteractive',
+})
+void app.prepareJob({
+  name: 'site/report',
+  payload: { siteId: 's1' },
+  route: { queue: 'reports', jobType: 'report' },
+})
+// @ts-expect-error `lane` is required: without it the job lands on its slow default.
+void app.prepareJob({
+  name: 'site/assess',
+  payload: { siteId: 's1' },
+})
+void app.prepareJob({
+  name: 'site/assess',
+  payload: { siteId: 's1' },
+  lane: 'assessment',
+  // @ts-expect-error `route` would bypass the lanes.
+  route: { queue: 'assessment', jobType: 'x' },
+})
+void app.prepareJob({
+  name: 'site/assess',
+  payload: { siteId: 's1' },
+  // @ts-expect-error Not a lane of this job.
+  lane: 'reports',
+})
+void app.prepareJob({
+  name: 'site/report',
+  payload: { siteId: 's1' },
+  // @ts-expect-error This job has one queue, so there is no lane to name.
+  lane: 'reports',
+})
+void app.prepareJob({
+  name: 'site/report',
+  // @ts-expect-error A wrong field name.
+  payload: { siteID: 's1' },
+})
+
+const queue: QueueNameOf<readonly [typeof assess, typeof report]> = 'assessmentInteractive'
+void queue

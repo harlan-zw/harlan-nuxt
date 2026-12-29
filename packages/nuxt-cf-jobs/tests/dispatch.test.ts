@@ -1235,6 +1235,36 @@ describe('nuxt-cf-jobs dispatch kernel', () => {
     })).rejects.toThrow('Invalid payload for task: demo/registered')
   })
 
+  it('routes a job to the lane its producer names, with the job\'s own type', async () => {
+    const registry = defineJobRegistry([
+      defineJob({
+        name: 'site/assess',
+        queue: 'assessment',
+        lanes: ['assessment', 'interactive'],
+        jobType: 'assessment',
+        async handle(_payload: { siteId: string }) {},
+      }),
+    ])
+
+    const record = await prepareRegisteredDurableJob(registry, {
+      name: 'site/assess',
+      payload: { siteId: 's1' },
+      lane: 'interactive',
+      continuations: {
+        then: [
+          {
+            name: 'site/assess',
+            payload: { siteId: 's2' },
+            queue: 'interactive',
+          },
+        ],
+      },
+    })
+
+    expect(record).toMatchObject({ queue: 'interactive', jobType: 'assessment' })
+    expect(record).not.toHaveProperty('lane')
+  })
+
   it('stores serializable job continuations without passing them to handlers', async () => {
     const seen: unknown[] = []
     const registry = defineJobRegistry([
@@ -2226,7 +2256,7 @@ describe('nuxt-cf-jobs dispatch kernel', () => {
         logical: 'default',
         binding: 'Q',
         cfQueueName: 'cf-q',
-        maxRetries: 5,
+        retries: { maxRetries: 4, job: 'demo/slow', tries: 5 },
       },
     ])).toEqual([
       expect.objectContaining({ reason: 'max-retries-too-low' }),

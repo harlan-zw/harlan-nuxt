@@ -9,9 +9,10 @@ import type {
 import type {
   AnyJobDefinition,
   JobDefinitionByName,
+  JobInputByName,
   JobNameOf,
-  JobPayloadByName,
   LazyJobEntry,
+  PlainQueueJob,
   QueueNameOf,
 } from './registry'
 import type {
@@ -116,10 +117,10 @@ export function createCfJobsApp<const Jobs extends readonly AnyJobDefinition[]>(
       : useRuntimeConfig()
   }
 
-  function getQueue<const Job extends Jobs[number]>(job: Job): ReturnType<typeof createJobQueue<Job>>
+  function getQueue<const Job extends Jobs[number]>(job: PlainQueueJob<Job>): ReturnType<typeof createJobQueue<Job>>
   function getQueue<const Job extends Jobs[number]>(
     source: QueueSource | undefined,
-    job: Job,
+    job: PlainQueueJob<Job>,
   ): ReturnType<typeof createJobQueue<Job>>
   function getQueue(sourceOrJob: unknown, maybeJob?: unknown) {
     const isJobOnly = maybeJob === undefined && isJobDefinition(sourceOrJob)
@@ -144,7 +145,7 @@ export function createCfJobsApp<const Jobs extends readonly AnyJobDefinition[]>(
 
   function buildJobPayload<Name extends JobNameOf<Jobs>>(
     name: Name,
-    payload: JobPayloadByName<Jobs, Name>,
+    payload: JobInputByName<Jobs, Name>,
   ) {
     return jobRegistry.buildPayload(name, payload)
   }

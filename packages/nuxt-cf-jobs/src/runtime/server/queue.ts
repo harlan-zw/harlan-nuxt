@@ -1,6 +1,6 @@
 import type { JobRegistryLike } from './dispatch'
 import type { DurableJobFailureRepository } from './outbox'
-import type { AnyJobDefinition, JobMessageOf, JobPayloadOf } from './registry'
+import type { AnyJobDefinition, JobInputOf, JobMessageOf } from './registry'
 import type { QueueSource } from './runtime-env'
 import type { CloudflareQueue, CloudflareQueueSendBatchMessage, DispatchableJob, JobContext, JobControlResult, JobDefinition, QueueBindingsConfig, QueueMessageContentType, QueuePayload, QueueSendBatchOptions, QueueSendOptions } from './types'
 import { runtimeConfigSource } from '@harlan-zw/nuxt-cloudflare/bindings'
@@ -192,10 +192,10 @@ export async function sendBatchMessagesChunked<T>(
 }
 
 export interface JobQueuePublisher<Job extends AnyJobDefinition> {
-  send: (payload: JobPayloadOf<Job>, opts?: QueueSendOptions & SendBackpressureOptions) => Promise<boolean>
-  sendBatch: (payloads: Array<JobPayloadOf<Job>>, opts?: QueueSendOptions & SendBackpressureOptions) => Promise<boolean>
+  send: (payload: JobInputOf<Job>, opts?: QueueSendOptions & SendBackpressureOptions) => Promise<boolean>
+  sendBatch: (payloads: Array<JobInputOf<Job>>, opts?: QueueSendOptions & SendBackpressureOptions) => Promise<boolean>
   sendBatchMessages: (
-    messages: Array<{ payload: JobPayloadOf<Job>, delaySeconds?: number, contentType?: QueueMessageContentType }>,
+    messages: Array<{ payload: JobInputOf<Job>, delaySeconds?: number, contentType?: QueueMessageContentType }>,
     opts?: SendBackpressureOptions,
   ) => Promise<boolean>
 }
@@ -222,16 +222,21 @@ export interface QueueBindingValidationIssue {
 
 export function validateJobQueueBindings(
   queues: QueueBindingsConfig,
-  jobs: readonly Pick<AnyJobDefinition, 'name' | 'queue'>[],
+  jobs: readonly Pick<AnyJobDefinition, 'name' | 'queue' | 'lanes'>[],
 ): QueueBindingValidationIssue[] {
   const issues: QueueBindingValidationIssue[] = []
   for (const job of jobs) {
-    if (!resolveQueueBindingName(queues, job.queue)) {
-      issues.push({
-        jobName: job.name,
-        queue: job.queue,
-        reason: 'missing-binding',
-      })
+    for (const queue of new Set([
+      job.queue,
+      ...job.lanes ?? [],
+    ])) {
+      if (!resolveQueueBindingName(queues, queue)) {
+        issues.push({
+          jobName: job.name,
+          queue,
+          reason: 'missing-binding',
+        })
+      }
     }
   }
   return issues
@@ -239,7 +244,7 @@ export function validateJobQueueBindings(
 
 export function assertJobQueueBindings(
   queues: QueueBindingsConfig,
-  jobs: readonly Pick<AnyJobDefinition, 'name' | 'queue'>[],
+  jobs: readonly Pick<AnyJobDefinition, 'name' | 'queue' | 'lanes'>[],
 ): void {
   const issues = validateJobQueueBindings(queues, jobs)
   if (issues.length === 0)

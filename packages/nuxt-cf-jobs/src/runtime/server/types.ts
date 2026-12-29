@@ -182,6 +182,8 @@ export interface JobDefinition<Name extends string, Payload, Queue extends strin
   backoff?: JobBackoff
   unique?: boolean
   uniqueId?: (payload: Payload) => string
+  /** Every queue this job can run on. A producer must then name one. */
+  lanes?: readonly string[]
 }
 
 export interface DispatchableJob<Payload = Record<string, unknown>> {

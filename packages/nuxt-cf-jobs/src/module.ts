@@ -1,6 +1,7 @@
 import type {} from '@harlan-zw/nuxt-checkin'
 import type { Nuxt } from '@nuxt/schema'
-import type { RegistrySourcesContext } from './build/registry'
+import type { RegistryBuildPlan, RegistrySourcesContext } from './build/registry'
+import type { ScheduleTemplate } from './build/schedule'
 import type { DiscoveredTask } from './tasks'
 import type { BroadcastOptions, ModuleOptions, ReconcileOptions } from './types'
 import { relative, resolve } from 'node:path'
@@ -9,14 +10,18 @@ import { addImportsDir, addNitroPlugin, addServerHandler, addServerImports, addT
 import { resolveLayeredDirs } from './build/layers.ts'
 import { inlineTemplateInNitroDev } from './build/nitro-dev.ts'
 import { installRegistryTemplates } from './build/registry.ts'
+import { installScheduleTemplate } from './build/schedule.ts'
 import { CF_JOBS_BROADCAST_DEFAULT_ROUTE } from './runtime/shared/broadcast-constants.ts'
 import { buildCronUnion, buildScheduledTasks, collectTasks, findDuplicateTaskNames } from './tasks.ts'
 import {
+  applyQueueRetries,
+  buildQueueExpectations,
   crossCheckCrons,
   enrichQueuesWithConsumerConfig,
   parseWranglerConfig,
   reconcileQueues,
   renderSuggestedCronsToml,
+  resolveQueueRetries,
 } from './wrangler.ts'
 
 export type { RegistrySource, RegistrySourcesContext } from './build/registry'
@@ -145,7 +150,8 @@ export default defineNuxtModule<ModuleOptions>().with({
         from: resolver.resolve('./runtime/server/scheduled'),
       },
     ])
-    installRegistryTemplates(options, nuxt, resolve(nuxt.options.buildDir, 'cf-jobs'))
+    const registry = installRegistryTemplates(options, nuxt, resolve(nuxt.options.buildDir, 'cf-jobs'))
+    const schedule = installScheduleTemplate(nuxt, { allowExternalTasks: options.allowExternalJobs === true })
     if (reconcile)
       installReconcileContextTemplate(options.reconcile, nuxt)
 
@@ -203,12 +209,15 @@ export default defineNuxtModule<ModuleOptions>().with({
       })
     }
 
-    if (options.validateWrangler !== false && hasQueues)
-      runWranglerCrossCheck(options, nuxt.options.rootDir, resolve(nuxt.options.buildDir, 'cf-jobs'), (nuxt.options as { nitro?: unknown }).nitro)
+    // After every module ran, so jobs that another module contributes count too.
+    if (hasQueues) {
+      nuxt.hook('modules:done', async () =>
+        wireQueueRetries(options, nuxt, await registry.buildPlan()))
+    }
 
     if (options.tasksDir || reconcile) {
       nuxt.hook('modules:done', () =>
-        wireScheduledTasks(options, nuxt, resolve(nuxt.options.buildDir, 'cf-jobs')))
+        wireScheduledTasks(options, nuxt, resolve(nuxt.options.buildDir, 'cf-jobs'), schedule))
     }
   },
 })
@@ -312,7 +321,7 @@ function setPublicBroadcastConfig(nuxt: Nuxt, broadcast: ResolvedBroadcastOption
  * `triggers.crons` union from co-located crons, and cross-check an external
  * wrangler file. Replaces hand-maintaining all three lists in `nuxt.config`.
  */
-async function wireScheduledTasks(options: ModuleOptions, nuxt: Nuxt, templateDir: string): Promise<void> {
+async function wireScheduledTasks(options: ModuleOptions, nuxt: Nuxt, templateDir: string, schedule: ScheduleTemplate): Promise<void> {
   const logger = useLogger('nuxt-cf-jobs')
   const rootDir = nuxt.options.rootDir
   // Always scan the module's OWN runtime tasks dir so the recovery backstop
@@ -355,6 +364,7 @@ async function wireScheduledTasks(options: ModuleOptions, nuxt: Nuxt, templateDi
   const dupes = findDuplicateTaskNames(tasks)
   if (dupes.length > 0)
     throw new Error(`Duplicate nuxt-cf-jobs task names: ${dupes.join(', ')}`)
+  schedule.setTasks(tasks)
 
   // `nitro.cloudflare.*` and `nitro.tasks` aren't on the public Nuxt nitro type
   // surface here; the module already casts nitro options elsewhere.
@@ -423,7 +433,31 @@ function resolveTaskDirs(tasksDir: NonNullable<ModuleOptions['tasksDir']>, nuxt:
   return resolveLayeredDirs(tasksDir, nuxt, 'server/tasks')
 }
 
-function runWranglerCrossCheck(options: ModuleOptions, rootDir: string, templateDir: string, nitroOptions: unknown): void {
+/**
+ * Give each queue the `max_retries` its jobs need, then compare the whole queue
+ * config with Wrangler. The job definitions are the source of the number.
+ */
+function wireQueueRetries(options: ModuleOptions, nuxt: Nuxt, plan: RegistryBuildPlan): void {
+  const { transientRetries } = options
+  if (transientRetries !== undefined && (!Number.isInteger(transientRetries) || transientRetries < 0))
+    throw new TypeError(`cfJobs.transientRetries must be a whole number of 0 or more, not ${transientRetries}.`)
+  const retries = resolveQueueRetries(plan.entries.map(({ name, meta }) => ({
+    name,
+    queues: [
+      ...new Set([
+        meta.queue ?? options.defaultQueue,
+        ...meta.lanes ?? [],
+      ]),
+    ].filter(queue => queue !== undefined),
+    tries: meta.tries,
+  })), transientRetries)
+  const nitroOptions = (nuxt.options as { nitro?: unknown }).nitro
+  applyQueueRetries(nitroOptions, buildQueueExpectations(options.queues, retries))
+  if (options.validateWrangler !== false)
+    runWranglerCrossCheck(options, nuxt.options.rootDir, resolve(nuxt.options.buildDir, 'cf-jobs'), nitroOptions, retries)
+}
+
+function runWranglerCrossCheck(options: ModuleOptions, rootDir: string, templateDir: string, nitroOptions: unknown, retries: ReturnType<typeof resolveQueueRetries>): void {
   const logger = useLogger('nuxt-cf-jobs')
   const wranglerPath = options.wranglerPath
     ? resolve(rootDir, options.wranglerPath)
@@ -431,6 +465,7 @@ function runWranglerCrossCheck(options: ModuleOptions, rootDir: string, template
 
   const { expectations, suggestedToml, merged, issues } = reconcileQueues({
     queues: options.queues,
+    retries,
     fileWrangler: wranglerPath
       ? parseWranglerConfig(wranglerPath)
       : undefined,
@@ -453,9 +488,17 @@ function runWranglerCrossCheck(options: ModuleOptions, rootDir: string, template
     return
   }
 
-  if (issues.length === 0)
-    return
+  const describe = (found: typeof issues) => found.map(i => `  - [${i.logical}] ${i.reason}: ${i.detail}`).join('\n')
+  const tooFewRetries = issues.filter(issue => issue.reason === 'max-retries-too-low')
+  const drift = issues.filter(issue => issue.reason !== 'max-retries-too-low')
+  if (drift.length > 0)
+    logger.warn(`nuxt-cf-jobs / wrangler config drift in ${merged.path}:\n${describe(drift)}\nSee ${resolve(templateDir, 'wrangler.suggested.toml')} for the expected blocks.`)
 
-  const lines = issues.map(i => `  - [${i.logical}] ${i.reason}: ${i.detail}`)
-  logger.warn(`nuxt-cf-jobs / wrangler config drift in ${merged.path}:\n${lines.join('\n')}\nSee ${resolve(templateDir, 'wrangler.suggested.toml')} for the expected blocks.`)
+  if (tooFewRetries.length === 0)
+    return
+  const message = `nuxt-cf-jobs: these queues stop before their jobs do (${merged.path}):\n${describe(tooFewRetries)}\nRaise max_retries. A consumer in the Nitro config can also omit it, and the module writes the number.`
+  // An app that sets `transientRetries` asked for that budget, so a queue that cannot give it must not ship.
+  if (options.transientRetries !== undefined)
+    throw new Error(message)
+  logger.error(message)
 }

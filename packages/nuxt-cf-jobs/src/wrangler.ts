@@ -1,6 +1,12 @@
 import type { WranglerConfigInput } from '@harlan-zw/nuxt-cloudflare/wrangler'
 import type { ModuleOptions, QueueBindingOptions } from './types'
 import { readWranglerConfigFile } from '@harlan-zw/nuxt-cloudflare/wrangler'
+import { DEFAULT_JOB_TRIES } from './runtime/shared/job-tries.ts'
+
+/** What Cloudflare applies to a consumer that states no `max_retries`. */
+const CF_QUEUE_DEFAULT_MAX_RETRIES = 3
+/** The most Cloudflare accepts. */
+const CF_QUEUE_MAX_RETRIES = 100
 
 export interface WranglerQueueProducer {
   binding: string
@@ -168,6 +174,34 @@ export interface WranglerCrossCheckIssue {
   detail: string
 }
 
+/** The `max_retries` a queue needs, and the job that asks for the most. */
+export interface QueueRetries {
+  maxRetries: number
+  job: string
+  tries: number
+}
+
+/**
+ * Compute `max_retries` per logical queue from the jobs that can run on it. The
+ * job owns its attempt limit, so the queue must allow at least that many
+ * deliveries, plus `transientRetries` for failures that do not spend a try.
+ */
+export function resolveQueueRetries(
+  jobs: readonly { name: string, queues: readonly string[], tries: number | undefined }[],
+  transientRetries = 0,
+): Map<string, QueueRetries> {
+  const retries = new Map<string, QueueRetries>()
+  for (const job of jobs) {
+    const tries = job.tries ?? DEFAULT_JOB_TRIES
+    const maxRetries = Math.min(tries - 1 + transientRetries, CF_QUEUE_MAX_RETRIES)
+    for (const queue of job.queues) {
+      if (maxRetries > (retries.get(queue)?.maxRetries ?? -1))
+        retries.set(queue, { maxRetries, job: job.name, tries })
+    }
+  }
+  return retries
+}
+
 export interface ModuleQueueExpectation {
   logical: string
   binding: string
@@ -178,8 +212,15 @@ export interface ModuleQueueExpectation {
    * matches `binding`, and won't flag a `producer-queue-mismatch`.
    */
   explicitQueueName?: boolean
-  maxRetries?: number
+  /** Absent for a queue that no job runs on, such as a dead-letter queue. */
+  retries?: QueueRetries
   hasConsumer?: boolean
+}
+
+function resolveExpectedQueueName(exp: ModuleQueueExpectation, producer: WranglerQueueProducer | undefined): string {
+  return producer && !exp.explicitQueueName
+    ? producer.queue
+    : exp.cfQueueName
 }
 
 export function crossCheckWrangler(
@@ -211,9 +252,7 @@ export function crossCheckWrangler(
     }
 
     if (exp.hasConsumer !== false) {
-      const effectiveQueueName = producer && !exp.explicitQueueName
-        ? producer.queue
-        : exp.cfQueueName
+      const effectiveQueueName = resolveExpectedQueueName(exp, producer)
       const consumer = consumersByQueue.get(effectiveQueueName)
       if (!consumer) {
         issues.push({
@@ -222,11 +261,15 @@ export function crossCheckWrangler(
           detail: `no [[queues.consumers]] for queue="${effectiveQueueName}" (handler is registered but wrangler won't deliver to it)`,
         })
       }
-      else if (exp.maxRetries !== undefined && consumer.maxRetries !== undefined && consumer.maxRetries < exp.maxRetries - 1) {
+      else if (exp.retries && (consumer.maxRetries ?? CF_QUEUE_DEFAULT_MAX_RETRIES) < exp.retries.maxRetries) {
+        const { job, tries, maxRetries } = exp.retries
+        const stated = consumer.maxRetries === undefined
+          ? `the consumer states no max_retries, so Cloudflare allows ${CF_QUEUE_DEFAULT_MAX_RETRIES}`
+          : `consumer max_retries=${consumer.maxRetries}`
         issues.push({
           reason: 'max-retries-too-low',
           logical: exp.logical,
-          detail: `consumer max_retries=${consumer.maxRetries} is below tries=${exp.maxRetries} from job definitions (allows only ${consumer.maxRetries + 1} deliveries)`,
+          detail: `${stated}, but job "${job}" (tries: ${tries}) needs max_retries=${maxRetries}. Until then its messages reach the dead-letter queue before the job ends.`,
         })
       }
     }
@@ -248,8 +291,8 @@ export function renderSuggestedWranglerToml(expectations: readonly ModuleQueueEx
       continue
     lines.push('[[queues.consumers]]')
     lines.push(`queue = "${exp.cfQueueName}"`)
-    if (exp.maxRetries !== undefined)
-      lines.push(`max_retries = ${exp.maxRetries}`)
+    if (exp.retries)
+      lines.push(`max_retries = ${Math.max(exp.retries.maxRetries, CF_QUEUE_DEFAULT_MAX_RETRIES)}`)
     lines.push('')
   }
   return lines.join('\n')
@@ -260,7 +303,10 @@ export function renderSuggestedWranglerToml(expectations: readonly ModuleQueueEx
  * module's `queues` map. A string value is the binding name; an object may pin
  * an explicit `queueName` (otherwise the logical key is the fallback).
  */
-export function buildQueueExpectations(queues: ModuleOptions['queues'] | undefined): ModuleQueueExpectation[] {
+export function buildQueueExpectations(
+  queues: ModuleOptions['queues'] | undefined,
+  retries?: ReadonlyMap<string, QueueRetries>,
+): ModuleQueueExpectation[] {
   const expectations: ModuleQueueExpectation[] = []
   for (const [logical, config] of Object.entries(queues ?? {})) {
     const binding = typeof config === 'string'
@@ -275,9 +321,58 @@ export function buildQueueExpectations(queues: ModuleOptions['queues'] | undefin
       binding,
       cfQueueName,
       explicitQueueName,
+      ...(retries?.has(logical)
+        ? {
+            retries: retries.get(logical),
+          }
+        : {}),
     })
   }
   return expectations
+}
+
+interface NitroQueuesConfig {
+  producers?: unknown[]
+  consumers?: unknown[]
+}
+
+function readNitroQueues(nitroOptions: unknown): NitroQueuesConfig | undefined {
+  const cf = (nitroOptions as { cloudflare?: { wrangler?: { queues?: NitroQueuesConfig }, deploy?: { configuration?: { queues?: NitroQueuesConfig } } } })?.cloudflare
+  return cf?.wrangler?.queues ?? cf?.deploy?.configuration?.queues
+}
+
+/**
+ * Write `max_retries` for each Nitro-config consumer that omits it. A stated
+ * number stays, and the cross-check compares it. Never writes less than
+ * Cloudflare's own default, so adopting this cannot shorten a queue's retries.
+ */
+export function applyQueueRetries(
+  nitroOptions: unknown,
+  expectations: readonly ModuleQueueExpectation[],
+): Array<{ queue: string, maxRetries: number }> {
+  const queues = readNitroQueues(nitroOptions)
+  if (!queues?.consumers)
+    return []
+  const producers = new Map(normalizeNitroQueues(nitroOptions)?.producers.map(producer => [producer.binding, producer]))
+  const needed = new Map(expectations.flatMap(exp => exp.retries
+    ? [
+        [
+          resolveExpectedQueueName(exp, producers.get(exp.binding)),
+          Math.max(exp.retries.maxRetries, CF_QUEUE_DEFAULT_MAX_RETRIES),
+        ] as const,
+      ]
+    : []))
+  const written: Array<{ queue: string, maxRetries: number }> = []
+  queues.consumers = queues.consumers.map((consumer) => {
+    if (!consumer || typeof consumer !== 'object' || !('queue' in consumer) || typeof consumer.queue !== 'string')
+      return consumer
+    const maxRetries = needed.get(consumer.queue)
+    if (maxRetries === undefined || ('max_retries' in consumer && consumer.max_retries !== undefined))
+      return consumer
+    written.push({ queue: consumer.queue, maxRetries })
+    return { ...consumer, max_retries: maxRetries }
+  })
+  return written
 }
 
 /**
@@ -287,8 +382,7 @@ export function buildQueueExpectations(queues: ModuleOptions['queues'] | undefin
  * shape. Returns undefined when nitro declares no queues.
  */
 export function normalizeNitroQueues(nitroOptions: unknown): { producers: WranglerQueueProducer[], consumers: WranglerQueueConsumer[] } | undefined {
-  const cf = (nitroOptions as { cloudflare?: { wrangler?: { queues?: { producers?: unknown[], consumers?: unknown[] } }, deploy?: { configuration?: { queues?: { producers?: unknown[], consumers?: unknown[] } } } } })?.cloudflare
-  const queues = cf?.wrangler?.queues ?? cf?.deploy?.configuration?.queues
+  const queues = readNitroQueues(nitroOptions)
   if (!queues)
     return undefined
   const producers: WranglerQueueProducer[] = []
@@ -356,6 +450,8 @@ export function mergeWranglerSources(
 export interface ReconcileQueuesInput {
   /** The module's `cfJobs.queues` map. */
   queues: ModuleOptions['queues'] | undefined
+  /** What each queue needs, from {@link resolveQueueRetries}. */
+  retries?: ReadonlyMap<string, QueueRetries>
   /** Parsed external wrangler config, if one was found. */
   fileWrangler?: WranglerConfig
   /** Raw `nuxt.options.nitro` — inline queue declarations are read from it. */
@@ -414,7 +510,7 @@ export function enrichQueuesWithConsumerConfig(
 }
 
 export function reconcileQueues(input: ReconcileQueuesInput): ReconcileQueuesResult {
-  const expectations = buildQueueExpectations(input.queues)
+  const expectations = buildQueueExpectations(input.queues, input.retries)
   const suggestedToml = renderSuggestedWranglerToml(expectations)
   const merged = mergeWranglerSources(
     input.fileWrangler,

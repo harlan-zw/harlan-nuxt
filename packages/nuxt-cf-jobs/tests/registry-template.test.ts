@@ -391,6 +391,20 @@ describe('build warnings for unroutable jobs', () => {
     ])
   })
 
+  it('warns when `tries` is not a literal, because the queue retries are computed from it', async () => {
+    const plan = await planFor(`export default defineJob({ name: 'thing', queue: 'default', tries: SCAN_TRIES, handle() {} })`)
+    expect(plan.warnings).toEqual([
+      expect.stringContaining('sets `tries` to a value this build cannot read'),
+    ])
+  })
+
+  it('warns when a lane is not a key of cfJobs.queues', async () => {
+    const plan = await planFor(`export default defineJob({ name: 'thing', queue: 'default', lanes: ['default', 'boots'], handle() {} })`)
+    expect(plan.warnings).toEqual([
+      expect.stringContaining('declares lane "boots"'),
+    ])
+  })
+
   it('stays quiet for a job whose queue is declared', async () => {
     const plan = await planFor(`export default defineJob({ name: 'thing', queue: 'default', tries: 5, handle() {} })`)
     expect(plan.warnings).toEqual([])

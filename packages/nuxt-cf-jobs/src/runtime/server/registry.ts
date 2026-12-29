@@ -7,6 +7,7 @@ export type AnyJobDefinition = JobDefinition<string, any, string, any, any, any>
 export interface JobDefinitionShape {
   name: string
   queue: string
+  lanes?: readonly string[]
   handle: (payload: any, ...args: any[]) => any
   broadcast?: (...args: any[]) => any
 }
@@ -18,21 +19,38 @@ interface DefineJobBaseOptions<
   Env,
   Db,
   Logger,
+  Unique extends boolean,
+  Lanes extends readonly string[],
+  Schema,
 > {
   name: Name
   /** Logical queue name. Optional only when `cfJobs.defaultQueue` is configured. */
   queue?: Queue
+  /**
+   * Every queue this job can run on, `queue` included. A producer must then name
+   * one: `prepareJob({ name, payload, lane })`. `queue` stays the default for a
+   * caller that cannot, such as a retry of an old row.
+   */
+  lanes?: Lanes & (Queue extends Lanes[number] ? unknown : 'The `lanes` of a job must include its `queue`.')
   jobType?: string
-  input?: JobPayloadSchema<Payload>
+  input?: JobPayloadSchema<Payload> & Schema
   handle: JobHandler<Payload, Env, Db, Logger>
   failed?: JobFailedHandler<Payload, Env, Db, Logger>
   middleware?: Array<JobMiddleware<Payload, Env, Db, Logger>>
   /** Attempt cap for this job. Replaces the removed `maxAttempts` alias. */
   tries?: number
   backoff?: JobBackoff
-  unique?: boolean
+  /** Keep one active job per payload. It needs a D1 row, so dispatch it with `prepareJob`. */
+  unique?: Unique
   uniqueId?: (payload: Payload) => string
 }
+
+/** A definition that keeps the literals and the schema a producer is checked against. */
+type DefinedJob<Name extends string, Payload, Queue extends string, Env, Db, Logger, Unique extends boolean, Lanes extends readonly string[], Schema>
+  = JobDefinition<Name, Payload, Queue, Env, Db, Logger>
+    & ([Unique] extends [true] ? { unique: true } : unknown)
+    & ([Lanes] extends [never] ? unknown : { lanes: Lanes })
+    & (unknown extends Schema ? unknown : { input: Schema })
 
 /**
  * A build-time registry entry that defers loading the handler module. The
@@ -48,6 +66,7 @@ export interface LazyJobEntry<Name extends string = string, Queue extends string
   jobType?: string
   tries?: number
   unique?: boolean
+  lanes?: readonly string[]
   /** Whether the source `defineJob` declares an `input` schema (AST flag). */
   hasInput?: boolean
   /** Whether the source `defineJob` declares a `uniqueId` fn (AST flag). */
@@ -66,7 +85,7 @@ export function isLazyJobEntry(entry: RegistryEntry): entry is LazyJobEntry {
 /** Static routing metadata shared by eager defs and lazy entries. */
 export type JobStaticDefinition = Pick<
   AnyJobDefinition,
-  'name' | 'queue' | 'jobType' | 'tries' | 'unique'
+  'name' | 'queue' | 'jobType' | 'tries' | 'unique' | 'lanes'
 >
 
 function toStaticDefinition(entry: RegistryEntry): JobStaticDefinition {
@@ -76,12 +95,43 @@ function toStaticDefinition(entry: RegistryEntry): JobStaticDefinition {
     jobType: entry.jobType,
     tries: entry.tries,
     unique: entry.unique,
+    lanes: entry.lanes,
   }
 }
 export type JobPayloadOf<Job extends Pick<JobDefinitionShape, 'handle'>>
   = Job['handle'] extends (payload: infer Payload, ...args: any[]) => any
     ? Payload extends object ? Payload : never
     : never
+/**
+ * What a producer sends. A schema with Standard Schema types gives its input
+ * side, so a field with a default is optional here and present in the handler.
+ */
+export type JobInputOf<Job extends Pick<JobDefinitionShape, 'handle'>>
+  = Job extends { input: { readonly '~standard': { readonly types?: infer Types } } }
+    ? NonNullable<Types> extends { readonly input: infer Input extends object }
+      ? Input
+      : JobPayloadOf<Job>
+    : JobPayloadOf<Job>
+/** Every queue a job can run on: its `lanes`, or its one `queue`. */
+export type JobQueueOf<Job extends Pick<JobDefinitionShape, 'queue'>>
+  = Job extends { lanes: readonly (infer Lane extends string)[] }
+    ? Lane
+    : Job['queue']
+/** `lane` is required for a job that declares `lanes`, and refused for any other job. */
+export type JobLaneOption<Job>
+  = Job extends { lanes: readonly (infer Lane extends string)[] }
+    ? { lane: Lane, route?: never }
+    : { lane?: never }
+/**
+ * A job that a plain queue message can carry. `unique` needs a D1 row to
+ * compare against, and a plain send cannot name a lane.
+ */
+export type PlainQueueJob<Job>
+  = Job extends { unique: true }
+    ? 'This job sets `unique`, which needs a D1 row. Dispatch it with prepareJob().'
+    : Job extends { lanes: readonly string[] }
+      ? 'This job declares `lanes`. Dispatch it with prepareJob({ lane }).'
+      : Job
 export type JobMessageOf<Job extends Pick<JobDefinitionShape, 'handle' | 'name'>>
   = Job extends { name: infer Name extends string }
     ? { _task: Name } & JobPayloadOf<Job>
@@ -95,17 +145,21 @@ export type JobPayloadByName<
   Jobs extends readonly Pick<JobDefinitionShape, 'handle' | 'name'>[],
   Name extends JobNameOf<Jobs>,
 > = JobPayloadOf<JobDefinitionByName<Jobs, Name>>
+export type JobInputByName<
+  Jobs extends readonly Pick<JobDefinitionShape, 'handle' | 'name'>[],
+  Name extends JobNameOf<Jobs>,
+> = JobInputOf<JobDefinitionByName<Jobs, Name>>
 export type JobQueueByName<
   Jobs extends readonly Pick<JobDefinitionShape, 'name' | 'queue'>[],
   Name extends JobNameOf<Jobs>,
-> = JobDefinitionByName<Jobs, Name> extends { queue: infer Queue extends string }
-  ? Queue
+> = JobDefinitionByName<Jobs, Name> extends infer Job extends Pick<JobDefinitionShape, 'queue'>
+  ? JobQueueOf<Job>
   : never
 export type JobMessageByName<
   Jobs extends readonly Pick<JobDefinitionShape, 'handle' | 'name'>[],
   Name extends JobNameOf<Jobs>,
 > = { _task: Name } & JobPayloadByName<Jobs, Name>
-export type QueueNameOf<Jobs extends readonly Pick<JobDefinitionShape, 'queue'>[]> = Jobs[number]['queue']
+export type QueueNameOf<Jobs extends readonly Pick<JobDefinitionShape, 'queue'>[]> = JobQueueOf<Jobs[number]>
 export type JobMessageByQueue<
   Jobs extends readonly Pick<JobDefinitionShape, 'handle' | 'name' | 'queue'>[],
   Queue extends QueueNameOf<Jobs>,
@@ -158,10 +212,13 @@ export function defineJob<
   Db = unknown,
   Logger = unknown,
   const Broadcast extends JobBroadcastDefinition<Payload, Env> = JobBroadcastDefinition<Payload, Env>,
+  Unique extends boolean = false,
+  const Lanes extends readonly string[] = never,
+  Schema = unknown,
 >(
-  opts: DefineJobBaseOptions<Name, Payload, Queue, Env, Db, Logger>
+  opts: DefineJobBaseOptions<Name, Payload, Queue, Env, Db, Logger, Unique, Lanes, Schema>
     & { broadcast: Broadcast & JobBroadcastDefinition<Payload, Env> },
-): JobDefinition<Name, Payload, Queue, Env, Db, Logger> & { broadcast: Broadcast }
+): DefinedJob<Name, Payload, Queue, Env, Db, Logger, Unique, Lanes, Schema> & { broadcast: Broadcast }
 export function defineJob<
   const Name extends string,
   Payload extends object,
@@ -169,10 +226,13 @@ export function defineJob<
   Env = unknown,
   Db = unknown,
   Logger = unknown,
+  Unique extends boolean = false,
+  const Lanes extends readonly string[] = never,
+  Schema = unknown,
 >(
-  opts: DefineJobBaseOptions<Name, Payload, Queue, Env, Db, Logger>
+  opts: DefineJobBaseOptions<Name, Payload, Queue, Env, Db, Logger, Unique, Lanes, Schema>
     & { broadcast?: JobBroadcastDefinition<Payload, Env> },
-): JobDefinition<Name, Payload, Queue, Env, Db, Logger>
+): DefinedJob<Name, Payload, Queue, Env, Db, Logger, Unique, Lanes, Schema>
 export function defineJob(opts: any): any {
   return opts
 }
@@ -189,7 +249,7 @@ export function parseJobInput<Payload>(
 
 export function buildJobMessage<const Job extends AnyJobDefinition>(
   definition: Job,
-  payload: JobPayloadOf<Job>,
+  payload: JobInputOf<Job>,
 ): JobMessageOf<Job> {
   const parsed = parseJobInput(definition, payload)
   if (!parsed.success)
@@ -342,7 +402,7 @@ export function defineJobRegistry<
     getJobQueue,
     buildPayload<Name extends JobNameOf<Jobs>>(
       name: Name,
-      payload: JobPayloadByName<Jobs, Name>,
+      payload: JobInputByName<Jobs, Name>,
     ): { _task: Name } & JobPayloadByName<Jobs, Name> {
       const entry = byName.get(name)
       if (!entry)
