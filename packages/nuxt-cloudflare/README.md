@@ -334,7 +334,29 @@ Recovery replays only `SELECT`, read-only CTE, and `EXPLAIN` statements. It neve
 
 Every write retry needs a safety tag. `lock-only` retries SQLite lock contention; `replay-safe` also permits classified network and storage reset failures. Resource pressure, queue delay, CPU, and memory errors are never retried.
 
+### D1 lists
+
+```ts
+import { inD1List } from '@harlan-zw/nuxt-cloudflare/drizzle'
+
+const rows = await db.select().from(sites).where(inD1List(sites.id, siteIds))
+await db.delete(sites).where(and(eq(sites.userId, userId), inD1List(sites.id, siteIds)))
+```
+
+D1 allows 100 bound parameters per statement. Drizzle's `inArray` binds one per item, so a list of 101 items fails in production. `inD1List` accepts a list of any length and binds 10 parameters at most. A long delete or update stays one statement, so it cannot stop halfway.
+
+- A list of 10 items or fewer runs as `inArray`, with the same query plan.
+- A longer list runs as `column in (select value from json_each(?))`. SQLite still searches the index of the column. If another indexed condition looks cheaper, SQLite can use that index, as it does for `inArray`. D1 counts one extra row read per item, and an update reads about three times the rows.
+- An empty list matches no row. For the opposite, write `not(inD1List(sites.id, siteIds))`.
+- Values are encoded the way that the column stores them, for example a `Date` for a `timestamp` column. A blob column does not compile.
+
+D1 refuses a parameter above 2 MB. That is about 50,000 UUIDs.
+
+This entry needs `drizzle-orm`. It is an optional peer dependency, and no other entry loads it.
+
 ### D1 parameter plans
+
+For rows that a statement inserts, split the list by its parameter budget:
 
 ```ts
 import {
@@ -343,13 +365,13 @@ import {
   defineD1ParameterPlan,
 } from '@harlan-zw/nuxt-cloudflare/d1'
 
-const siteIdPlan = defineD1ParameterPlan({
-  parametersPerItem: 1,
-  reservedParameters: 2,
+const sitePlan = defineD1ParameterPlan({
+  parametersPerItem: 4,
+  reservedParameters: 0,
 })
 
-for (const ids of chunkD1Items(siteIds, siteIdPlan)) {
-  const query = db.select().from(sites).where(inArray(sites.id, ids))
+for (const rows of chunkD1Items(newSites, sitePlan)) {
+  const query = db.insert(sites).values(rows)
   assertD1BoundParameters(query.toSQL().params)
   await query
 }

@@ -11,6 +11,7 @@ export default defineConfig({
         './src/containers',
         './src/d1',
         './src/d1-stats',
+        './src/drizzle',
         './src/deploy',
         './src/egress',
         './src/public-url',
