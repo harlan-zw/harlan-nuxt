@@ -136,7 +136,8 @@ Common job options:
 | `backoff` | Set a retry delay, a delay sequence, or a function of the attempt number. |
 | `middleware` | Wrap the handler with shared job middleware. |
 | `failed` | Run once when the job [ends in failure](#how-a-job-fails). |
-| `unique` / `uniqueId` | Deduplicate active durable jobs by payload or a custom key. |
+| `unique` / `uniqueId` | Deduplicate active durable jobs by payload or a custom key. `getQueue()` refuses a job with `unique: true` at compile time. |
+| `lanes` | List every queue the job can run on. See [Lanes](#lanes). |
 | `broadcast` | Replace the default lifecycle channels with an app-specific event. |
 
 ### 4. Register the consumer
@@ -228,6 +229,42 @@ const fullDefinition = await loadJobDefinition(name)
 ```
 
 `getJobDefinition()` returns static routing and literal policy metadata without loading the job module. It leaves out executable fields such as `handle`, `input`, and `uniqueId`. If you need the full definition, use `loadJobDefinition()`. The durable `prepareJob()` helper calls it for you. For each job with `broadcast`, the registry also generates `JobBroadcastMessage<Name>` and `JobBroadcastEnvelope<Name>` types.
+
+### Dispatch types
+
+A producer sends the schema's input. The handler receives its output. If `input`
+is a Standard Schema (zod, valibot), a field with a default is optional in
+`JobInput<Name>` and present in `JobPayload<Name>`.
+
+A message carries the output, and the consumer parses it again. So `input` must
+accept its own output without a change. Defaults, `trim()` and `z.coerce.date()` do.
+A transform to another type does not compile. A transform that applies twice, such
+as adding a prefix, throws when you dispatch. Put that work in the handler.
+
+`DispatchableJobName`, `DispatchPayload<Name>` and `DispatchLane<Name>` type your
+own dispatch helper, so it needs no cast:
+
+```ts
+import type { DispatchableJobName, DispatchLane, DispatchPayload } from '#cf-jobs/app'
+import type { JobsEnv } from '~/server/utils/cf-jobs-runtime'
+import { prepareJob } from '#cf-jobs/app'
+import { createJobsRuntime } from '~/server/utils/cf-jobs-runtime'
+
+export async function enqueue<const Name extends DispatchableJobName>(
+  env: JobsEnv,
+  name: Name,
+  payload: DispatchPayload<Name>,
+  options: { siteId?: string } & DispatchLane<Name>,
+) {
+  const record = await prepareJob({ name, payload, ...options })
+  return await createJobsRuntime(env).enqueue(record)
+}
+```
+
+A layer that typechecks alone cannot see a sibling layer's jobs. Set
+`cfJobs.allowExternalJobs: true` in that layer. Its own jobs are still checked, and
+an unknown name takes any object. Leave the option off in the assembled app, which
+checks every call again with every job known.
 
 To fail a custom startup check on bad queue bindings, use the runtime validators:
 
@@ -392,6 +429,35 @@ export default defineEventHandler(async (event) => {
 - `dispatch-failed`: the row is safe in D1, and `cause` contains the send error.
 
 The generated `prepareJob()` loads the full job definition and validates the payload. It also resolves the queue, applies attempts and uniqueness, and checks the serialized payload against the D1 storage limit. All of this happens before any row is written.
+
+### Lanes
+
+One job can run on more than one queue, for example a fast queue for a person who
+waits and a slow one for scheduled work. List them in `lanes`, with the job's own
+`queue` included:
+
+```ts
+export default defineJob({
+  name: 'site/assess',
+  queue: 'assessment',
+  lanes: ['assessment', 'assessmentInteractive'],
+  async handle(payload: { siteId: string }) {
+    // ...
+  },
+})
+
+await prepareJob({
+  name: 'site/assess',
+  payload: { siteId: 'site_1' },
+  lane: 'assessmentInteractive',
+})
+```
+
+`prepareJob()` requires `lane` for a job with `lanes`, and refuses it for any other
+job. So a producer cannot forget the lane and send urgent work to the slow queue.
+A lane changes the queue, never the handler. At run time, `prepareJob()` throws for a
+queue that the job does not list, so a name and queue read from a database are
+checked too.
 
 ### Recovery
 
@@ -702,6 +768,28 @@ export default defineNuxtConfig({
 
 If your Wrangler file already contains `triggers.crons`, the module checks it for drift and writes `.nuxt/cf-jobs/crons.suggested.toml`.
 
+### Read the schedule
+
+`#cf-jobs/schedule` holds each scheduled task name with its crons. Build a monitor
+from it, and a new task is covered with no second list to edit:
+
+```ts
+import type { ScheduledTaskName } from '#cf-jobs/schedule'
+import { schedule } from '#cf-jobs/schedule'
+
+const slowTasks: Partial<Record<ScheduledTaskName, { maxGapHours: number }>> = {
+  'db:cleanup': { maxGapHours: 48 },
+}
+
+for (const [name, { crons }] of Object.entries(schedule))
+  console.info(name, crons)
+```
+
+A removed or misspelt name in `slowTasks` fails to compile. The record includes the
+module's own `cf-jobs:reconcile` task. It lists what the task files declare, also in
+an environment where `scheduledTasks` is off. With `allowExternalJobs`, a layer can
+also name a task that it cannot see.
+
 ## CLI
 
 The `cf-jobs` binary reads the durable D1 tables through Wrangler. It uses local D1 by default. For the deployed database, add `--remote`.
@@ -880,14 +968,38 @@ For plain Vitest, run `nuxt prepare`, alias `#cf-jobs/app` to `.nuxt/cf-jobs/reg
 | `validateWrangler` | `true` | Compare module queues and crons with Wrangler config. |
 | `wranglerPath` | Auto-detected | Explicit Wrangler config path relative to the Nuxt root. |
 | `registryAlias` | `#cf-jobs/app` | Add another alias for the generated registry. |
+| `allowExternalJobs` | `false` | Let an isolated layer dispatch a job that a sibling layer defines. See [Dispatch types](#dispatch-types). |
+| `transientRetries` | None | Extra deliveries per queue for failures that do not count as a try. See [Queue retries](#queue-retries). |
 
 Queue option objects accept `binding`, `queueName`, `jobType`, `maxBatchSize`, `maxBatchTimeout`, `maxConcurrency`, `maxRetries`, `retryDelay`, `deadLetterQueue`, and `deadLetterQueueBinding`.
 
 In production, the Wrangler config sets consumer batching, concurrency, retries, and dead-letter routing. Matching values in `cfJobs.queues` help validation and configure the out-of-band dev worker.
 
+### Queue retries
+
+A queue must allow at least as many deliveries as its jobs have `tries`. If it does
+not, a message reaches the dead-letter queue before its job ends. The module
+computes the number from the jobs on each queue, lanes included:
+
+```txt
+max_retries = highest tries - 1 + transientRetries
+```
+
+A job with no `tries` counts as 3. When a consumer in `nitro.cloudflare.wrangler`
+omits `max_retries`, the module writes the number. It never writes less than
+Cloudflare's default of 3. When a consumer states a lower number, the build logs an
+error.
+
+Set `transientRetries` when your `isPermanentFailure` hook does not count some
+failures as a try, for example a D1 overload. The option adds those deliveries to
+each queue. A consumer that states a lower number then fails the build.
+
+Write `tries` as a number literal. The build cannot read a constant, so it warns and
+assumes 3 for that job.
+
 ## Imports
 
-Inside a Nuxt app, use `#cf-jobs/app` for the generated registry and `#cf-jobs/server` for runtime helpers.
+Inside a Nuxt app, use `#cf-jobs/app` for the generated registry, `#cf-jobs/schedule` for the scheduled tasks, and `#cf-jobs/server` for runtime helpers.
 
 Published package subpaths:
 

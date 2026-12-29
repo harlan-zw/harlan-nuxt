@@ -120,6 +120,22 @@ export interface ModuleOptions {
    */
   registryAlias?: string
   /**
+   * Let this layer dispatch a job it cannot see, because a sibling layer defines
+   * it. Known jobs are still checked. An unknown name takes any object payload.
+   * Leave it off in the assembled app, which sees every job. Defaults to `false`.
+   */
+  allowExternalJobs?: boolean
+  /**
+   * Extra deliveries each queue allows on top of its jobs' `tries`, for failures
+   * that do not count as a try (see `isPermanentFailure`).
+   *
+   * The module computes `max_retries` for a queue as `tries - 1 +
+   * transientRetries`, from the highest `tries` of the jobs on it. It writes that
+   * number for a consumer in the Nitro config that omits `max_retries`. When you
+   * set this option, a consumer that states a lower number fails the build.
+   */
+  transientRetries?: number
+  /**
    * Where to find `defineScheduledTask` (and plain nitro `defineTask`) default
    * exports. Each discovered file is registered in `nitro.tasks` keyed by its
    * declared `name`; files that declare a `cron` are also wired into

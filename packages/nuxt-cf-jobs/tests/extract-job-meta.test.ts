@@ -114,4 +114,12 @@ describe('extractJobMeta', () => {
       unreadable: ['tries', 'unique'],
     })
   })
+
+  it('reads literal lanes, and reports a list it can only read in part', () => {
+    expect(extractJobMeta(`export default defineJob({ queue: 'a', lanes: ['a', 'b'] })`).lanes).toEqual(['a', 'b'])
+    expect(extractJobMeta(`export default defineJob({ queue: 'a', lanes: ['a', 'b'] as const })`).lanes).toEqual(['a', 'b'])
+    const partial = extractJobMeta(`export default defineJob({ queue: 'a', lanes: ['a', BOOST] })`)
+    expect(partial.lanes).toBeUndefined()
+    expect(partial.unreadable).toEqual(['lanes'])
+  })
 })

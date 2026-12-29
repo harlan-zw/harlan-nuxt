@@ -5,6 +5,7 @@ import {
   hasStaticObjectProperty,
   numberLiteralValue,
   stringLiteralValue,
+  stringTupleValue,
 } from './static-ast.ts'
 
 /**
@@ -24,6 +25,8 @@ export interface JobStaticMeta {
   tries?: number
   /** Only if the arg has a boolean-literal `unique`. */
   unique?: boolean
+  /** Only if every element of the arg's `lanes` is a string literal. */
+  lanes?: string[]
   /** Whether the arg object has an `input` key (any value). */
   hasInput: boolean
   /** Whether the arg object has a `uniqueId` key (any value). */
@@ -38,7 +41,7 @@ export interface JobStaticMeta {
   unreadable?: JobStaticMetaKey[]
 }
 
-export type JobStaticMetaKey = 'name' | 'queue' | 'jobType' | 'tries' | 'unique' | 'maxAttempts'
+export type JobStaticMetaKey = 'name' | 'queue' | 'jobType' | 'tries' | 'unique' | 'lanes' | 'maxAttempts'
 
 function emptyMeta(): JobStaticMeta {
   return { hasInput: false, hasUniqueId: false }
@@ -62,6 +65,7 @@ export function extractJobMeta(code: string, filename = 'job.ts'): JobStaticMeta
   meta.jobType = stringLiteralValue(getStaticObjectValue(arg, 'jobType'))
   meta.tries = numberLiteralValue(getStaticObjectValue(arg, 'tries'))
   meta.unique = booleanLiteralValue(getStaticObjectValue(arg, 'unique'))
+  meta.lanes = stringTupleValue(getStaticObjectValue(arg, 'lanes'))
   meta.hasInput = hasStaticObjectProperty(arg, 'input')
   meta.hasUniqueId = hasStaticObjectProperty(arg, 'uniqueId')
 
@@ -72,6 +76,7 @@ export function extractJobMeta(code: string, filename = 'job.ts'): JobStaticMeta
     'jobType',
     'tries',
     'unique',
+    'lanes',
   ] as const) {
     if (meta[key] === undefined && hasStaticObjectProperty(arg, key))
       unreadable.push(key)

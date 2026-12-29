@@ -2,7 +2,7 @@ import type { DurableBatchRecord } from './batch'
 import type { JobError } from './errors'
 import type { DurableJobLifecycleWrite, DurableJobPendingSettlement, DurableJobSettlementStatus, DurableJobWriteDeferral, IsTransientError, LifecycleWriteConfirmation, LifecycleWriteRetryOptions } from './lifecycle-write'
 import type { SendBackpressureOptions } from './queue'
-import type { AnyJobDefinition, JobNameOf, JobPayloadByName, JobQueueByName } from './registry'
+import type { AnyJobDefinition, JobDefinitionByName, JobInputByName, JobLaneOption, JobNameOf, JobPayloadByName, JobQueueByName } from './registry'
 import type { Result } from './result'
 import type { JobFailureStatus, JobFollowUpFailures } from './terminal'
 import type {
@@ -17,10 +17,11 @@ import type {
   QueueMessage,
   QueueSendOptions,
 } from './types'
+import { DEFAULT_JOB_TRIES } from '../shared/job-tries'
 import { dispatchRegisteredJob } from './dispatch'
 import { describeCause, describeCauseWithStack, jobErrors, jobErrorToException } from './errors'
 import { finishSettlementWrite, readPendingSettlement, runLifecycleWrite } from './lifecycle-write'
-import { buildJobPayload } from './payload'
+import { buildJobPayload, isStorableOutput, UNSTORABLE_OUTPUT } from './payload'
 import { createJobTraceId, createJobUniqueKey, resolveJobBackoff, resolveJobMaxAttempts } from './policy'
 import { sendBatchChunked, withSendBackpressure } from './queue'
 import { parseJobInput } from './registry'
@@ -426,16 +427,10 @@ export async function pruneDurableJobs(
   return { completedJobs, failedJobs, finishedBatches }
 }
 
-export interface PrepareDurableJobOptions<
-  Name extends string,
-  Payload extends object,
-  Queue extends string,
-> {
+interface PrepareJobRecordOptions<Name extends string, Payload, Queue extends string> {
   name: Name
   payload: Payload
   route?: DurableJobRoute<Queue>
-  registry?: DurableJobRegistryLike
-  definition?: Pick<JobDefinition<Name, Payload, Queue, unknown, unknown, unknown>, 'name' | 'queue' | 'jobType' | 'input' | 'tries' | 'backoff' | 'unique' | 'uniqueId'>
   id?: string
   batchId?: string
   userId?: number
@@ -447,6 +442,15 @@ export interface PrepareDurableJobOptions<
   defaultMaxAttempts?: number
   backoff?: number[]
   continuations?: DurableJobContinuations<string, Record<string, unknown>, Queue>
+}
+
+export interface PrepareDurableJobOptions<
+  Name extends string,
+  Payload extends object,
+  Queue extends string,
+> extends PrepareJobRecordOptions<Name, Payload, Queue> {
+  registry?: DurableJobRegistryLike
+  definition?: Pick<JobDefinition<Name, Payload, Queue, unknown, unknown, unknown>, 'name' | 'queue' | 'jobType' | 'input' | 'tries' | 'backoff' | 'unique' | 'uniqueId'>
 }
 
 /**
@@ -470,6 +474,10 @@ export async function prepareDurableJobResult<
   const parsedPayload = parseJobInput(definition as never, opts.payload)
   if (!parsedPayload.success)
     return err(jobErrors.invalidPayload(opts.name, parsedPayload.error))
+  if (definition?.input && !isStorableOutput(parsedPayload.data, value => parseJobInput(definition as never, value))) {
+    const invalid = jobErrors.invalidPayload(opts.name)
+    return err({ ...invalid, message: `${invalid.message}: ${UNSTORABLE_OUTPUT}` })
+  }
 
   const continuations = normalizeDurableJobContinuations(opts.continuations)
   const continuationError = validateDurableJobContinuations(opts.registry, continuations)
@@ -487,7 +495,7 @@ export async function prepareDurableJobResult<
   if (bytes > DURABLE_JOB_MAX_PAYLOAD_BYTES)
     return err(jobErrors.payloadTooLarge(opts.name, bytes, DURABLE_JOB_MAX_PAYLOAD_BYTES))
 
-  const maxAttempts = resolveJobMaxAttempts(definition) ?? opts.defaultMaxAttempts ?? 3
+  const maxAttempts = resolveJobMaxAttempts(definition) ?? opts.defaultMaxAttempts ?? DEFAULT_JOB_TRIES
   const backoff = opts.backoff ?? (definition?.backoff === undefined
     ? undefined
     : Array.from({ length: maxAttempts }, (_, index) => resolveJobBackoff(definition.backoff, index + 1) ?? 0))
@@ -529,9 +537,27 @@ export async function prepareRegisteredDurableJob<
   const definition = registry.loadJobDefinition
     ? await registry.loadJobDefinition(opts.name)
     : registry.getJobDefinition?.(opts.name)
+  const { lane, ...rest } = opts as PrepareDurableJobOptions<Name, JobPayloadByName<Jobs, Name> & object, JobQueueByName<Jobs, Name>> & { lane?: JobQueueByName<Jobs, Name> }
+
+  // The type covers a literal call. A name or lane read from a row gets here through a cast.
+  const queues = definition?.lanes ?? (definition
+    ? [definition.queue]
+    : [])
+  if (lane !== undefined && definition && !queues.includes(lane)) {
+    throw jobErrorToException({
+      ...jobErrors.noRoute(opts.name),
+      message: `Job "${opts.name}" cannot run on queue "${lane}". Its queues: ${queues.join(', ')}.`,
+    })
+  }
 
   return prepareDurableJob({
-    ...opts,
+    ...rest,
+    // A lane picks the queue, never the handler.
+    ...(lane === undefined || !definition
+      ? {}
+      : {
+          route: { queue: lane, jobType: definition?.jobType ?? opts.name },
+        }),
     registry,
     definition: definition as PrepareDurableJobOptions<
       Name,
@@ -541,14 +567,14 @@ export async function prepareRegisteredDurableJob<
   })
 }
 
+/** What `prepareJob` takes for one job: its input, and a lane when the job declares `lanes`. */
+export type PrepareJobOptions<Name extends string, Input, Lane, Queue extends string>
+  = PrepareJobRecordOptions<Name, Input, Queue> & Lane
+
 export type PrepareRegisteredDurableJobOptions<
   Jobs extends readonly AnyJobDefinition[],
   Name extends JobNameOf<Jobs>,
-> = Omit<PrepareDurableJobOptions<Name, JobPayloadByName<Jobs, Name> & object, JobQueueByName<Jobs, Name>>, 'registry' | 'definition' | 'route' | 'name' | 'payload'> & {
-  name: Name
-  payload: JobPayloadByName<Jobs, Name> & object
-  route?: DurableJobRoute<JobQueueByName<Jobs, Name>>
-}
+> = PrepareJobOptions<Name, JobInputByName<Jobs, Name>, JobLaneOption<JobDefinitionByName<Jobs, Name>>, JobQueueByName<Jobs, Name>>
 
 function resolveDurableJobRoute<
   Name extends string,
@@ -616,7 +642,7 @@ export function validateDurableJobContinuations(
       if (!parsed.success)
         return jobErrors.invalidContinuation(continuation.name, parsed.error)
 
-      if (continuation.queue && definition.queue !== continuation.queue)
+      if (continuation.queue && !(definition.lanes ?? [definition.queue]).includes(continuation.queue))
         return jobErrors.continuationQueueMismatch(continuation.name, definition.queue, continuation.queue)
     }
   }

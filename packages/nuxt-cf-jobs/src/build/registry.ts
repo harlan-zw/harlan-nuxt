@@ -5,6 +5,7 @@ import { readFile } from 'node:fs/promises'
 import { relative, resolve, sep } from 'node:path'
 import { addTemplate, addTypeTemplate, resolveFiles, useLogger } from '@nuxt/kit'
 import { cfJobsAppExportNames } from '../runtime/shared/app-exports.ts'
+import { DEFAULT_JOB_TRIES } from '../runtime/shared/job-tries.ts'
 import { extractJobMeta } from './extract-job-meta.ts'
 import { resolveLayeredDirs } from './layers.ts'
 import { inlineTemplateInNitroDev } from './nitro-dev.ts'
@@ -35,6 +36,7 @@ export interface RegistryBuildPlanEntry {
 export interface RegistryBuildPlan {
   entries: RegistryBuildPlanEntry[]
   defaultQueue?: string
+  allowExternalJobs: boolean
   /** Build-time defects that make a job silently unroutable at runtime. */
   warnings: string[]
 }
@@ -60,7 +62,7 @@ export interface RegistrySourceTracker {
  * build-time seam. `module.ts` remains the Nuxt adapter; discovery, rendering,
  * alias registration, and watch invalidation stay local here.
  */
-export function installRegistryTemplates(options: ModuleOptions, nuxt: Nuxt, templateDir: string): void {
+export function installRegistryTemplates(options: ModuleOptions, nuxt: Nuxt, templateDir: string): { buildPlan: () => Promise<RegistryBuildPlan> } {
   const logger = useLogger('nuxt-cf-jobs')
   const sourceTracker = createRegistrySourceTracker(nuxt)
   // `jobsDir: true` auto-discovers `server/jobs` across the app + every extended
@@ -101,6 +103,10 @@ export function installRegistryTemplates(options: ModuleOptions, nuxt: Nuxt, tem
       filter: template => template.dst === registryTemplate.dst || template.dst === typesTemplate.dst,
     })
   }) as never)
+
+  return {
+    buildPlan: async () => buildRegistryPlan(resolved, nuxt.options.rootDir, templateDir, await sourceTracker.collect()),
+  }
 }
 
 /** Collect registry contributions at render time to avoid Nuxt module order coupling. */
@@ -152,6 +158,7 @@ export async function buildRegistryPlan(options: ModuleOptions, rootDir: string,
   return {
     entries,
     defaultQueue: options.defaultQueue,
+    allowExternalJobs: options.allowExternalJobs === true,
     warnings: collectRegistryWarnings(entries, options, rootDir),
   }
 }
@@ -168,6 +175,14 @@ function collectRegistryWarnings(entries: readonly RegistryBuildPlanEntry[], opt
   const warnings: string[] = []
   for (const entry of entries) {
     const where = relative(rootDir, entry.file)
+    if (entry.meta.unreadable?.includes('tries'))
+      warnings.push(`job "${entry.name}" (${where}) sets \`tries\` to a value this build cannot read. Use a number literal, or the check of the queue's \`max_retries\` assumes ${DEFAULT_JOB_TRIES}.`)
+    if (entry.meta.unreadable?.includes('lanes'))
+      warnings.push(`job "${entry.name}" (${where}) sets \`lanes\` to a value this build cannot read. Use an array of string literals, or its queues are not checked.`)
+    for (const lane of entry.meta.lanes ?? []) {
+      if (declared.size > 0 && !declared.has(lane))
+        warnings.push(`job "${entry.name}" (${where}) declares lane "${lane}", which is not a key of \`cfJobs.queues\`. Check the spelling, or a job sent to it never routes.`)
+    }
     if (entry.meta.unreadable?.includes('queue')) {
       warnings.push(`job "${entry.name}" (${where}) sets \`queue\` to a value this build cannot read. Use a string literal, or the job never routes.`)
       continue
@@ -177,7 +192,7 @@ function collectRegistryWarnings(entries: readonly RegistryBuildPlanEntry[], opt
         warnings.push(`job "${entry.name}" (${where}) declares no \`queue\` and \`cfJobs.defaultQueue\` is unset. The job never routes.`)
       continue
     }
-    if (declared.size > 0 && !declared.has(entry.meta.queue))
+    if (declared.size > 0 && !declared.has(entry.meta.queue) && !entry.meta.lanes?.includes(entry.meta.queue))
       warnings.push(`job "${entry.name}" (${where}) targets queue "${entry.meta.queue}", which is not a key of \`cfJobs.queues\`. Check the spelling, or the job never routes.`)
   }
   if (entries.some(entry => entry.meta.unreadable?.includes('maxAttempts'))) {
@@ -228,6 +243,8 @@ function renderRegistryTemplate(plan: RegistryBuildPlan): string {
       fields.push(`tries: ${entry.meta.tries}`)
     if (entry.meta.unique !== undefined)
       fields.push(`unique: ${entry.meta.unique}`)
+    if (entry.meta.lanes !== undefined)
+      fields.push(`lanes: ${JSON.stringify(entry.meta.lanes)}`)
     if (entry.meta.hasInput)
       fields.push(`hasInput: true`)
     if (entry.meta.hasUniqueId)
@@ -271,12 +288,37 @@ function renderRegistryTemplate(plan: RegistryBuildPlan): string {
     '})',
     '',
     'export const {',
-    ...cfJobsAppExportNames.filter(name => name !== 'getQueue').map(name => `  ${name},`),
+    ...cfJobsAppExportNames.filter(name => name !== 'getQueue' && name !== 'prepareJob').map(name => `  ${name},`),
     '} = app',
     `/** @type {ReturnType<typeof createGeneratedCfJobsApp>['getQueue']} */`,
     'export const getQueue = app.getQueue',
+    // TypeScript resolves the alias to this file, so its JSDoc wins over the
+    // value types in the augmentation. The alias type lives there.
+    `/** @type {import('#cf-jobs/app').PrepareJob} */`,
+    'export const prepareJob = app.prepareJob',
     '',
   ].join('\n')
+}
+
+/**
+ * The types a producer dispatches by name with. An isolated layer cannot see a
+ * sibling's job, so with `allowExternalJobs` an unknown name stays open. The
+ * assembled app leaves the option off and checks every name.
+ */
+function dispatchTypeLines(allowExternalJobs: boolean): string[] {
+  const forName = (known: string, external: string) => allowExternalJobs
+    ? `Name extends JobName ? ${known} : ${external}`
+    : known
+  return [
+    `  export type DispatchableJobName = ${allowExternalJobs
+      ? 'JobName | (string & {})'
+      : 'JobName'}`,
+    `  export type DispatchPayload<Name extends DispatchableJobName> = ${forName('JobInput<Name>', 'object')}`,
+    `  export type DispatchQueue<Name extends DispatchableJobName> = ${forName('JobQueue<Name>', 'string')}`,
+    `  export type DispatchLane<Name extends DispatchableJobName> = ${forName('JobLaneOption<JobDefinitionOf<Name>>', '{ lane?: string }')}`,
+    '  export type PrepareJob = <const Name extends DispatchableJobName>(opts: PrepareJobOptions<Name, DispatchPayload<Name>, DispatchLane<Name>, DispatchQueue<Name>>) => Promise<DurableJobRecord<DispatchQueue<Name>>>',
+    '  export const prepareJob: PrepareJob',
+  ]
 }
 
 function renderRegistryTypesTemplate(plan: RegistryBuildPlan, registryAlias: string): string {
@@ -299,14 +341,16 @@ function renderRegistryTypesTemplate(plan: RegistryBuildPlan, registryAlias: str
     '  type JobsByName = { readonly [Job in Jobs[number] as Job[\'name\']]: Job }',
     '  export const jobs: Jobs',
     '  export const app: App',
-    ...cfJobsAppExportNames.map(name => `  export const ${name}: ${name === 'getQueue'
+    ...cfJobsAppExportNames.filter(name => name !== 'prepareJob').map(name => `  export const ${name}: ${name === 'getQueue'
       ? 'GeneratedApp'
       : 'App'}[${JSON.stringify(name)}]`),
     '  export type JobName = keyof JobsByName & JobNameOf<Jobs>',
     '  export type JobDefinitionOf<Name extends JobName> = JobsByName[Name]',
     '  export type QueueName = QueueNameOf<Jobs>',
     '  export type JobPayload<Name extends JobName> = JobPayloadOf<JobDefinitionOf<Name>>',
-    '  export type JobQueue<Name extends JobName> = JobQueueByName<Jobs, Name>',
+    '  export type JobInput<Name extends JobName> = JobInputOf<JobDefinitionOf<Name>>',
+    '  export type JobQueue<Name extends JobName> = JobQueueOf<JobDefinitionOf<Name>>',
+    ...dispatchTypeLines(plan.allowExternalJobs),
     '  export type JobMessage<Name extends JobName> = JobMessageByName<Jobs, Name>',
     '  export type QueueMessage<Queue extends QueueName> = JobMessageByQueue<Jobs, Queue>',
     '  export type JobBroadcastMessage<Name extends JobName> = JobBroadcastMessageByName<Jobs, Name>',
@@ -319,7 +363,7 @@ function renderRegistryTypesTemplate(plan: RegistryBuildPlan, registryAlias: str
 
   return [
     '/* This file is generated by nuxt-cf-jobs. Do not edit directly. */',
-    `import type { BroadcastEnvelopeOf, BroadcastMessageOf, JobBroadcastEnvelopeByName, JobBroadcastMessageByName, JobMessageByName, JobMessageByQueue, JobNameOf, JobPayloadOf, JobQueueByName, QueueNameOf } from '@harlan-zw/nuxt-cf-jobs/server'`,
+    `import type { BroadcastEnvelopeOf, BroadcastMessageOf, DurableJobRecord, JobBroadcastEnvelopeByName, JobBroadcastMessageByName, JobInputOf, JobLaneOption, JobMessageByName, JobMessageByQueue, JobNameOf, JobPayloadOf, JobQueueOf, PrepareJobOptions, QueueNameOf } from '@harlan-zw/nuxt-cf-jobs/server'`,
     '',
     ...moduleBlocks,
   ].join('\n')

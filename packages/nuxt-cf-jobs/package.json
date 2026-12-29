@@ -144,7 +144,7 @@
     "test": "pnpm run build && vitest run --project unit",
     "test:unit": "pnpm run build && vitest run --project unit",
     "test:nitro": "vitest run --project nitro",
-    "test:types": "nuxt prepare tests/fixtures/nuxt-demo && vue-tsc --noEmit -p tests/fixtures/nuxt-demo/tsconfig.json",
+    "test:types": "nuxt prepare tests/fixtures/nuxt-demo && vue-tsc --noEmit -p tests/fixtures/nuxt-demo/.nuxt/tsconfig.server.json && nuxt prepare tests/fixtures/feature-layer && vue-tsc --noEmit -p tests/fixtures/feature-layer/.nuxt/tsconfig.server.json",
     "test:e2e": "CF_JOBS_E2E=1 vitest run --no-file-parallelism tests/wrangler-dev.e2e.test.ts tests/wrangler-d1.e2e.test.ts",
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tests/tsconfig.json && tsc --noEmit -p tests/cloudflare-tsconfig.json && pnpm test:types",
     "lint": "eslint .",
