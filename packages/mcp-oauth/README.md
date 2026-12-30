@@ -77,7 +77,7 @@ Each rule that can refuse something returns a tagged decision. None of them thro
 
 Four exceptions:
 
-- `createMcpConsentToken` and `verifyMcpConsentToken` are async, because they use Web Crypto. Both throw a `RangeError` when the secret has fewer than 32 characters.
+- `createMcpConsentToken` and `verifyMcpConsentToken` are async, because they use Web Crypto. Both throw a `RangeError` when the secret has fewer than 32 characters. `createMcpConsentToken` also throws when the expiry is not whole seconds, or when the URL is not the request of this client.
 - `createMcpRandomToken` reads `crypto` and `btoa`, unless you inject its randomness.
 - `mcpGrantLifetime` throws a `RangeError` when `idleSeconds` is not an integer of at least 60. Workers KV cannot store a shorter expiry.
 - `resolveMcpOAuthIdentity` throws on an unparseable `requestUrl`, because no honest fallback identity exists. Pass it `request.url`, which is always a valid URL.
@@ -124,40 +124,61 @@ Always show the escaped destination on the page. If `verification` says unverifi
 
 ## Consent token
 
-Sign the page that you show, and accept the form only when it returns with that signature:
+Sign the page that you show, and accept the form only when it returns with that signature. This page shows a Team, and the Sites that the approval connects:
 
 ```ts
+import type { McpConsentRequest } from '@harlan-zw/mcp-oauth'
 import { createMcpConsentToken, createMcpRandomToken, verifyMcpConsentToken } from '@harlan-zw/mcp-oauth'
 
-const request = {
-  userId: user.id,
-  clientId: client.clientId,
-  redirectUri: authRequest.redirectUri,
-  authorizationQuery: sortedQuery.toString(),
-  reviewed: [team.id],
+function consentRequest(sites: readonly string[]): McpConsentRequest {
+  return {
+    userId: user.id,
+    clientId: client.clientId,
+    redirectUri: authRequest.redirectUri,
+    authorizationUrl: new URL(request.url),
+    reviewed: [team.id, ...sites],
+  }
 }
 const nowSeconds = Math.floor(Date.now() / 1000)
 
-// GET: print the token in a hidden field, and the nonce in the CSP.
-const token = await createMcpConsentToken({ secret, request, expiresAtSeconds: nowSeconds + 600 })
+// GET: print the token and each Site in hidden fields, and the nonce in the CSP.
+const sites = await connectableSites(user)
+const token = await createMcpConsentToken({
+  secret,
+  request: consentRequest(sites),
+  expiresAtSeconds: nowSeconds + 600
+})
 const cspNonce = createMcpRandomToken()
 
-// POST: build `request` again from the live session and URL.
+// POST: read the Sites from the form, and the Team from the live session.
+const form = await request.formData()
+const reviewedSites = form.getAll('site').map(String)
 const decision = await verifyMcpConsentToken({
   secret,
   token: form.get('token') as string | null,
-  request,
-  nowSeconds
+  request: consentRequest(reviewedSites),
+  nowSeconds,
 })
 if (decision._tag === 'Err')
   return reviewAgain(decision.reason) // missing | malformed | mismatch | expired
+
+// The signature proves what the person saw. Live access decides what they can still use.
+const live = new Set(await connectableSites(user))
+await connect(reviewedSites.filter(site => live.has(site)))
 ```
 
-`reviewed` is required. Put every other fact in it that the page showed, such as a Team or the Sites to connect. If one of them changed since, the decision is `mismatch`, and the person must review again. Pass `[]` when the page shows nothing else.
+`authorizationUrl` carries the scopes, the state, the code challenge and the resource. The token covers the whole query, and the order of its parameters does not matter. Post the form to the same URL.
+
+`reviewed` is required. Put every other fact in it that the page showed, or write `'none'`.
+
+- **A fact that must not change**, such as the Team: read it from the live session on both requests. If it changed, the decision is `mismatch`, and the person must review again.
+- **A list that can change**, such as the Sites: post it back in hidden fields. Do not build it again from live data. After a double click, the first request has already connected the Sites. The second one would then sign a shorter list and refuse a good approval.
+
+Put the list last. If a page has two lists, write each one as one JSON text, so a value cannot move from one to the other.
 
 Prefer this to a double-submit cookie. An embedded webview can drop that cookie, and a second tab overwrites it. Both source servers replaced their cookie with a signed token for this reason.
 
-Use a secret of at least 32 characters that only your server knows. A token can be used again until it expires, so keep the time short.
+Use a secret of at least 32 characters that only your server knows. A token can be used again until it expires, so keep the time short. To accept each approval once, claim a hash of the token in your own storage. A token has only one valid text.
 
 ## Consent page headers
 
