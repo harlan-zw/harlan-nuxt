@@ -545,6 +545,22 @@ The source may be an H3 event, Nitro task input, or task context. Eventless acce
 
 `useCloudflareRuntimeConfig` reads runtime config from both contexts. On Cloudflare, `NUXT_*` Worker vars and secrets bind onto runtime config only through an event, so a bare `useRuntimeConfig()` off the request path returns build-time defaults. Without an event, it reads the Cloudflare entry environment and wraps it as the source Nitro needs. The module's Nitro plugin supplies the reader; use `runtimeConfigSource` directly only when you own the `useRuntimeConfig` call.
 
+### Worker flags
+
+```ts
+import { readFlag } from '@harlan-zw/nuxt-cloudflare/bindings'
+
+export function digestEnabled(env: CloudflareBindings) {
+  return readFlag(env, 'DIGEST_ENABLED', { default: true })
+}
+```
+
+`readFlag` reads an on or off switch from Worker variables or `process.env`. It accepts `true`, `false`, `1`, `0`, `yes`, `no`, `on`, and `off` in any case. Nuxt 5 accepts the same words for a boolean in `runtimeConfig`. A missing or empty variable gives `default`, which is required. Any other value throws. The error names the variable and never its value.
+
+Do not compare the text yourself. `env.DIGEST_ENABLED !== '0'` stays on when an operator sets `false`.
+
+You do not need `readFlag` for `useRuntimeConfig()`. There, Nitro 2 and Nuxt 5.0.0-alpha.0 or later turn `false` into a boolean.
+
 ### Scoped secrets file
 
 ```ts
