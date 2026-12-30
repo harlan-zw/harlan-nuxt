@@ -81,6 +81,8 @@ describe('mcpNameSkeleton', () => {
     ['Zephyr', '\u0396ephy\u0433'],
     ['Vault Q', '\u2164ault \u051A'],
     ['Hub', '\u041Dub'],
+    // A full stop in Canadian syllabics, drawn as a small x.
+    ['Nuxt SEO', 'nu\u166Etseo'],
   ])('covers a brand with any Latin letter: %s', (brand, spoof) => {
     expect(mcpNameSkeleton(spoof)).toBe(mcpNameSkeleton(brand))
   })
