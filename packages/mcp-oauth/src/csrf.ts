@@ -6,18 +6,22 @@
  * the page source as the nonce, and two secrets with different lifetimes and
  * different threat models must not share a value.
  *
- * `createMcpConsentSecrets` is the only way to get them, which is what makes
- * the mistake unrepresentable. Two separately-named functions returning the
- * same thing did not: nothing stopped a caller computing one and using it
- * twice, which is the bug this module exists to prevent.
+ * For a double submit, mint both with `createMcpConsentSecrets`. Two
+ * separately-named functions returning the same thing let a caller compute one
+ * and use it twice. With `createMcpConsentToken` there is no CSRF value, so
+ * `createMcpRandomToken` alone makes the nonce.
  */
 
 /** 32 random bytes, base64url, no padding: 43 characters. */
 export function createMcpRandomToken(
   randomBytes: () => Uint8Array = () => crypto.getRandomValues(new Uint8Array(32)),
 ): string {
+  return encodeBase64Url(randomBytes())
+}
+
+export function encodeBase64Url(bytes: Uint8Array): string {
   let binary = ''
-  for (const byte of randomBytes())
+  for (const byte of bytes)
     binary += String.fromCodePoint(byte)
   return btoa(binary)
     .replaceAll('+', '-')
@@ -43,6 +47,9 @@ export function createMcpConsentSecrets(
 
 /**
  * Double-submit comparison for the consent decision.
+ *
+ * Prefer `createMcpConsentToken`. A double submit fails when a webview drops
+ * the cookie, and when a second tab overwrites it.
  *
  * Both halves must be strings. Without that guard two non-strings compared
  * equal: `(1).length` is `undefined`, so the length check passed, the loop

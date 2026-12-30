@@ -39,6 +39,9 @@ export type {
 export { createMcpConsentCacheControl, createMcpConsentFormAction } from './consent'
 export type { McpConsentFormActionDecision } from './consent'
 
+export { createMcpConsentToken, verifyMcpConsentToken } from './consent-token'
+export type { McpConsentRequest, McpConsentTokenDecision } from './consent-token'
+
 export {
   createMcpConsentSecrets,
   createMcpRandomToken,

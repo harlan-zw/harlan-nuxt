@@ -61,7 +61,8 @@ for (const [character, target] of lookalikes) {
     continue
   // Punctuation and bars separate words, and the skeleton drops them. As letters
   // they would hide the words again: `Acme|Cloud` must stay `Acme Cloud`.
-  if (/\p{P}/u.test(character) || (/^l+$/.test(word) && /[^\p{L}\p{N}]/u.test(character)))
+  // One mark is drawn as a real letter: U+166E, a small `x`.
+  if ((/\p{P}/u.test(character) && /^[0il]+$/.test(word)) || (/^l+$/.test(word) && /[^\p{L}\p{N}]/u.test(character)))
     continue
   codePointsByWord.set(word, [
     ...codePointsByWord.get(word) ?? [],
