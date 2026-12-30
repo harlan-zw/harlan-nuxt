@@ -34,6 +34,11 @@
       "import": "./dist/d1.mjs",
       "default": "./dist/d1.mjs"
     },
+    "./drizzle": {
+      "types": "./dist/drizzle.d.mts",
+      "import": "./dist/drizzle.mjs",
+      "default": "./dist/drizzle.mjs"
+    },
     "./bindings": {
       "types": "./dist/bindings.d.mts",
       "import": "./dist/bindings.mjs",
@@ -98,6 +103,9 @@
       "d1": [
         "dist/d1.d.mts"
       ],
+      "drizzle": [
+        "dist/drizzle.d.mts"
+      ],
       "deploy": [
         "dist/deploy.d.mts"
       ],
@@ -149,12 +157,16 @@
   },
   "peerDependencies": {
     "@harlan-zw/nuxt-checkin": "^0.4.0",
+    "drizzle-orm": "^1.0.0-rc.4",
     "nitro": "^3.0.0-0",
     "nuxt": "^4.6.0 || ^5.0.0-0",
     "wrangler": ">=4.120.0 <5.0.0"
   },
   "peerDependenciesMeta": {
     "@harlan-zw/nuxt-checkin": {
+      "optional": true
+    },
+    "drizzle-orm": {
       "optional": true
     },
     "nitro": {
@@ -180,6 +192,7 @@
     "@nuxt/module-builder": "catalog:",
     "@nuxt/schema": "catalog:",
     "@types/node": "catalog:",
+    "drizzle-orm": "catalog:",
     "eslint": "catalog:",
     "nitro": "catalog:",
     "nuxt": "catalog:",
